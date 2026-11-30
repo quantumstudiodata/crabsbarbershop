@@ -104,73 +104,81 @@ export function RegistrarPago({ filas, regreso, texto = "Registrar pago", clase 
 export type PendientePersona = { id: string; nombre: string; avatar: string; partes: { monto: number; dias: string }[] };
 
 /**
- * Con pagos automáticos: registrar que ya se le pagó a alguien una comisión pendiente de entregar,
- * por transferencia o con efectivo de la caja abierta, sin hacer un corte.
+ * Con pagos automáticos: registrar que ya se le pagó a alguien una comisión pendiente,
+ * con efectivo de la caja (abierta o cerrada) o por transferencia desde la cuenta, sin hacer un corte.
+ * El mismo contenido se usa en Equipo y en Movimiento de caja.
  */
 export function EntregarPendientes({ personas, cajaAbierta, efectivo = 0, texto = "Registrar pago", clase = "eq2-pri" }: { personas: PendientePersona[]; cajaAbierta: boolean; /** Efectivo de la caja que se puede usar (sin propinas). */ efectivo?: number; texto?: string; clase?: string }) {
   const [abierto, setAbierto] = useState(false);
-  const [elegida, setElegida] = useState<PendientePersona | null>(personas.length === 1 ? personas[0] : null);
-  const cerrar = () => { setAbierto(false); setElegida(personas.length === 1 ? personas[0] : null); };
+  const [elegida, setElegida] = useState<PendientePersona | null>(null);
   if (!personas.length) return null;
-  const total = (x: PendientePersona) => x.partes.reduce((a, p) => a + p.monto, 0);
+  const cerrar = () => { setAbierto(false); setElegida(null); };
+  const una = personas.length === 1 ? personas[0] : elegida;
   return (
     <>
       <button type="button" className={clase} onClick={() => setAbierto(true)}>{texto}</button>
-      <Modal abierto={abierto} cerrar={cerrar} etiqueta="Pendiente de entregar" titulo={elegida ? elegida.nombre : "¿A quién?"}>
-        {elegida ? (
-          <div className="pila">
-            {personas.length > 1 && <button type="button" className="eq2-atras" onClick={() => setElegida(null)}><Icono n="izquierda" />Elegir a otra persona</button>}
-            <FormEntrega p={elegida} total={total(elegida)} cajaAbierta={cajaAbierta} efectivo={efectivo} cerrar={cerrar} />
-          </div>
-        ) : (
-          <div className="eq2-elige">
-            {personas.map((x) => (
-              <button type="button" key={x.id} className="eq2-fila" onClick={() => setElegida(x)}>
-                <Avatar avatar={x.avatar} nombre={x.nombre} t={32} />
-                <span><b>{x.nombre}</b><small>{x.partes.length === 1 ? `Comisión ${x.partes[0].dias}` : `${x.partes.length} comisiones pendientes`}</small></span>
-                <span className="eq2-m"><b>{formatoDinero(total(x))}</b><small>por entregar</small></span>
-              </button>
-            ))}
-          </div>
-        )}
+      <Modal abierto={abierto} cerrar={cerrar} etiqueta="Pago al equipo" titulo={una ? una.nombre : "¿A quién le pagaste?"}>
+        <PagoEquipo personas={personas} cajaAbierta={cajaAbierta} efectivo={efectivo} cerrar={cerrar} elegida={elegida} elegir={setElegida} />
       </Modal>
     </>
   );
 }
 
+/** Elegir a la persona y registrar el pago. Va dentro de una ventana (Equipo o Movimiento de caja). */
+export function PagoEquipo({ personas, cajaAbierta, efectivo, cerrar, elegida, elegir }: { personas: PendientePersona[]; cajaAbierta: boolean; efectivo: number; cerrar: () => void; elegida: PendientePersona | null; elegir: (p: PendientePersona | null) => void }) {
+  const total = (x: PendientePersona) => x.partes.reduce((a, p) => a + p.monto, 0);
+  const una = personas.length === 1 ? personas[0] : elegida;
+  if (una) return (
+    <div className="pila">
+      {personas.length > 1 && <button type="button" className="eq2-atras" onClick={() => elegir(null)}><Icono n="izquierda" />Elegir a otra persona</button>}
+      <FormEntrega key={una.id} p={una} total={total(una)} cajaAbierta={cajaAbierta} efectivo={efectivo} cerrar={cerrar} />
+    </div>
+  );
+  return (
+    <div className="eq2-elige">
+      {personas.map((x) => (
+        <button type="button" key={x.id} className="eq2-fila" onClick={() => elegir(x)}>
+          <Avatar avatar={x.avatar} nombre={x.nombre} t={32} />
+          <span><b>{x.nombre}</b><small>{x.partes.length === 1 ? `Comisión ${x.partes[0].dias}` : `${x.partes.length} comisiones pendientes`}</small></span>
+          <span className="eq2-m"><b>{formatoDinero(total(x))}</b><small>pendiente</small></span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
 function FormEntrega({ p, total, cajaAbierta, efectivo, cerrar }: { p: PendientePersona; total: number; cajaAbierta: boolean; efectivo: number; cerrar: () => void }) {
   const [e, accion, guardando] = useActionState(entregarPendiente, null);
-  // Si hay efectivo se paga de la caja; por transferencia solo lo que la caja no alcance.
-  const deCaja = Math.min(total, efectivo), maxTransf = Math.max(0, total - efectivo);
-  const [forma, setForma] = useState(deCaja > 0 ? "efectivo" : "transferencia");
-  const tope = forma === "efectivo" ? deCaja : maxTransf;
-  const [monto, setMonto] = useState((tope / 100).toFixed(0));
-  const cambiar = (f: string) => { setForma(f); setMonto((((f === "efectivo" ? deCaja : maxTransf)) / 100).toFixed(0)); };
+  // Por transferencia, hasta lo que se debe. De la caja: con la caja abierta, lo que hay (sin propinas); cerrada, se descuenta al abrirla.
+  const deCaja = cajaAbierta ? Math.min(total, efectivo) : total;
+  const tope = (f: string) => (f === "efectivo" ? deCaja : total);
+  const [forma, setForma] = useState(cajaAbierta && deCaja > 0 ? "efectivo" : "transferencia");
+  const [monto, setMonto] = useState((tope(forma) / 100).toFixed(0));
+  const cambiar = (f: string) => { setForma(f); setMonto((tope(f) / 100).toFixed(0)); };
   const unEnvio = useUnEnvio(guardando);
   useEffect(() => { if (e?.ok) { avisarGuardado(e.mensaje); cerrar(); } }, [e?.ok, e?.mensaje, cerrar]);
-  const lista = <dl className="eq-desg">
-    {p.partes.map((x, i) => <div key={i}><dt>Comisión {x.dias || "de días anteriores"}</dt><dd>{formatoDinero(x.monto)}</dd></div>)}
-    {p.partes.length > 1 && <div><dt>Total pendiente</dt><dd>{formatoDinero(total)}</dd></div>}
-  </dl>;
-  if (!cajaAbierta) return <div className="pila">{lista}<p className="ayuda-txt" style={{ margin: 0 }}>La caja está cerrada. Se le paga en el próximo corte: de la caja, y lo que no alcance, por transferencia.</p></div>;
+  const ayuda = forma === "transferencia" ? "No toca la caja. Queda como pagado desde la cuenta."
+    : !cajaAbierta ? "La caja está cerrada: se guarda y se descuenta del fondo cuando alguien la abra."
+    : deCaja < total ? `En la caja hay ${formatoDinero(deCaja)} que se pueden usar. Lo demás puede ir por transferencia.` : "Sale de la caja abierta.";
   return (
     <form action={accion} onSubmit={unEnvio} className="pila">
       <input type="hidden" name="barberoId" value={p.id} />
       <input type="hidden" name="forma" value={forma} />
-      {lista}
+      <dl className="eq-desg">
+        {p.partes.map((x, i) => <div key={i}><dt>Comisión {x.dias || "de días anteriores"}</dt><dd>{formatoDinero(x.monto)}</dd></div>)}
+        {p.partes.length > 1 && <div><dt>Total pendiente</dt><dd>{formatoDinero(total)}</dd></div>}
+      </dl>
       <div className="tarjeta-m pila">
-        <div className="campo"><span>Forma de pago</span>
-          <div className="pg-formas" role="radiogroup" aria-label="Forma de pago">
+        <div className="campo"><span>¿Cómo se le pagó?</span>
+          <div className="pg-formas" role="radiogroup" aria-label="Cómo se le pagó">
             <button type="button" role="radio" aria-checked={forma === "efectivo"} className={forma === "efectivo" ? "on" : ""} disabled={deCaja === 0} onClick={() => cambiar("efectivo")}>Efectivo de la caja</button>
-            <button type="button" role="radio" aria-checked={forma === "transferencia"} className={forma === "transferencia" ? "on" : ""} disabled={maxTransf === 0} onClick={() => cambiar("transferencia")}>Transferencia</button>
+            <button type="button" role="radio" aria-checked={forma === "transferencia"} className={forma === "transferencia" ? "on" : ""} onClick={() => cambiar("transferencia")}>Transferencia</button>
           </div>
         </div>
-        <p className="ayuda-txt" style={{ margin: 0 }}>{forma === "efectivo"
-          ? `Sale de la caja abierta. ${maxTransf > 0 ? `En la caja alcanza para ${formatoDinero(deCaja)}; lo demás, ${formatoDinero(maxTransf)}, por transferencia.` : ""}`
-          : `En la caja no alcanza: por transferencia van ${formatoDinero(maxTransf)}${deCaja > 0 ? `, y ${formatoDinero(deCaja)} de la caja` : ""}.`}</p>
+        <p className="ayuda-txt" style={{ margin: 0 }}>{ayuda}</p>
         <label className="campo"><span>Monto pagado</span>
           <span className="pg-monto"><input className="input grande" name="monto" inputMode="decimal" value={monto} onChange={(ev) => setMonto(ev.target.value)} required />
-            <button type="button" className="bt sec chico" onClick={() => setMonto((tope / 100).toFixed(0))}>Todo {formatoDinero(tope)}</button></span>
+            <button type="button" className="bt sec chico" onClick={() => setMonto((tope(forma) / 100).toFixed(0))}>Todo {formatoDinero(tope(forma))}</button></span>
         </label>
         <p className="ayuda-txt" style={{ margin: 0 }}>Se cubre primero lo más viejo. Si pagas menos, lo demás sigue pendiente.</p>
       </div>

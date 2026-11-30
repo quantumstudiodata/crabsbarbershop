@@ -107,3 +107,11 @@ export async function pendientesPorEntregar(barberiaId: string) {
   }
   return m;
 }
+
+/** Quien tiene comisiones pendientes de entregar, con nombre y foto: para registrar que ya se le pagó (Movimiento de caja). */
+export async function personasConPendiente(barberiaId: string) {
+  const pend = await pendientesPorEntregar(barberiaId);
+  if (!pend.size) return [];
+  const gente = await db.select({ id: s.usuarios.id, nombre: s.usuarios.nombre, avatar: s.usuarios.avatar }).from(s.usuarios).where(eq(s.usuarios.barberiaId, barberiaId)).orderBy(asc(s.usuarios.creadoEn));
+  return gente.filter((g) => pend.has(g.id)).map((g) => ({ id: g.id, nombre: g.nombre, avatar: g.avatar, partes: pend.get(g.id)! }));
+}

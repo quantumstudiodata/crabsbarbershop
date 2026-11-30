@@ -1,5 +1,5 @@
 import { and, eq, gt, inArray, isNull, ne, sql } from "drizzle-orm";
-import { esPagoAnulado, esPagoEquipo, esPropinaEntregada } from "@/lib/caja";
+import { efectivoUsable, esPagoAnulado, esPagoEquipo, esPropinaEntregada } from "@/lib/caja";
 import { asentarCitasPagadas, esCategoriaComisiones } from "@/lib/pagos";
 import { cobraEnLinea } from "@/lib/stripe";
 import { requerirSesion } from "@/lib/auth";
@@ -13,6 +13,7 @@ import { ModoFoco } from "./ModoFoco";
 import { comisionesDeTurno, entregasDeCorte, propinasDeTurno } from "@/lib/comisionesCorte";
 import { datosDuena, leTocaAlNegocio } from "@/lib/duena";
 import { pendientesCaja, textoPendiente } from "@/lib/pendientesCaja";
+import { personasConPendiente } from "../equipo/datos";
 
 export const metadata = { title: "Cobro" };
 
@@ -43,6 +44,7 @@ export default async function Cobrar({ searchParams }: { searchParams: Promise<{
   const faltantes = desdeCita ? desdeCita.servicioIds.filter((id) => !servicios.some((x) => x.id === id)) : [];
   if (faltantes.length) servicios.push(...await db.select().from(schema.servicios).where(and(eq(schema.servicios.barberiaId, s.barberia.id), inArray(schema.servicios.id, faltantes))));
   let turno: Turno | null = null;
+  let usable = 0;
   if (t) {
     // Quien no ve al equipo completo solo ve su propia comisión en el corte.
     // Con caja compartida, quien cierre (aunque sea un barbero) ve y entrega lo de todo el equipo: el corte es uno para todos.
@@ -62,6 +64,7 @@ export default async function Cobrar({ searchParams }: { searchParams: Promise<{
         gt(schema.citas.inicio, new Date(Date.now() - 7 * 86400000)), sql`(${schema.citas.estado} = 'completada' or ${schema.citas.fin} < now())`)) : [{ n: 0 }];
     // Lo del negocio: lo que le toca de este turno (se acumula al cerrar) y lo que ya se le debe de cortes anteriores, con sus días.
     const [leToca, duena] = await Promise.all([leTocaAlNegocio(s.barberia.id, t.id, datos), datosDuena(s.barberia.id, zona)]);
+    usable = efectivoUsable(datos);
     // Lo que se registró con la caja cerrada y se sumó al abrirla: ya estaba en lo que se contó al abrir.
     const antesDeAbrir = datos.movimientos.filter((x) => x.creadoEn < t.abiertoEn).reduce((a, x) => a + (x.tipo === "entrada" ? x.monto : -x.monto), 0)
       - datos.gastos.filter((g) => g.creadoEn < t.abiertoEn).reduce((a, g) => a + g.monto, 0);
@@ -92,6 +95,9 @@ export default async function Cobrar({ searchParams }: { searchParams: Promise<{
     ? await Promise.all([pendientesCaja(s.barberia.id, s.barberia.modeloCaja === "individual" ? s.usuario.id : null), datosDuena(s.barberia.id, zona)])
     : [[], undefined];
   const pendVista = pendCaja.map((x) => textoPendiente(x, zona));
+  // Comisiones pendientes del equipo: en Movimiento de caja se registra que ya se pagaron, de la caja o por transferencia.
+  const pagosEq = s.barberia.pagosEquipoAuto && (s.puede("equipo.pagar") || s.puede("caja.retiros") || s.puede("caja.operar"))
+    ? { personas: await personasConPendiente(s.barberia.id), abierta: !!t, efectivo: usable } : undefined;
   const folioVenta = `${s.barberia.folioPrefijo}-${String(s.barberia.siguienteFolio).padStart(6, "0")}`;
 
   return (
@@ -119,7 +125,7 @@ export default async function Cobrar({ searchParams }: { searchParams: Promise<{
             )}
           </>
         )}
-      {opera && <CajaModal titular={s.usuario.rol === "duena"} inicial={q.caja === "cerrar" ? "corte" : q.caja === "retiro" || q.caja === "movimiento" ? "movimiento" : null} turno={turno} limiteDiferencia={s.barberia.limiteDiferenciaCaja} categorias={cats.filter((c) => !esCategoriaComisiones(c.nombre)).map((c) => c.nombre)} evidencias={s.barberia.usaEvidenciaCorte} egresos={s.puede("gastos.registrar")} configurar={s.puede("configuracion.egresos") && !s.vista}
+      {opera && <CajaModal equipo={pagosEq} titular={s.usuario.rol === "duena"} inicial={q.caja === "cerrar" ? "corte" : q.caja === "retiro" || q.caja === "movimiento" ? "movimiento" : null} turno={turno} limiteDiferencia={s.barberia.limiteDiferenciaCaja} categorias={cats.filter((c) => !esCategoriaComisiones(c.nombre)).map((c) => c.nombre)} evidencias={s.barberia.usaEvidenciaCorte} egresos={s.puede("gastos.registrar")} configurar={s.puede("configuracion.egresos") && !s.vista}
         duena={duenaCerrada} pendientes={pendVista} mover={s.puede("caja.retiros")} />}
     </>
   );

@@ -11,7 +11,8 @@ import { SelectorUrl } from "@/components/SelectorUrl";
 import { AvisoUrl, } from "@/components/Encabezado";
 import { requerirSesion } from "@/lib/auth";
 import { faltantesDe } from "@/lib/faltantes";
-import { cajaDe, categoriasGasto, diasYTotalVentas, equipoConVentas, foliosCorte, metodosActivos, resumenPeriodo, turnosCerrados, ventasEntre } from "@/lib/datos";
+import { cajaDe, categoriasGasto, diasYTotalVentas, equipoConVentas, foliosCorte, metodosActivos, movimientosDeTurno, resumenPeriodo, turnosCerrados, ventasEntre } from "@/lib/datos";
+import { personasConPendiente } from "../../equipo/datos";
 import { armarCortes, cortesPorRevisar } from "../cortes/datos";
 import { NecesitaRevision } from "../cortes/HistorialCortes";
 import { desdeElDia, diaCortoDe, sumarDias } from "@/lib/fechas";
@@ -21,7 +22,7 @@ import { fechaLarga, fechaLocal, horaCorta } from "@/lib/fechas";
 import { condicionVentas, type ConsultaFiltros, leerFiltros, urlDescarga } from "@/lib/filtros";
 import { esMovil } from "@/lib/dispositivo";
 import { formatoDinero } from "@/lib/money";
-import { esAcumulado, esLlevoDuena, esPagoAnulado, esPagoEquipo, esPropinaEntregada, MINUTOS_CORRECCION } from "@/lib/caja";
+import { efectivoUsable, esAcumulado, esLlevoDuena, esPagoAnulado, esPagoEquipo, esPropinaEntregada, MINUTOS_CORRECCION } from "@/lib/caja";
 import { cuentaDuena, datosDuena } from "@/lib/duena";
 import { pendientesCaja, textoPendiente } from "@/lib/pendientesCaja";
 import { Ayuda } from "@/components/Ayuda";
@@ -623,6 +624,10 @@ export default async function MovimientosPagina({ searchParams }: { searchParams
     : [];
   const descarga = s.puede("reportes.exportar") ? (tipo === "egresos" ? urlDescarga("gastos", f) : urlDescarga("ventas", f)) : undefined;
 
+  // Comisiones pendientes del equipo: en Movimiento de caja se registra que ya se pagaron, de la caja o por transferencia.
+  const pagosEq = s.barberia.pagosEquipoAuto && (s.puede("equipo.pagar") || puedeMover || s.puede("caja.operar"))
+    ? { personas: await personasConPendiente(bId), abierta: !!turno, efectivo: turno ? efectivoUsable(await movimientosDeTurno(bId, turno.id, turno.fondoInicial)) : 0 } : undefined;
+  const hayPagosEq = (pagosEq?.personas.length ?? 0) > 0;
   return (
     <>
       <AvisoUrl aviso={q.aviso} error={q.error} />
@@ -642,10 +647,10 @@ export default async function MovimientosPagina({ searchParams }: { searchParams
       {verVentas && <CabeceraVentas barberiaId={bId} zona={zona} hoy={hoy} persona={verTodas ? persona || undefined : s.usuario.id} propias={!verTodas} {...periodoEncabezado(f.periodo, hoy)} />}
       {revision.length > 0 && <NecesitaRevision cortes={revision} puede={s.puede("caja.corregir")} />}
       {anterior && <p className="aviso-sutil">Mostrando {nombreP} hasta que empiece el mes.</p>}
-      {(movCaja || duenaCaja.saldo > 0 || (!turno && puedeMover)) && <CajaModal titular={s.usuario.rol === "duena"} inicial={q.caja === "movimiento" ? "movimiento" : null} turno={null} abierta={movCaja && !!turno} enCobro={!movCaja && !!turno} duena={duenaCaja} limiteDiferencia={0} mover={puedeMover}
+      {(movCaja || duenaCaja.saldo > 0 || (!turno && puedeMover) || hayPagosEq) && <CajaModal equipo={pagosEq} titular={s.usuario.rol === "duena"} inicial={q.caja === "movimiento" ? "movimiento" : null} turno={null} abierta={movCaja && !!turno} enCobro={!movCaja && !!turno} duena={duenaCaja} limiteDiferencia={0} mover={puedeMover}
         pendientes={!turno && puedeMover ? (await pendientesCaja(s.barberia.id, s.barberia.modeloCaja === "individual" ? s.usuario.id : null)).map((x) => textoPendiente(x, s.barberia.zonaHoraria)) : []}
         categorias={cats.filter((c) => c.activo && !esCategoriaComisiones(c.nombre)).map((c) => c.nombre)} configurar={s.puede("configuracion.egresos") && !s.vista} />}
-      <Movimientos corregir={s.puede("caja.corregir")} abrirCorte={q.corte} botonCaja={movCaja || duenaCaja.saldo > 0 || (!turno && puedeMover) ? <BotonCaja abierta={movCaja && !!turno} pendiente={duenaCaja.saldo > 0 || (!turno && puedeMover)} /> : undefined} abrirEgreso={q.egreso === "1"} dias={historial} registrar={s.puede("gastos.registrar")} hoy={hoy} cajaAbierta={!!turno} categorias={cats}
+      <Movimientos corregir={s.puede("caja.corregir")} abrirCorte={q.corte} botonCaja={movCaja || duenaCaja.saldo > 0 || (!turno && puedeMover) || hayPagosEq ? <BotonCaja abierta={movCaja && !!turno} pendiente={duenaCaja.saldo > 0 || (!turno && puedeMover) || hayPagosEq} /> : undefined} abrirEgreso={q.egreso === "1"} dias={historial} registrar={s.puede("gastos.registrar")} hoy={hoy} cajaAbierta={!!turno} categorias={cats}
         regreso={`/analitica/finanzas${new URLSearchParams(Object.entries(q).filter(([k, v]) => v && !["aviso", "error", "egreso", "caja"].includes(k)) as [string, string][]).toString() ? `?${new URLSearchParams(Object.entries(q).filter(([k, v]) => v && !["aviso", "error", "egreso", "caja"].includes(k)) as [string, string][])}` : ""}`}
         opcionesVenta={opcionesVenta}
         opciones={{ cajaHref: cobra && s.puede("caja.retiros") ? "/cobrar?caja=movimiento" : movCaja ? "/analitica/finanzas?caja=movimiento" : null, metodos: s.barberia.metodosEgreso, periodicidad: false, comprobantes: s.barberia.usaComprobantes, obligatorio: s.barberia.comprobanteObligatorio, frecuentes: frecuentes.map(({ id, concepto, categoria, monto, metodo, periodicidad }) => ({ id, concepto, categoria, monto, metodo, periodicidad })), sugeridas }}

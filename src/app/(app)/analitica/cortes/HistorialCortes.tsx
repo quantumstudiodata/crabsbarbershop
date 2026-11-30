@@ -8,6 +8,10 @@ import { Icono } from "@/components/Icono";
 import { formatoDinero } from "@/lib/money";
 import { DecidirFaltante } from "./DecidirFaltante";
 import { Corregir } from "./Corregir";
+import { ModificarPagos } from "./ModificarPagos";
+
+/** La diferencia del corte, con lo que cambió al modificar los pagos después de cerrar. */
+const difDe = (c: { diferencia: number; pagosMod?: { delta: number } }) => c.diferencia + (c.pagosMod?.delta ?? 0);
 
 /** Un corte por el que pasó un pendiente: al tocarlo se abre ese corte. */
 export type PasoRecorrido = { id: string; texto: string; estado: string; monto: number };
@@ -18,6 +22,8 @@ export type Corte = {
   metodos: { metodo: string; total: number }[]; total: number; ventas: number;
   fondo: number; ventasEfectivo: number; propinasEfectivo: number; entradas: number; retiros: number; /** Lo del negocio que salió de la caja (depositado, resguardado o que se llevó la dueña). */ negocio?: number; gastos: number; pagosEquipo: number; propinasEnt: number; otrosEgresos: { concepto: string; metodo: string; monto: number }[];
   esperado: number; contado: number; diferencia: number; ajustado?: number; notas: string | null;
+  /** Se modificaron los pagos después del corte: cuánto cambió el efectivo que salió de la caja (negativo, salió menos). */
+  pagosMod?: { delta: number };
   movimientos: { hora: string; tipo?: string; titulo: string; detalle: string; monto: number; /** Se registró con la caja cerrada y se sumó al abrirla. */ cerrada?: boolean }[];
   /** Pagos decididos en el cierre que no salieron de la caja. */
   fueraCaja?: { nombre: string; monto: number; como: string; dias?: string; /** Corte donde se quedó pendiente. */ origen?: string; desdeTxt?: string; recorrido?: PasoRecorrido[]; final?: string }[];
@@ -86,10 +92,14 @@ export type HijoCorte = { id: string; nombre: string; que: string; monto: string
 export function FilaCorte({ c, corregir, abrir, ver = true, hijos = [] }: { c: Corte; corregir: boolean; abrir?: boolean; ver?: boolean; hijos?: HijoCorte[] }) {
   const [abierto, setAbierto] = useState(!!abrir && ver);
   const [ajuste, setAjuste] = useState(false);
+  const [modif, setModif] = useState(false);
   const hora = c.horario.split(" a ")[1] || c.horario;
-  const estado = c.diferencia === 0 ? "cuadró" : `${c.diferencia < 0 ? "faltaron" : "sobraron"} ${$(Math.abs(c.diferencia))}`;
+  const dif = difDe(c);
+  const estado = dif === 0 ? "cuadró" : `${dif < 0 ? "faltaron" : "sobraron"} ${$(Math.abs(dif))}`;
   // Lo que quedó pendiente en este corte va al final del desglose, juntado por persona, con un enlace a su recorrido.
-  const pendientes = (c.fueraCaja ?? []).filter((x) => x.como === "para el próximo corte");
+  // Lo que ya se le pagó después (en Equipo o en Movimiento de caja) ya no se muestra como pendiente.
+  const saldado = (x: { nombre: string; dias?: string }) => (c.historialEq ?? []).some((h) => h.saldado && h.nombre === x.nombre && (h.dias ?? "") === (x.dias ?? ""));
+  const pendientes = (c.fueraCaja ?? []).filter((x) => x.como === "para el próximo corte" && !saldado(x));
   const personas = [...new Set(pendientes.map((p) => p.nombre))].map((n) => {
     const items = pendientes.filter((p) => p.nombre === n);
     const viejo = items.filter((x) => x.desdeTxt).sort((a, b) => (b.recorrido?.length ?? 0) - (a.recorrido?.length ?? 0))[0];
@@ -97,7 +107,7 @@ export function FilaCorte({ c, corregir, abrir, ver = true, hijos = [] }: { c: C
   });
   const [abiertoRec, setAbiertoRec] = useState<string | null>(null);
   const alternar = (k: string) => setAbiertoRec((v) => (v === k ? null : k));
-  const contenido = <><span className="cp-txt">Corte {hora}, <span className={c.diferencia < 0 ? "cp-falta" : ""}>{ver ? estado : "cerrado"}</span></span>{ver && <small>{$(c.total)} vendido</small>}</>;
+  const contenido = <><span className="cp-txt">Corte {hora}, <span className={dif < 0 ? "cp-falta" : ""}>{ver ? estado : "cerrado"}</span></span>{ver && <small>{$(c.total)} vendido</small>}</>;
   return (
     <div className={`hist-fila t-corte ${abierto ? "abierta" : ""}`}>
       <div className="cp-div">
@@ -136,8 +146,10 @@ export function FilaCorte({ c, corregir, abrir, ver = true, hijos = [] }: { c: C
           })}
         </div>
       )}
-      {ver && <Detalle c={abierto ? c : null} cerrar={() => setAbierto(false)} ajustar={corregir ? () => { setAbierto(false); setAjuste(true); } : undefined} />}
+      {ver && <Detalle c={abierto ? c : null} cerrar={() => setAbierto(false)} ajustar={corregir ? () => { setAbierto(false); setAjuste(true); } : undefined}
+        modificar={corregir ? () => { setAbierto(false); setModif(true); } : undefined} />}
       {ajuste && <Corregir id={c.id} dia={c.dia} folio={c.folio} diferencia={c.diferencia + (c.ajustado ?? 0)} abierto cerrar={() => setAjuste(false)} />}
+      {modif && <ModificarPagos c={c} cerrar={() => setModif(false)} />}
     </div>
   );
 }
@@ -204,10 +216,11 @@ function Visor({ e, cerrar }: { e: Ev; cerrar: () => void }) {
   );
 }
 
-function Detalle({ c, cerrar, ajustar }: { c: Corte | null; cerrar: () => void; ajustar?: (c: Corte) => void }) {
+function Detalle({ c, cerrar, ajustar, modificar }: { c: Corte | null; cerrar: () => void; ajustar?: (c: Corte) => void; modificar?: (c: Corte) => void }) {
   const [foto, setFoto] = useState<Ev | null>(null);
   if (!c) return null;
-  const estado = c.diferencia === 0 ? "cuadró" : `${c.diferencia < 0 ? "faltaron" : "sobraron"} ${$(Math.abs(c.diferencia))}`;
+  const dif = difDe(c);
+  const estado = dif === 0 ? "cuadró" : `${dif < 0 ? "faltaron" : "sobraron"} ${$(Math.abs(dif))}`;
   // Propinas con tarjeta que se pagaron con efectivo de la caja: lo que se entregó de más sobre las propinas en efectivo.
   const propDeCaja = c.propinasEnt - c.propinasEfectivo;
   const caja = c.movimientos.filter((m) => !/^Propinas entregadas/.test(m.titulo));
@@ -286,7 +299,7 @@ function Detalle({ c, cerrar, ajustar }: { c: Corte | null; cerrar: () => void; 
           {caja.map((m, i) => <Rg key={i} s={m.monto < 0 ? "-" : "+"} t={nombreDe(m)} sub={`${subDe(m)}${m.cerrada ? ", con la caja cerrada" : ""}, ${m.hora}`} v={$(Math.abs(m.monto))} />)}
           {propDeCaja > 0 && <Rg s="-" t="Menos propinas con tarjeta" sub="Se dieron en efectivo de la caja" v={$(propDeCaja)} />}
           <Rg s="=" t="Debía quedar" v={$(c.esperado)} cls="tot" />
-          <Rg t="Se contó" sub={c.diferencia === 0 ? "Cuadró" : estado.replace(/^./, (x) => x.toUpperCase())} v={$(c.contado)} />
+          <Rg t="Se contó" sub={dif === 0 ? "Cuadró" : estado.replace(/^./, (x) => x.toUpperCase())} v={$(c.contado)} />
         </div>
         {c.otrosEgresos.length > 0 && (
           <>
@@ -320,6 +333,7 @@ function Detalle({ c, cerrar, ajustar }: { c: Corte | null; cerrar: () => void; 
         )}
         <div className="cd-acc">
           <button type="button" className="bt sec chico" onClick={() => imprimir(c.folio)}><Icono n="imprimir" />Imprimir</button>
+          {modificar && (rep?.personas ?? []).some((p) => p.caja + p.transf + p.pendiente > 0) && <button type="button" className="bt sec chico" onClick={() => modificar(c)}><Icono n="editar" />Modificar pagos</button>}
           {ajustar && <button type="button" className="bt sec chico" onClick={() => ajustar(c)}>Registrar ajuste</button>}
         </div>
         <Ticket c={c} />
@@ -361,7 +375,7 @@ function Ticket({ c }: { c: Corte }) {
           {c.retiros > 0 && <div><span>Dinero que se sacó</span><span className="num">−{$(c.retiros)}</span></div>}
           <div><span>Debía haber</span><span className="num">{$(c.esperado)}</span></div>
           <div><span>Se contó</span><span className="num">{$(c.contado)}</span></div>
-          <div className="rc-tot"><span>Diferencia</span><Estado d={c.diferencia} /></div>
+          <div className="rc-tot"><span>Diferencia</span><Estado d={difDe(c)} /></div>
         </div>
         {c.otrosEgresos.length > 0 && (
           <div className="rc-sec"><span className="lab">Egresos del turno</span>

@@ -1,6 +1,6 @@
 "use server";
 
-import { and, eq, like, or, sql } from "drizzle-orm";
+import { and, eq, isNull, like, or, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { requerirSesion } from "@/lib/auth";
 import { cajaDe } from "@/lib/datos";
@@ -85,6 +85,10 @@ export async function anularPagoEquipo(id: string, motivo: string): Promise<{ ok
       .where(and(eq(schema.pagosComision.id, p.id), eq(schema.pagosComision.monto, p.monto))).returning({ id: schema.pagosComision.id });
     if (!hecho.length) return;
     // Si la caja de ese pago sigue abierta, el dinero regresa a ella. Si ya se cerró, ese corte no se toca.
+    // Si se pagó con la caja cerrada y todavía nadie la abre, la salida pendiente se quita.
+    if (!mov && p.tipo === "pago") await tx.update(schema.movimientosPendientes).set({ canceladoEn: new Date(), canceladoPor: s.usuario.id })
+      .where(and(eq(schema.movimientosPendientes.barberiaId, s.barberia.id), eq(schema.movimientosPendientes.monto, p.monto), like(schema.movimientosPendientes.concepto, "Pago de comisiones a %"),
+        sql`${schema.movimientosPendientes.creadoEn} = (select creado_en from pagos_comision where id = ${p.id})`, isNull(schema.movimientosPendientes.aplicadoTurnoId), isNull(schema.movimientosPendientes.canceladoEn)));
     if (mov && mov.estado === "abierto") await tx.insert(schema.movimientosCaja).values({ barberiaId: s.barberia.id, turnoId: mov.turnoId, tipo: "entrada", monto: p.monto, concepto: `Pago anulado a ${(u?.nombre ?? "una persona").split(" ")[0]}`, usuarioId: s.usuario.id });
     await registrar(tx, {
       barberiaId: s.barberia.id, usuarioId: s.usuario.id, tipo: "equipo",

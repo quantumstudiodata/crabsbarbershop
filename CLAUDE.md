@@ -69,7 +69,8 @@ Lee esto completo antes de trabajar. Resume los gustos de la usuaria, el negocio
 - **Lo que le toca al negocio** (`leTocaAlNegocio` en `src/lib/duena.ts`): `max(0, ventas − comisiones − cobrado por transferencia/tarjeta/QR − gastos de caja − lo que Titular se llevó − propinas con tarjeta dadas de la caja)`. Se calcula **solo al cerrar** y se guarda en `negocio_duena` como `acumulado`.
 - **Depósitos al negocio**: se registran en Movimiento de caja ("Deposité al negocio"), comprobante **opcional**, cubren primero lo más viejo (FIFO), se pueden anular con motivo (lo pendiente vuelve a subir). La opción siempre se ve; si no hay nada pendiente aparece apagada con "No hay nada pendiente de depositar". Si una venta se cancela o modifica después del corte, `recalcularNegocio` ajusta lo pendiente.
 - **Efectivo usable** (`efectivoUsable` en `src/lib/caja.ts`) = efectivo esperado − propinas en efectivo sin entregar. Es el tope para gastos, "Me llevo" y Registrar pago en efectivo.
-- **Pagos al equipo, opción A**: por transferencia solo se permite lo que la caja no alcanza (total − efectivo usable). Con la caja cerrada no se registra. Se quitó "Todo por transferencia".
+- **Pagos al equipo (30 nov, reemplaza la "opción A")**: en Movimiento de caja está "Le pagué a alguien del equipo" (mismo formulario que "Registrar pago" en Equipo). Por **transferencia** se registra siempre, con la caja abierta o cerrada, hasta lo que se debe (no toca la caja). En **efectivo**: con la caja abierta sale de ella (tope: efectivo usable); con la caja cerrada se guarda en `movimientos_pendientes` y se descuenta del fondo al abrir (no se puede "Quitar": se anula desde Equipo). Lo registra quien tenga equipo.pagar, caja.retiros o caja.operar; no hay rol especial para transferencias. Sin comprobante (la Titular no lo quiere obligatorio; guardarlo requeriría SQL).
+- **Modificar pagos** (detalle del corte, junto a Registrar ajuste): por persona, lo que de verdad se le dio de la caja y por transferencia. Lo que no se dio vuelve a pendiente; no se borra nada (los pagos quedan con nota "modificado"); si cambia el efectivo que salió, la diferencia se guarda como ajuste del corte (`ajustes_cierre`, "Por los pagos modificados") y el detalle muestra "Debía quedar" y la diferencia con el cambio. El cambio se guarda en `historial` con `detalle.pagosModificados` y `armarCortes` lo aplica al mostrar el corte. Origen: corte C-000013 (sáb 28 nov) que registró $620 a Leonardo de la caja cuando en realidad Berenice se llevó $310 y Leonardo $250 + $780 por transferencia.
 - **Movimiento con la caja cerrada**: se guarda en `movimientos_pendientes` y se suma al abrir la siguiente caja (fondo = contado + gastos/retiros − entradas). Se ve la lista con "Quitar". Decisión final: se queda así.
 - **Protección contra doble toque**: en el cliente `useUnEnvio` y un freno global de 1.5 s por formulario y texto de botón (`src/components/Envio.tsx`); en el servidor, revisión de repetidos de 30 s en gasto, movimiento, depósito, entrega de pendiente y corrección de cierre. Al guardar sale un aviso arriba (`avisarGuardado`).
 - **Ganancia (Finanzas)**: devengada = ventas + rentas − egresos − (comisiones generadas − faltantes) − sueldos pagados.
@@ -128,6 +129,12 @@ Lee esto completo antes de trabajar. Resume los gustos de la usuaria, el negocio
 - **Errores en sus celulares**: pantallas de error por versión vieja o mala señal ("reading 'call'" en Inicio, "Load failed" en Cobro); ahora recargan solas una vez.
 - **Dobles toques** en celular que duplicaban registros: resuelto con frenos.
 - La política de comisiones definitiva sigue pendiente de confirmación de la Titular.
+
+## Último cambio (30 nov 2026)
+
+- Pagos al equipo desde Movimiento de caja, transferencia sin tope por caja y Modificar pagos (ver Lógica del dinero). Falta que la Titular registre lo del sábado 28 con Modificar pagos (Berenice $310 de la caja; Leonardo $250 de la caja y $780 por transferencia).
+- Supabase: el proyecto real es "Crabs barber shop" (organización Crabs Barber Shop, plan gratis, 31 MB de 500). El "crabs" inactivo de la organización "scenya" no se usa. Fotos de comprobantes se guardan dentro de la base (base64): son lo que más la hace crecer.
+- Propuestas de la auditoría del registro diario (Inicio "Lo de hoy" A/B, corte paso 2 y 3 simplificados, gasto sin Renta marcada, etc.): esperando que elija.
 
 ## Dónde nos quedamos (24 nov 2026)
 

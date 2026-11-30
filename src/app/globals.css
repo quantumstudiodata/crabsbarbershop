@@ -6044,3 +6044,12 @@ button.cp-pill:focus-visible { outline: 2px solid #2b3a47; outline-offset: 2px; 
 /* Corte: pregunta de cómo se le da a cada quien su propina con tarjeta. */
 .ct-prop { display: grid; gap: 6px; margin-top: 8px; font-size: 13px; color: var(--muted); }
 .ct-prop .pg-formas button { font-size: 13px; }
+
+/* Modificar pagos de un corte cerrado: por persona, lo que se le dio de la caja y por transferencia. */
+.mp-f .mp-per { display: grid; gap: 8px; }
+.mp-f .mp-per .ct-r { padding-bottom: 0; }
+.mp-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.mp-grid .campo > span { font-size: 12px; }
+.mp-res { font-size: 12.5px; color: var(--muted); }
+.mp-res.pend { color: #8a5a1e; }
+.mp-res.mal { color: #9b2c2c; }

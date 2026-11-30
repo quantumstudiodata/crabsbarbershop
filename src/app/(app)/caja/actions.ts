@@ -94,6 +94,10 @@ export async function quitarPendiente(_: EstadoCaja, form: FormData): Promise<Es
   if (!s.puede("caja.retiros")) return { error: "No tienes permiso para registrar movimientos de caja." };
   const id = texto(form, "id", 40);
   if (!/^[0-9a-f-]{36}$/.test(id)) return { error: "No se encontró ese movimiento." };
+  // Un pago al equipo no se quita aquí: se anula desde Equipo, y así su pendiente vuelve a quedar por pagar.
+  const [pago] = await db.select({ id: schema.movimientosPendientes.id }).from(schema.movimientosPendientes)
+    .where(and(eq(schema.movimientosPendientes.id, id), eq(schema.movimientosPendientes.barberiaId, s.barberia.id), like(schema.movimientosPendientes.concepto, "Pago de comisiones a %"))).limit(1);
+  if (pago) return { error: "Es un pago al equipo: se anula desde Equipo, en Historial de comisiones." };
   const [x] = await db.update(schema.movimientosPendientes).set({ canceladoEn: new Date(), canceladoPor: s.usuario.id })
     .where(and(eq(schema.movimientosPendientes.id, id), eq(schema.movimientosPendientes.barberiaId, s.barberia.id), isNull(schema.movimientosPendientes.aplicadoTurnoId), isNull(schema.movimientosPendientes.canceladoEn)))
     .returning({ monto: schema.movimientosPendientes.monto, concepto: schema.movimientosPendientes.concepto });

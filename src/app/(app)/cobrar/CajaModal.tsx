@@ -9,6 +9,7 @@ import { formatoDinero, leerPesos } from "@/lib/money";
 import { esLlevoDuena } from "@/lib/caja";
 import { abrirCaja, cerrarCaja, quitarPendiente, registrarDeposito, registrarGasto, registrarMovimiento, type EstadoCaja, type ResumenCorte } from "../caja/actions";
 import { avisarGuardado, useUnEnvio } from "@/components/Envio";
+import { PagoEquipo, type PendientePersona } from "../equipo/Pago";
 
 /** Movimiento registrado con la caja cerrada, que se suma cuando alguien la abra. */
 export type PendienteVista = { id: string; tipo: string; monto: number; titulo: string; hora: string };
@@ -43,7 +44,7 @@ export type Turno = {
   /** Citas atendidas que siguen sin cobrar. */
   sinCobrar?: number;
 };
-type Vista = "movimiento" | "retiro" | "entrada" | "gasto" | "deposito" | "corte";
+type Vista = "movimiento" | "retiro" | "entrada" | "gasto" | "deposito" | "equipo" | "corte";
 
 const abrir = (v: Vista) => window.dispatchEvent(new CustomEvent("crabs:caja", { detail: v }));
 /** Abre "¿Qué pasó con el dinero?" desde otra pantalla (Movimientos, para quien no usa Cobro). */
@@ -166,7 +167,7 @@ function Resumen({ r, cerrar }: { r: ResumenCorte; cerrar: () => void }) {
   );
 }
 
-export function CajaModal({ inicial, turno, limiteDiferencia, categorias, evidencias = false, egresos = false, configurar = false, abierta = false, titular = false, duena: duenaFuera, enCobro = false, pendientes = [], mover = true }: { /** Lo registrado con la caja cerrada que se suma al abrirla. */ pendientes?: PendienteVista[]; /** Puede registrar gastos y entradas (con la caja cerrada quedan pendientes). */ mover?: boolean; /** La caja sí está abierta, pero los movimientos de esta persona se registran en Cobro. */ enCobro?: boolean; /** Lo pendiente de la dueña cuando no se tienen los datos del turno (Movimientos, o la caja cerrada). */ duena?: Turno["duena"]; /** Titular: puede sacar efectivo sin gastarlo ("Me llevo efectivo"). */ titular?: boolean; inicial: Vista | null; turno: Turno | null; limiteDiferencia: number; categorias: string[]; evidencias?: boolean; /** Puede registrar egresos en Movimientos. */ egresos?: boolean; /** Puede editar las categorías de gasto. */ configurar?: boolean; /** Fuera de Cobro: hay caja abierta aunque no se tengan sus datos (solo para movimientos, no para el corte). */ abierta?: boolean }) {
+export function CajaModal({ inicial, turno, limiteDiferencia, categorias, evidencias = false, egresos = false, configurar = false, abierta = false, titular = false, duena: duenaFuera, enCobro = false, pendientes = [], mover = true, equipo }: { /** Comisiones pendientes del equipo, para registrar que ya se pagaron (de la caja o por transferencia). */ equipo?: { personas: PendientePersona[]; abierta: boolean; efectivo: number }; /** Lo registrado con la caja cerrada que se suma al abrirla. */ pendientes?: PendienteVista[]; /** Puede registrar gastos y entradas (con la caja cerrada quedan pendientes). */ mover?: boolean; /** La caja sí está abierta, pero los movimientos de esta persona se registran en Cobro. */ enCobro?: boolean; /** Lo pendiente de la dueña cuando no se tienen los datos del turno (Movimientos, o la caja cerrada). */ duena?: Turno["duena"]; /** Titular: puede sacar efectivo sin gastarlo ("Me llevo efectivo"). */ titular?: boolean; inicial: Vista | null; turno: Turno | null; limiteDiferencia: number; categorias: string[]; evidencias?: boolean; /** Puede registrar egresos en Movimientos. */ egresos?: boolean; /** Puede editar las categorías de gasto. */ configurar?: boolean; /** Fuera de Cobro: hay caja abierta aunque no se tengan sus datos (solo para movimientos, no para el corte). */ abierta?: boolean }) {
   const [vista, setVista] = useState<Vista | null>(inicial);
   const [eMov, accMov, guardandoMov] = useActionState<EstadoCaja, FormData>(registrarMovimiento, {});
   const [eGasto, accGasto, guardandoGasto] = useActionState<EstadoCaja, FormData>(registrarGasto, {});
@@ -182,6 +183,7 @@ export function CajaModal({ inicial, turno, limiteDiferencia, categorias, eviden
   const elegirCategoria = (c: string) => { setCategoria(c); setGasto((g) => (g === "" || categorias.includes(g) ? c : g)); };
   const [contado, setContado] = useState("");
   const [resumen, setResumen] = useState<ResumenCorte | null>(null);
+  const [persona, setPersona] = useState<PendientePersona | null>(null);
 
   useEffect(() => {
     const f = (e: Event) => setVista((e as CustomEvent).detail as Vista);
@@ -203,12 +205,13 @@ export function CajaModal({ inicial, turno, limiteDiferencia, categorias, eviden
   useEffect(() => { if (eQuitar.ok) avisarGuardado(eQuitar.mensaje); }, [eQuitar.n, eQuitar.ok, eQuitar.mensaje]);
   useEffect(() => { if (eCerrar.ok && eCerrar.resumen) { setResumen(eCerrar.resumen); setVista(null); setContado(""); } }, [eCerrar.n, eCerrar.ok, eCerrar.resumen]);
 
-  const cerrar = () => { setVista(null); setGasto(""); };
+  const cerrar = () => { setVista(null); setGasto(""); setPersona(null); };
+  const hayEquipo = (equipo?.personas.length ?? 0) > 0;
   if (resumen) return <Resumen r={resumen} cerrar={() => setResumen(null)} />;
   if (!vista) return null;
   // Con la caja cerrada no hay dónde registrar el movimiento: se dice en lugar de no hacer nada.
   // Si hay algo pendiente de depositar a la dueña, sí se puede registrar el depósito (no toca la caja).
-  if (!turno && !abierta && vista !== "corte" && !mover && !((duenaFuera?.saldo ?? 0) > 0)) return (
+  if (!turno && !abierta && vista !== "corte" && !mover && !((duenaFuera?.saldo ?? 0) > 0) && !hayEquipo) return (
     <Modal abierto cerrar={cerrar} etiqueta="Caja" titulo="La caja está cerrada">
       <div className="pila">
         <p className="muted" style={{ margin: 0 }}>Para sacar o poner dinero, o pagar algo con la caja, primero hay que abrirla en Cobro. Lo que se paga por transferencia o tarjeta se registra como egreso.</p>
@@ -221,7 +224,7 @@ export function CajaModal({ inicial, turno, limiteDiferencia, categorias, eviden
   const cerrada = !turno && !abierta && !enCobro;
   // Con la caja cerrada, lo que se registra se guarda como pendiente y se suma cuando alguien la abra.
   const comoPendiente = cerrada && mover;
-  if (!turno && !((abierta || comoPendiente || (duena?.saldo ?? 0) > 0) && vista !== "corte")) return null;
+  if (!turno && !((abierta || comoPendiente || (duena?.saldo ?? 0) > 0 || hayEquipo) && vista !== "corte")) return null;
   const notaCerrada = comoPendiente ? <p className="ayuda-txt" style={{ margin: 0 }}>La caja está cerrada: se guarda y se suma cuando alguien la abra.</p> : null;
 
   // Sacar efectivo sin gastarlo solo lo hace Titular; a los demás un enlace viejo de "retiro" les abre las opciones.
@@ -235,12 +238,14 @@ export function CajaModal({ inicial, turno, limiteDiferencia, categorias, eviden
       // Siempre se ve, para que nadie piense que desapareció: si no hay nada pendiente, se dice y no se puede abrir.
       ...(duena ? [["deposito", "enviar", "Deposité al negocio", duena.saldo > 0 ? `Pendiente de depositar ${formatoDinero(duena.saldo)}, ${duena.desde}.` : "No hay nada pendiente de depositar."] as [Vista, string, string, string]] : []),
       ...(titular && !enCobro && (!cerrada || mover) ? [["retiro", "salida", "Me llevo efectivo de la caja", "Lo tomo yo o alguien de mi parte. Se descuenta de lo del negocio."] as [Vista, string, string, string]] : []),
+      // Pagos al equipo: de la caja o por transferencia desde la cuenta. Siempre se ve; sin nada pendiente, apagada y lo dice.
+      ...(equipo ? [["equipo", "persona", "Le pagué a alguien del equipo", hayEquipo ? `Comisiones pendientes, ${formatoDinero(equipo.personas.reduce((a, x) => a + x.partes.reduce((b, y) => b + y.monto, 0), 0))}. De la caja o por transferencia.` : "No hay comisiones pendientes."] as [Vista, string, string, string]] : []),
     ];
     return (
       <Modal abierto cerrar={cerrar} etiqueta="Caja" titulo="¿Qué pasó con el dinero?">
         <div className="mov-ops">
           {ops.map(([v, ic, t, d]) => (
-            <button type="button" key={v} className="mov-op" disabled={v === "deposito" && !((duena?.saldo ?? 0) > 0)} onClick={() => { if (v !== "gasto") setConcepto(""); setVista(v); }}>
+            <button type="button" key={v} className="mov-op" disabled={(v === "deposito" && !((duena?.saldo ?? 0) > 0)) || (v === "equipo" && !hayEquipo)} onClick={() => { if (v !== "gasto") setConcepto(""); setVista(v); }}>
               <span className="mov-ic"><Icono n={ic} /></span><span><b>{t}</b><small>{d}</small></span><Icono n="derecha" />
             </button>
           ))}
@@ -255,7 +260,8 @@ export function CajaModal({ inicial, turno, limiteDiferencia, categorias, eviden
                 <input type="hidden" name="id" value={x.id} />
                 <span><b>{x.titulo}</b><small>{x.hora}</small></span>
                 <span className="num">{x.monto < 0 ? "−" : "+"}{formatoDinero(Math.abs(x.monto))}</span>
-                {mover && <button className="enlace" disabled={quitando}>Quitar</button>}
+                {/* Un pago al equipo se anula desde Equipo, para que su comisión vuelva a quedar pendiente. */}
+                {mover && !/^Pago de comisiones a /.test(x.titulo) && <button className="enlace" disabled={quitando}>Quitar</button>}
               </form>
             ))}
             {eQuitar.error && <p className="aviso error">{eQuitar.error}</p>}
@@ -283,6 +289,17 @@ export function CajaModal({ inicial, turno, limiteDiferencia, categorias, eviden
     );
   }
 
+  if (vistaReal === "equipo" && equipo && hayEquipo) {
+    const una = equipo.personas.length === 1 ? equipo.personas[0] : persona;
+    return (
+      <Modal abierto cerrar={cerrar} etiqueta="Pago al equipo" titulo={una ? una.nombre : "¿A quién le pagaste?"}>
+        <div className="pila">
+          {(!una || equipo.personas.length === 1) && atras}
+          <PagoEquipo personas={equipo.personas} cajaAbierta={equipo.abierta} efectivo={equipo.efectivo} cerrar={cerrar} elegida={persona} elegir={setPersona} />
+        </div>
+      </Modal>
+    );
+  }
   if (vistaReal === "deposito" && duena && duena.saldo > 0) {
     return (
       <Modal abierto cerrar={cerrar} etiqueta="Movimiento de caja" titulo="Deposité al negocio">

@@ -82,9 +82,14 @@ export async function armarCortes(barberiaId: string, turnos: Turno[], o: { zona
       .where(and(eq(schema.ventas.barberiaId, barberiaId), inArray(schema.ventas.turnoId, ids), eq(schema.ventas.estado, "pagada")))
       .groupBy(schema.ventas.turnoId, schema.propinas.barberoId, schema.propinas.esEfectivo),
   ]);
+  // Pagos modificados después del corte: lo que de verdad se le dio a cada quien. Lo registrado no se borra; aquí se muestra lo último.
+  const mods = await db.select({ creadoEn: schema.historial.creadoEn, detalle: schema.historial.detalle, usuario: schema.usuarios.nombre }).from(schema.historial)
+    .leftJoin(schema.usuarios, eq(schema.usuarios.id, schema.historial.usuarioId))
+    .where(and(eq(schema.historial.barberiaId, barberiaId), sql`${schema.historial.detalle} ? 'pagosModificados'`, inArray(sql<string>`${schema.historial.detalle}->'pagosModificados'->>'turnoId'`, ids)))
+    .orderBy(schema.historial.creadoEn);
   const { zona, hoy, gente, folios } = o;
   const persona = (id: string | null) => gente.find((g) => g.id === id) ?? { nombre: "", avatar: "iniciales" };
-  return turnos.map((c): Corte => {
+  const lista = turnos.map((c): Corte => {
     const cobros = det.cobros.filter((x) => x.turnoId === c.id);
     const efectivo = cobros.filter((x) => x.esEfectivo).reduce((a, x) => a + x.total, 0);
     const otros = cobros.filter((x) => !x.esEfectivo).map((x) => ({ metodo: x.metodo, total: x.total }));
@@ -160,7 +165,37 @@ export async function armarCortes(barberiaId: string, turnos: Turno[], o: { zona
       ajustes: ajustes.filter((x) => x.turnoId === c.id).map((x) => `Ajuste de ${formatoDinero(x.monto)} por ${x.usuario.split(" ")[0]}: ${x.motivo}`),
     };
   });
+  for (const c of lista) {
+    const ms = mods.map((m) => ({ ...m, d: (m.detalle as { pagosModificados: PagosModificados }).pagosModificados })).filter((m) => m.d.turnoId === c.id);
+    const tc = turnos.find((x) => x.id === c.id);
+    if (!ms.length || !c.reparto || !tc?.cerradoEn) continue;
+    const finales = new Map<string, PagosModificados["personas"][number]>();
+    for (const m of ms) for (const x of m.d.personas) finales.set(x.nombre, x);
+    const fin = tc.cerradoEn.getTime();
+    let delta = 0;
+    for (const [nombre, f] of finales) {
+      let p = c.reparto.personas.find((x) => x.nombre === nombre);
+      if (!p) { p = { nombre, vendio: 0, toca: 0, caja: 0, transf: 0, pendiente: 0 }; c.reparto.personas.push(p); }
+      delta += f.caja - p.caja;
+      const dias = (c.fueraCaja ?? []).find((y) => y.nombre === nombre && y.dias)?.dias ?? "";
+      p.caja = f.caja; p.transf = f.transf; p.pendiente = f.pendiente;
+      c.fueraCaja = [...(c.fueraCaja ?? []).filter((y) => y.nombre !== nombre),
+        ...(f.transf ? [{ nombre, monto: f.transf, como: "por transferencia", dias }] : []),
+        ...(f.pendiente ? [{ nombre, monto: f.pendiente, como: "para el próximo corte", dias, origen: c.id }] : [])];
+      // La caja: lo que de verdad se le dio al cerrar, en lugar de lo registrado.
+      c.movimientos = c.movimientos.filter((m) => !(m.titulo === "Pago al equipo" && m.detalle === `Comisión de ${nombre}` && ((m as { t?: number }).t ?? 0) >= fin - 5_000));
+      if (f.caja) c.movimientos.push({ t: fin, tipo: "retiro", hora: horaCorta(tc.cerradoEn, zona), titulo: "Pago al equipo", detalle: `Comisión de ${nombre}`, monto: -f.caja } as Corte["movimientos"][number]);
+    }
+    c.movimientos.sort((a, b) => ((a as { t?: number }).t ?? 0) - ((b as { t?: number }).t ?? 0));
+    c.pagosEquipo += delta;
+    c.esperado -= delta;
+    c.pagosMod = { delta };
+    for (const m of ms) c.ajustes.push(`Pagos modificados por ${(m.usuario ?? "").split(" ")[0]}: ${m.d.motivo}`);
+  }
+  return lista;
 }
+
+type PagosModificados = { turnoId: string; folio: string; motivo: string; deltaCaja: number; personas: { nombre: string; caja: number; transf: number; pendiente: number }[] };
 
 /** Cortes con faltante de los últimos 30 días que nadie ha revisado, con lo necesario para decidir. */
 export async function cortesPorRevisar(barberiaId: string, todos: Turno[], o: Parameters<typeof armarCortes>[2] & { desde: string }) {

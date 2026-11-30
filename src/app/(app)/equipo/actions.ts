@@ -58,7 +58,9 @@ export async function responderResena(form: FormData) {
  * Se cubre primero lo más viejo; si se paga solo una parte, lo demás sigue pendiente.
  */
 export async function entregarPendiente(_: { error?: string; ok?: number; mensaje?: string } | null, form: FormData): Promise<{ error?: string; ok?: number; mensaje?: string }> {
-  const s = await requerirSesion("equipo.pagar");
+  // Lo registra quien paga al equipo o quien mueve la caja (Movimiento de caja): no depende del puesto.
+  const s = await requerirSesion();
+  if (!s.puede("equipo.pagar") && !s.puede("caja.retiros") && !s.puede("caja.operar")) return { error: "No tienes permiso para registrar pagos al equipo." };
   if (s.vista) return { error: "En la vista previa no se guardan cambios." };
   const barberoId = texto(form, "barberoId", 40);
   const forma = texto(form, "forma") === "efectivo" ? "efectivo" : "transferencia";
@@ -78,13 +80,14 @@ export async function entregarPendiente(_: { error?: string; ok?: number; mensaj
   const total = filas.reduce((a, x) => a + x.monto, 0);
   if (!total) return { error: "Ya no tiene pagos pendientes." };
   if (monto > total) return { error: `Solo tiene ${formatoDinero(total)} pendientes.` };
-  // Si hay efectivo, se paga de la caja; por transferencia solo lo que la caja no alcance a cubrir
-  // (así no se queda en la caja dinero que ya se pagó desde el banco). Con la caja cerrada se paga en el próximo corte.
-  const caja = await cajaDe(s);
-  if (!caja) return { error: "La caja está cerrada. Se le paga en el próximo corte: de la caja, y lo que no alcance, por transferencia." };
-  const usable = efectivoUsable(await movimientosDeTurno(s.barberia.id, caja.id, caja.fondoInicial));
-  if (forma === "efectivo" && monto > usable) return { error: `En la caja hay ${formatoDinero(usable)} que se pueden usar (las propinas no se tocan).` };
-  if (forma === "transferencia" && monto > Math.max(0, total - usable)) return { error: total <= usable ? "Alcanza el efectivo de la caja: págale de ahí." : `Por transferencia solo lo que no alcanza la caja: ${formatoDinero(total - usable)}. Lo demás, de la caja.` };
+  // Por transferencia se registra cuando sea y hasta lo que se debe: no toca la caja.
+  // En efectivo sale de la caja abierta (sin tocar propinas); con la caja cerrada se guarda y se descuenta del fondo al abrirla.
+  const caja = forma === "efectivo" ? await cajaDe(s) : null;
+  if (caja) {
+    const usable = efectivoUsable(await movimientosDeTurno(s.barberia.id, caja.id, caja.fondoInicial));
+    if (monto > usable) return { error: `En la caja hay ${formatoDinero(usable)} que se pueden usar (las propinas no se tocan). Lo demás puede ir por transferencia.` };
+  }
+  const cerrada = forma === "efectivo" && !caja;
   const turno = forma === "efectivo" ? caja : null;
   const nombre = u.nombre.split(" ")[0];
   const ahora = new Date();
@@ -107,15 +110,18 @@ export async function entregarPendiente(_: { error?: string; ok?: number; mensaj
       if (usa < f.monto) await tx.insert(schema.pagosComision).values({ barberiaId: s.barberia.id, barberoId: u.id, tipo: "pago", monto: usa, semana: f.semana, nota, usuarioId: s.usuario.id, creadoEn: ahora });
       // Una salida por pago, con el mismo monto: así Movimientos encuentra cada pago en su turno.
       if (turno) await tx.insert(schema.movimientosCaja).values({ barberiaId: s.barberia.id, turnoId: turno.id, tipo: "retiro", monto: usa, concepto: `Pago de comisiones a ${nombre}`, usuarioId: s.usuario.id, creadoEn: ahora });
+      // Con la caja cerrada, la salida queda pendiente y se descuenta del fondo cuando alguien abra la caja.
+      if (cerrada) await tx.insert(schema.movimientosPendientes).values({ barberiaId: s.barberia.id, tipo: "retiro", monto: usa, concepto: `Pago de comisiones a ${nombre}`, usuarioId: s.usuario.id,
+        responsableId: s.barberia.modeloCaja === "individual" ? s.usuario.id : null, creadoEn: ahora });
       hechos.push(`${formatoDinero(usa)} ${de}`);
     }
     await registrar(tx, {
       barberiaId: s.barberia.id, usuarioId: s.usuario.id, tipo: "equipo",
-      accion: `${s.usuario.nombre} registró el pago de ${formatoDinero(monto)} a ${u.nombre} ${forma === "efectivo" ? "en efectivo, de la caja" : "por transferencia"}`,
+      accion: `${s.usuario.nombre} registró el pago de ${formatoDinero(monto)} a ${u.nombre} ${forma === "efectivo" ? (cerrada ? "en efectivo, con la caja cerrada (se descuenta al abrirla)" : "en efectivo, de la caja") : "por transferencia"}`,
       detalle: { comisiones: hechos.join(", "), quedaPendiente: total - monto || undefined },
     });
   }).catch((e) => { if (e instanceof Error && e.message === "cambio") return "cambio" as const; throw e; });
   if (res === "cambio") return { error: "Ese pago ya cambió. Vuelve a abrir la ventana." };
   revalidatePath("/", "layout");
-  return { ok: Date.now(), mensaje: `Pago de ${formatoDinero(monto)} a ${nombre} guardado${total - monto > 0 ? `. Quedan ${formatoDinero(total - monto)} pendientes` : ""}.` };
+  return { ok: Date.now(), mensaje: `Pago de ${formatoDinero(monto)} a ${nombre} guardado${cerrada ? ". Se descuenta de la caja al abrirla" : ""}${total - monto > 0 ? `. Quedan ${formatoDinero(total - monto)} pendientes` : ""}.` };
 }
