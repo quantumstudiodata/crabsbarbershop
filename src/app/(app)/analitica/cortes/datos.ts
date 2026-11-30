@@ -82,10 +82,11 @@ export async function armarCortes(barberiaId: string, turnos: Turno[], o: { zona
       .where(and(eq(schema.ventas.barberiaId, barberiaId), inArray(schema.ventas.turnoId, ids), eq(schema.ventas.estado, "pagada")))
       .groupBy(schema.ventas.turnoId, schema.propinas.barberoId, schema.propinas.esEfectivo),
   ]);
-  // Pagos modificados después del corte: lo que de verdad se le dio a cada quien. Lo registrado no se borra; aquí se muestra lo último.
+  // Correcciones después del corte (pagos modificados o fondo corregido). Lo registrado no se borra; aquí se muestra lo último.
   const mods = await db.select({ creadoEn: schema.historial.creadoEn, detalle: schema.historial.detalle, usuario: schema.usuarios.nombre }).from(schema.historial)
     .leftJoin(schema.usuarios, eq(schema.usuarios.id, schema.historial.usuarioId))
-    .where(and(eq(schema.historial.barberiaId, barberiaId), sql`${schema.historial.detalle} ? 'pagosModificados'`, inArray(sql<string>`${schema.historial.detalle}->'pagosModificados'->>'turnoId'`, ids)))
+    .where(and(eq(schema.historial.barberiaId, barberiaId), sql`(${schema.historial.detalle} ? 'pagosModificados' or ${schema.historial.detalle} ? 'fondoCorregido')`,
+      inArray(sql<string>`coalesce(${schema.historial.detalle}->'pagosModificados'->>'turnoId', ${schema.historial.detalle}->'fondoCorregido'->>'turnoId')`, ids)))
     .orderBy(schema.historial.creadoEn);
   const { zona, hoy, gente, folios } = o;
   const persona = (id: string | null) => gente.find((g) => g.id === id) ?? { nombre: "", avatar: "iniciales" };
@@ -162,13 +163,26 @@ export async function armarCortes(barberiaId: string, turnos: Turno[], o: { zona
         return { personas, negocio: { vendio: total, toca, recibido, gastos: gastosCaja, llevo, pendiente, depositado, deMas, propCaja, enCaja, conCuenta, gastosTxt: gastos.map((g) => g.concepto).join(", ") } };
       })(),
       evidencias: evid.filter((x) => x.turnoId === c.id).map((x) => ({ id: x.id, etiqueta: x.etiqueta, nombre: x.nombre, tipo: x.tipo })),
-      ajustes: ajustes.filter((x) => x.turnoId === c.id).map((x) => `Ajuste de ${formatoDinero(x.monto)} por ${x.usuario.split(" ")[0]}: ${x.motivo}`),
+      // Los ajustes que salen solos de una corrección (pagos o fondo) no se repiten: la corrección ya se explica abajo.
+      ajustes: ajustes.filter((x) => x.turnoId === c.id && !AJUSTE_AUTOMATICO.includes(x.motivo)).map((x) => `Ajuste de ${formatoDinero(x.monto)} por ${x.usuario.split(" ")[0]}: ${x.motivo}`),
     };
   });
   for (const c of lista) {
-    const ms = mods.map((m) => ({ ...m, d: (m.detalle as { pagosModificados: PagosModificados }).pagosModificados })).filter((m) => m.d.turnoId === c.id);
     const tc = turnos.find((x) => x.id === c.id);
-    if (!ms.length || !c.reparto || !tc?.cerradoEn) continue;
+    if (!tc?.cerradoEn) continue;
+    let dif = 0;
+    // El fondo corregido: con cuánto abrió de verdad. Cambia lo que debía quedar y, por lo tanto, la diferencia.
+    const fondos = mods.map((m) => ({ ...m, f: (m.detalle as { fondoCorregido?: FondoCorregido }).fondoCorregido })).filter((m) => m.f?.turnoId === c.id);
+    const ultimo = fondos[fondos.length - 1]?.f;
+    if (ultimo && ultimo.ahora !== tc.fondoInicial) {
+      const d = ultimo.ahora - tc.fondoInicial;
+      c.fondo = ultimo.ahora; c.esperado += d; dif -= d;
+      c.correccion = { ...c.correccion, dif: 0, fondoAntes: tc.fondoInicial };
+    }
+    for (const m of fondos) c.ajustes.push(`Fondo corregido por ${(m.usuario ?? "").split(" ")[0]}: de ${formatoDinero(m.f!.antes)} a ${formatoDinero(m.f!.ahora)}. ${m.f!.motivo}`);
+    c.correccion = dif || c.correccion ? { ...c.correccion, dif } : undefined;
+    const ms = mods.map((m) => ({ ...m, d: (m.detalle as { pagosModificados?: PagosModificados }).pagosModificados })).filter((m): m is typeof m & { d: PagosModificados } => m.d?.turnoId === c.id);
+    if (!ms.length || !c.reparto) continue;
     const finales = new Map<string, PagosModificados["personas"][number]>();
     for (const m of ms) for (const x of m.d.personas) finales.set(x.nombre, x);
     const fin = tc.cerradoEn.getTime();
@@ -189,12 +203,14 @@ export async function armarCortes(barberiaId: string, turnos: Turno[], o: { zona
     c.movimientos.sort((a, b) => ((a as { t?: number }).t ?? 0) - ((b as { t?: number }).t ?? 0));
     c.pagosEquipo += delta;
     c.esperado -= delta;
-    c.pagosMod = { delta };
+    c.correccion = { ...c.correccion, dif: dif + delta };
     for (const m of ms) c.ajustes.push(`Pagos modificados por ${(m.usuario ?? "").split(" ")[0]}: ${m.d.motivo}`);
   }
   return lista;
 }
 
+const AJUSTE_AUTOMATICO = ["Por los pagos modificados", "Por el fondo corregido"];
+type FondoCorregido = { turnoId: string; folio: string; motivo: string; antes: number; ahora: number };
 type PagosModificados = { turnoId: string; folio: string; motivo: string; deltaCaja: number; personas: { nombre: string; caja: number; transf: number; pendiente: number }[] };
 
 /** Cortes con faltante de los últimos 30 días que nadie ha revisado, con lo necesario para decidir. */

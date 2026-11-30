@@ -8,10 +8,10 @@ import { Icono } from "@/components/Icono";
 import { formatoDinero } from "@/lib/money";
 import { DecidirFaltante } from "./DecidirFaltante";
 import { Corregir } from "./Corregir";
-import { ModificarPagos } from "./ModificarPagos";
+import { CorregirFondo, ElegirCorreccion, ModificarPagos, type Correccion } from "./ModificarPagos";
 
 /** La diferencia del corte, con lo que cambió al modificar los pagos después de cerrar. */
-const difDe = (c: { diferencia: number; pagosMod?: { delta: number } }) => c.diferencia + (c.pagosMod?.delta ?? 0);
+const difDe = (c: { diferencia: number; correccion?: { dif: number } }) => c.diferencia + (c.correccion?.dif ?? 0);
 
 /** Un corte por el que pasó un pendiente: al tocarlo se abre ese corte. */
 export type PasoRecorrido = { id: string; texto: string; estado: string; monto: number };
@@ -22,8 +22,8 @@ export type Corte = {
   metodos: { metodo: string; total: number }[]; total: number; ventas: number;
   fondo: number; ventasEfectivo: number; propinasEfectivo: number; entradas: number; retiros: number; /** Lo del negocio que salió de la caja (depositado, resguardado o que se llevó la dueña). */ negocio?: number; gastos: number; pagosEquipo: number; propinasEnt: number; otrosEgresos: { concepto: string; metodo: string; monto: number }[];
   esperado: number; contado: number; diferencia: number; ajustado?: number; notas: string | null;
-  /** Se modificaron los pagos después del corte: cuánto cambió el efectivo que salió de la caja (negativo, salió menos). */
-  pagosMod?: { delta: number };
+  /** Se corrigió después de cerrar (pagos o fondo): cuánto cambia la diferencia, y el fondo que estaba registrado. */
+  correccion?: { dif: number; fondoAntes?: number };
   movimientos: { hora: string; tipo?: string; titulo: string; detalle: string; monto: number; /** Se registró con la caja cerrada y se sumó al abrirla. */ cerrada?: boolean }[];
   /** Pagos decididos en el cierre que no salieron de la caja. */
   fueraCaja?: { nombre: string; monto: number; como: string; dias?: string; /** Corte donde se quedó pendiente. */ origen?: string; desdeTxt?: string; recorrido?: PasoRecorrido[]; final?: string }[];
@@ -91,8 +91,8 @@ export type HijoCorte = { id: string; nombre: string; que: string; monto: string
  */
 export function FilaCorte({ c, corregir, abrir, ver = true, hijos = [] }: { c: Corte; corregir: boolean; abrir?: boolean; ver?: boolean; hijos?: HijoCorte[] }) {
   const [abierto, setAbierto] = useState(!!abrir && ver);
-  const [ajuste, setAjuste] = useState(false);
-  const [modif, setModif] = useState(false);
+  // Corregir el corte: primero se elige qué (pagos, fondo o dinero que apareció o faltó).
+  const [modo, setModo] = useState<"elegir" | Correccion | null>(null);
   const hora = c.horario.split(" a ")[1] || c.horario;
   const dif = difDe(c);
   const estado = dif === 0 ? "cuadró" : `${dif < 0 ? "faltaron" : "sobraron"} ${$(Math.abs(dif))}`;
@@ -146,10 +146,11 @@ export function FilaCorte({ c, corregir, abrir, ver = true, hijos = [] }: { c: C
           })}
         </div>
       )}
-      {ver && <Detalle c={abierto ? c : null} cerrar={() => setAbierto(false)} ajustar={corregir ? () => { setAbierto(false); setAjuste(true); } : undefined}
-        modificar={corregir ? () => { setAbierto(false); setModif(true); } : undefined} />}
-      {ajuste && <Corregir id={c.id} dia={c.dia} folio={c.folio} diferencia={c.diferencia + (c.ajustado ?? 0)} abierto cerrar={() => setAjuste(false)} />}
-      {modif && <ModificarPagos c={c} cerrar={() => setModif(false)} />}
+      {ver && <Detalle c={abierto ? c : null} cerrar={() => setAbierto(false)} ajustar={corregir ? () => { setAbierto(false); setModo("elegir"); } : undefined} />}
+      {modo === "elegir" && <ElegirCorreccion c={c} cerrar={() => setModo(null)} elegir={setModo} />}
+      {modo === "dinero" && <Corregir id={c.id} dia={c.dia} folio={c.folio} diferencia={c.diferencia + (c.ajustado ?? 0)} abierto cerrar={() => setModo(null)} />}
+      {modo === "pagos" && <ModificarPagos c={c} cerrar={() => setModo(null)} />}
+      {modo === "fondo" && <CorregirFondo c={c} cerrar={() => setModo(null)} />}
     </div>
   );
 }
@@ -216,7 +217,7 @@ function Visor({ e, cerrar }: { e: Ev; cerrar: () => void }) {
   );
 }
 
-function Detalle({ c, cerrar, ajustar, modificar }: { c: Corte | null; cerrar: () => void; ajustar?: (c: Corte) => void; modificar?: (c: Corte) => void }) {
+function Detalle({ c, cerrar, ajustar }: { c: Corte | null; cerrar: () => void; ajustar?: (c: Corte) => void }) {
   const [foto, setFoto] = useState<Ev | null>(null);
   if (!c) return null;
   const dif = difDe(c);
@@ -293,7 +294,8 @@ function Detalle({ c, cerrar, ajustar, modificar }: { c: Corte | null; cerrar: (
           {(() => {
             // Lo registrado con la caja cerrada ya estaba en lo que se contó al abrir: el fondo es lo de antes de esos movimientos.
             const antes = caja.filter((m) => m.cerrada).reduce((a, m) => a + m.monto, 0);
-            return <Rg t="Fondo con el que abrió" sub={antes ? `Al abrir se contaron ${$(c.fondo + antes)}, ya con lo que pasó con la caja cerrada` : undefined} v={$(c.fondo)} />;
+            const corregido = c.correccion?.fondoAntes !== undefined ? `Corregido, antes ${$(c.correccion.fondoAntes)}` : "";
+            return <Rg t="Fondo con el que abrió" sub={[antes ? `Al abrir se contaron ${$(c.fondo + antes)}, ya con lo que pasó con la caja cerrada` : "", corregido].filter(Boolean).join(". ") || undefined} v={$(c.fondo)} />;
           })()}
           <Rg s="+" t="Más el efectivo vendido" v={$(c.ventasEfectivo)} />
           {caja.map((m, i) => <Rg key={i} s={m.monto < 0 ? "-" : "+"} t={nombreDe(m)} sub={`${subDe(m)}${m.cerrada ? ", con la caja cerrada" : ""}, ${m.hora}`} v={$(Math.abs(m.monto))} />)}
@@ -333,8 +335,7 @@ function Detalle({ c, cerrar, ajustar, modificar }: { c: Corte | null; cerrar: (
         )}
         <div className="cd-acc">
           <button type="button" className="bt sec chico" onClick={() => imprimir(c.folio)}><Icono n="imprimir" />Imprimir</button>
-          {modificar && (rep?.personas ?? []).some((p) => p.caja + p.transf + p.pendiente > 0) && <button type="button" className="bt sec chico" onClick={() => modificar(c)}><Icono n="editar" />Modificar pagos</button>}
-          {ajustar && <button type="button" className="bt sec chico" onClick={() => ajustar(c)}>Registrar ajuste</button>}
+          {ajustar && <button type="button" className="bt sec chico" onClick={() => ajustar(c)}><Icono n="editar" />Corregir el corte</button>}
         </div>
         <Ticket c={c} />
       </div>

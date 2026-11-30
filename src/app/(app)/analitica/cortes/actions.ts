@@ -130,3 +130,40 @@ export async function modificarPagos(_: EstadoModificar, form: FormData): Promis
   revalidatePath("/", "layout");
   return { ok: Date.now(), mensaje: `Pagos del corte ${folio} modificados${deltaCaja ? `. En la caja debieron quedar ${formatoDinero(Math.abs(deltaCaja))} ${deltaCaja < 0 ? "más" : "menos"}` : ""}.` };
 }
+
+/**
+ * Corregir el fondo con el que abrió un corte ya cerrado. No se cambia el corte: se guarda la corrección con motivo,
+ * y la diferencia que resulta (lo que debía quedar cambia) queda como ajuste del corte.
+ */
+export async function corregirFondo(_: EstadoModificar, form: FormData): Promise<EstadoModificar> {
+  const s = await requerirSesion();
+  if (!s.puede("caja.corregir")) return { error: "No tienes permiso para corregir un corte." };
+  if (s.vista) return { error: "En la vista previa no se guardan cambios." };
+  const bId = s.barberia.id;
+  const turnoId = texto(form, "turnoId", 40);
+  const motivo = texto(form, "motivo", 160);
+  const ahora = leerPesos(texto(form, "fondo"));
+  if (ahora === null || ahora < 0) return { error: "Escribe con cuánto abrió la caja. Si no había, escribe 0." };
+  if (!motivo) return { error: "Escribe qué pasó." };
+  const [t] = await db.select({ fondo: schema.turnosCaja.fondoInicial }).from(schema.turnosCaja)
+    .where(and(eq(schema.turnosCaja.id, turnoId), eq(schema.turnosCaja.barberiaId, bId), eq(schema.turnosCaja.estado, "cerrado"))).limit(1);
+  if (!t) return { error: "No se encontró ese corte." };
+  // El fondo que hoy dice el corte: el registrado o la última corrección.
+  const [ult] = await db.select({ detalle: schema.historial.detalle }).from(schema.historial)
+    .where(and(eq(schema.historial.barberiaId, bId), sql`${schema.historial.detalle}->'fondoCorregido'->>'turnoId' = ${turnoId}`)).orderBy(desc(schema.historial.creadoEn)).limit(1);
+  const antes = (ult?.detalle as { fondoCorregido?: { ahora: number } } | undefined)?.fondoCorregido?.ahora ?? t.fondo;
+  if (ahora === antes) return { error: `El fondo ya es de ${formatoDinero(antes)}.` };
+  const folio = (await foliosCorte(bId)).get(turnoId) ?? "";
+  // Si abrió con menos, debía quedar menos: lo contado alcanza mejor (y al revés).
+  const ajuste = antes - ahora;
+  await db.transaction(async (tx) => {
+    await tx.insert(schema.ajustesCierre).values({ barberiaId: bId, turnoId, monto: ajuste, motivo: "Por el fondo corregido", usuarioId: s.usuario.id });
+    await registrar(tx, {
+      barberiaId: bId, usuarioId: s.usuario.id, tipo: "caja",
+      accion: `${s.usuario.nombre} corrigió el fondo del corte ${folio}: de ${formatoDinero(antes)} a ${formatoDinero(ahora)}`,
+      detalle: { fondoCorregido: { turnoId, folio, motivo, antes, ahora } },
+    });
+  });
+  revalidatePath("/", "layout");
+  return { ok: Date.now(), mensaje: `Fondo del corte ${folio} corregido a ${formatoDinero(ahora)}.` };
+}

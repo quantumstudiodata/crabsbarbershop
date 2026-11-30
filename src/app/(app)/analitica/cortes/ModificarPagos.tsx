@@ -1,11 +1,11 @@
 "use client";
 
 import { useActionState, useEffect, useState } from "react";
-import { Fl } from "@/components/Icono";
+import { Fl, Icono } from "@/components/Icono";
 import { Modal } from "@/components/ui";
 import { avisarGuardado, useUnEnvio } from "@/components/Envio";
 import { formatoDinero, leerPesos } from "@/lib/money";
-import { modificarPagos } from "./actions";
+import { corregirFondo, modificarPagos } from "./actions";
 import type { Corte } from "./HistorialCortes";
 
 const $ = formatoDinero;
@@ -33,7 +33,7 @@ export function ModificarPagos({ c, cerrar }: { c: Corte; cerrar: () => void }) 
   const delta = filas.reduce((a, x) => a + (x.caja ?? x.p.caja) - x.p.caja, 0);
   const cambio = filas.some((x) => x.caja !== x.p.caja || x.transf !== x.p.transf);
   const debiaAntes = c.esperado, debiaAhora = c.esperado - delta;
-  const difAntes = c.diferencia + (c.pagosMod?.delta ?? 0), difAhora = difAntes + delta;
+  const difAntes = c.diferencia + (c.correccion?.dif ?? 0), difAhora = difAntes + delta;
   return (
     <Modal abierto cerrar={cerrar} etiqueta={`Corte ${c.folio}, ${c.dia}`} titulo="Modificar pagos">
       <form action={accion} onSubmit={unEnvio} className="pila mp-f">
@@ -62,6 +62,65 @@ export function ModificarPagos({ c, cerrar }: { c: Corte; cerrar: () => void }) 
         <label className="campo"><span>¿Qué pasó?</span><input className="input" name="motivo" maxLength={160} placeholder="Ejemplo: a Leonardo se le transfirió" required /></label>
         {e?.error && <p className="aviso error">{e.error}</p>}
         <div className="acciones"><button className="bt" disabled={guardando || !cambio || filas.some((x) => x.mal)}>{guardando ? "Guardando…" : "Guardar cambios"}<Fl /></button></div>
+      </form>
+    </Modal>
+  );
+}
+
+export type Correccion = "pagos" | "fondo" | "dinero";
+
+/** "Corregir el corte": una sola puerta para lo que se puede corregir después de cerrar. */
+export function ElegirCorreccion({ c, cerrar, elegir }: { c: Corte; cerrar: () => void; elegir: (x: Correccion) => void }) {
+  const hayPagos = (c.reparto?.personas ?? []).some((p) => p.caja + p.transf + p.pendiente > 0);
+  const ops: [Correccion, string, string, string, boolean][] = [
+    ["pagos", "persona", "Modificar pagos", hayPagos ? "Lo que de verdad se le dio a cada quien, de la caja o por transferencia." : "No hubo pagos al equipo en este corte.", !hayPagos],
+    ["fondo", "caja", "Corregir el fondo", `Con cuánto abrió de verdad la caja. Hoy dice ${$(c.fondo)}.`, false],
+    ["dinero", "entrada", "Apareció o faltó dinero", "Después de cerrar se encontró dinero o faltó.", false],
+  ];
+  return (
+    <Modal abierto cerrar={cerrar} etiqueta={`Corte ${c.folio}, ${c.dia}`} titulo="Corregir el corte">
+      <div className="pila">
+        <div className="mov-ops">
+          {ops.map(([v, ic, t, d, apagada]) => (
+            <button type="button" key={v} className="mov-op" disabled={apagada} onClick={() => elegir(v)}>
+              <span className="mov-ic"><Icono n={ic} /></span><span><b>{t}</b><small>{d}</small></span><Icono n="derecha" />
+            </button>
+          ))}
+        </div>
+        <p className="ayuda-txt" style={{ margin: 0 }}>El corte original no se borra: cada corrección se guarda con tu nombre y el motivo.</p>
+      </div>
+    </Modal>
+  );
+}
+
+/** Corregir el fondo con el que abrió: cambia lo que debía quedar y la diferencia del corte. */
+export function CorregirFondo({ c, cerrar }: { c: Corte; cerrar: () => void }) {
+  const [e, accion, guardando] = useActionState(corregirFondo, null);
+  const unEnvio = useUnEnvio(guardando);
+  const [fondo, setFondo] = useState("");
+  useEffect(() => { if (e?.ok) { avisarGuardado(e.mensaje); cerrar(); } }, [e?.ok, e?.mensaje, cerrar]);
+  const nuevo = fondo.trim() === "" ? null : leerPesos(fondo);
+  const d = nuevo === null ? 0 : nuevo - c.fondo;
+  const difAntes = c.diferencia + (c.correccion?.dif ?? 0), difAhora = difAntes - d;
+  return (
+    <Modal abierto cerrar={cerrar} etiqueta={`Corte ${c.folio}, ${c.dia}`} titulo="Corregir el fondo">
+      <form action={accion} onSubmit={unEnvio} className="pila mp-f">
+        <input type="hidden" name="turnoId" value={c.id} />
+        <p className="ct-ins">Escribe con cuánto abrió de verdad la caja. Lo registrado no se borra: queda en el historial.</p>
+        <label className="campo"><span>Fondo con el que abrió</span>
+          <input className="input grande" name="fondo" inputMode="decimal" placeholder={$(c.fondo)} value={fondo} onChange={(x) => setFondo(x.target.value)} required autoFocus />
+        </label>
+        {nuevo !== null && d !== 0 && (
+          <div className="ct-hoja">
+            <span className="cd-grp">La caja</span>
+            <div className="ct-r"><span className="ct-t">Fondo con el que abrió<small>Antes {$(c.fondo)}</small></span><span className="ct-v num">{$(nuevo)}</span></div>
+            <div className="ct-r"><span className="ct-t">Debía quedar<small>Antes {$(c.esperado)}</small></span><span className="ct-v num">{$(c.esperado + d)}</span></div>
+            <div className="ct-r"><span className="ct-t">Se contó<small>{estado(difAntes)} pasa a {estado(difAhora).toLowerCase()}</small></span><span className="ct-v num">{$(c.contado)}</span></div>
+          </div>
+        )}
+        <label className="campo"><span>¿Qué pasó?</span><input className="input" name="motivo" maxLength={160} placeholder="Ejemplo: se escribió mal al abrir" required /></label>
+        {e?.error && <p className="aviso error">{e.error}</p>}
+        <div className="acciones"><button className="bt" disabled={guardando || nuevo === null || d === 0}>{guardando ? "Guardando…" : "Guardar cambios"}<Fl /></button></div>
       </form>
     </Modal>
   );
