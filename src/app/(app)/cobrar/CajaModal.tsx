@@ -44,7 +44,7 @@ export type Turno = {
   /** Citas atendidas que siguen sin cobrar. */
   sinCobrar?: number;
 };
-type Vista = "movimiento" | "retiro" | "entrada" | "gasto" | "deposito" | "equipo" | "corte";
+type Vista = "movimiento" | "retiro" | "entrada" | "gasto" | "egreso" | "deposito" | "equipo" | "corte";
 
 const abrir = (v: Vista) => window.dispatchEvent(new CustomEvent("crabs:caja", { detail: v }));
 /** Abre "¿Qué pasó con el dinero?" desde otra pantalla (Movimientos, para quien no usa Cobro). */
@@ -233,19 +233,23 @@ export function CajaModal({ inicial, turno, limiteDiferencia, categorias, eviden
   const atras = <button type="button" className="mov-atras" onClick={() => setVista("movimiento")}><Icono n="izquierda" />Elegir otra cosa</button>;
   if (vistaReal === "movimiento") {
     // Lo demás que sale de la caja (lo del equipo y lo de la dueña) se saca en el corte.
+    const enCaja = !(enCobro || (cerrada && !mover));
     const ops: [Vista, string, string, string][] = [
-      ...(enCobro || (cerrada && !mover) ? [] : [["gasto", "etiqueta", "Pagué algo con dinero de la caja", "Agua, limpieza, productos. Cuenta como gasto."], ["entrada", "entrada", "Puse dinero en la caja", "Para tener cambio. No cuenta como venta."]] as [Vista, string, string, string][]),
+      ...(enCaja ? [["gasto", "etiqueta", "Pagué algo con dinero de la caja", "Agua, limpieza, productos. Cuenta como gasto."] as [Vista, string, string, string]] : []),
+      // No sale de la caja: se registra como egreso en Movimientos.
+      ...(egresos ? [["egreso", "tarjeta", "Pagué algo con transferencia o tarjeta", "No salió de la caja. Se guarda como egreso en Movimientos."] as [Vista, string, string, string]] : []),
+      ...(enCaja ? [["entrada", "entrada", "Puse más fondo en la caja", "Para tener cambio. No cuenta como venta."] as [Vista, string, string, string]] : []),
       // Siempre se ve, para que nadie piense que desapareció: si no hay nada pendiente, se dice y no se puede abrir.
       ...(duena ? [["deposito", "enviar", "Deposité al negocio", duena.saldo > 0 ? `Pendiente de depositar ${formatoDinero(duena.saldo)}, ${duena.desde}.` : "No hay nada pendiente de depositar."] as [Vista, string, string, string]] : []),
-      ...(titular && !enCobro && (!cerrada || mover) ? [["retiro", "salida", "Me llevo efectivo de la caja", "Lo tomo yo o alguien de mi parte. Se descuenta de lo del negocio."] as [Vista, string, string, string]] : []),
       // Pagos al equipo: de la caja o por transferencia desde la cuenta. Siempre se ve; sin nada pendiente, apagada y lo dice.
       ...(equipo ? [["equipo", "persona", "Le pagué a alguien del equipo", hayEquipo ? `Comisiones pendientes, ${formatoDinero(equipo.personas.reduce((a, x) => a + x.partes.reduce((b, y) => b + y.monto, 0), 0))}. De la caja o por transferencia.` : "No hay comisiones pendientes."] as [Vista, string, string, string]] : []),
+      ...(titular && !enCobro && (!cerrada || mover) ? [["retiro", "salida", "Me llevé efectivo de la caja", "Lo tomé yo o alguien de mi parte. Se descuenta de lo del negocio."] as [Vista, string, string, string]] : []),
     ];
     return (
       <Modal abierto cerrar={cerrar} etiqueta="Caja" titulo="¿Qué pasó con el dinero?">
         <div className="mov-ops">
           {ops.map(([v, ic, t, d]) => (
-            <button type="button" key={v} className="mov-op" disabled={(v === "deposito" && !((duena?.saldo ?? 0) > 0)) || (v === "equipo" && !hayEquipo)} onClick={() => { if (v !== "gasto") setConcepto(""); setVista(v); }}>
+            <button type="button" key={v} className="mov-op" disabled={(v === "deposito" && !((duena?.saldo ?? 0) > 0)) || (v === "equipo" && !hayEquipo)} onClick={() => { if (v === "egreso") { window.location.assign("/analitica/finanzas?egreso=transferencia"); return; } if (v !== "gasto") setConcepto(""); setVista(v); }}>
               <span className="mov-ic"><Icono n={ic} /></span><span><b>{t}</b><small>{d}</small></span><Icono n="derecha" />
             </button>
           ))}
@@ -267,14 +271,13 @@ export function CajaModal({ inicial, turno, limiteDiferencia, categorias, eviden
             {eQuitar.error && <p className="aviso error">{eQuitar.error}</p>}
           </div>
         )}
-        {egresos && <p className="ayuda-txt" style={{ margin: "12px 0 0" }}>¿Pagaste un gasto con transferencia o tarjeta? Ese dinero no salió de la caja. <a className="enlace" href="/analitica/finanzas?egreso=1">Regístralo aquí</a>.</p>}
       </Modal>
     );
   }
 
   if (vistaReal === "retiro") {
     return (
-      <Modal abierto cerrar={cerrar} etiqueta="Movimiento de caja" titulo="Me llevo efectivo de la caja">
+      <Modal abierto cerrar={cerrar} etiqueta="Movimiento de caja" titulo="Me llevé efectivo de la caja">
         <form action={accMov} onSubmit={unMov} className="pila">
           <input type="hidden" name="tipo" value="retiro" />
           {atras}
@@ -311,7 +314,7 @@ export function CajaModal({ inicial, turno, limiteDiferencia, categorias, eviden
   if (vistaReal === "entrada") {
     const sugeridos = ["Más cambio", "Reposición del fondo"];
     return (
-      <Modal abierto cerrar={cerrar} etiqueta="Caja" titulo="Puse dinero en la caja">
+      <Modal abierto cerrar={cerrar} etiqueta="Caja" titulo="Puse más fondo en la caja">
         <form action={accMov} onSubmit={unMov} className="pila">
           <input type="hidden" name="tipo" value="entrada" />
           {atras}

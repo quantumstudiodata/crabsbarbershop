@@ -101,7 +101,7 @@ export type Frecuente = { id: string; concepto: string; categoria: string; monto
 export type OpcionesEgreso = { /** Dónde se registra lo que sale de la caja; null si la persona no puede. */ cajaHref?: string | null; periodicidad: boolean; comprobantes: boolean; obligatorio?: boolean; frecuentes: Frecuente[]; /** Concepto ya usado y su categoría, para sugerirla. */ sugeridas?: [string, string][]; metodos: string[] };
 const PERIODOS: [string, string][] = [["unica", "Una vez"], ["diaria", "Diaria"], ["semanal", "Semanal"], ["quincenal", "Quincenal"], ["mensual", "Mensual"]];
 
-export function Nuevo({ hoy, categorias, cerrar, otro, opciones }: { hoy: string; categorias: Categoria[]; cerrar: () => void; otro: () => void; opciones: OpcionesEgreso }) {
+export function Nuevo({ hoy, categorias, cerrar, otro, opciones, sinIntro = false }: { hoy: string; categorias: Categoria[]; cerrar: () => void; otro: () => void; opciones: OpcionesEgreso; /** Ya se eligió "Pagué algo con transferencia o tarjeta": no se repite la explicación. */ sinIntro?: boolean }) {
   const [e, accion, guardando] = useActionState<EstadoGasto, FormData>(registrarEgreso, {});
   const [metodo, setMetodo] = useState<"efectivo" | "transferencia" | "tarjeta">((["transferencia", "tarjeta"].find((x) => opciones.metodos.includes(x)) ?? "transferencia") as "transferencia");
   const [concepto, setConcepto] = useState("");
@@ -134,7 +134,7 @@ export function Nuevo({ hoy, categorias, cerrar, otro, opciones }: { hoy: string
   const faltaComprobante = conComprobante && !!opciones.obligatorio && !archivo;
   const [paso, setPaso] = useState(1);
   // Antes del formulario se explica qué es un egreso; quien ya lo leyó puede pedir que no vuelva a salir.
-  const [intro, setIntro] = useState(() => { try { return localStorage.getItem("crabs-egreso-intro") !== "visto"; } catch { return true; } });
+  const [intro, setIntro] = useState(() => { if (sinIntro) return false; try { return localStorage.getItem("crabs-egreso-intro") !== "visto"; } catch { return true; } });
   const [noMostrar, setNoMostrar] = useState(false);
   const total = 3;
   const valido = paso === 1 ? concepto.trim().length > 0 : paso === 2 ? (leerPesos(monto) ?? 0) > 0 : !faltaComprobante;

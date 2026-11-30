@@ -28,9 +28,9 @@ const ETIQUETA: Record<Movimiento["tipo"], string> = { egreso: "Egreso", pago: "
 const TONO: Record<Movimiento["tipo"], string> = { egreso: "t-egreso", pago: "t-equipo", renta: "t-equipo", propina: "t-equipo", caja: "t-caja", gasto: "t-caja", deposito: "t-caja" };
 
 /** Historial de movimientos: ventas, cortes de caja, egresos, pagos al equipo y dinero que entró o salió de la caja, el más reciente arriba. */
-export function Movimientos({ dias, registrar, hoy, cajaAbierta, categorias, opciones, filtros, abrirEgreso, botonCaja, regreso, opcionesVenta, conteo, corregir, abrirCorte }: {
+export function Movimientos({ dias, registrar, hoy, cajaAbierta, categorias, opciones, filtros, abrirEgreso, egresoSinIntro, botonCaja, regreso, opcionesVenta, conteo, corregir, abrirCorte }: {
   corregir: boolean; abrirCorte?: string;
-  abrirEgreso?: boolean; botonCaja?: React.ReactNode; dias: DiaHistorial[]; registrar: boolean; hoy: string; cajaAbierta: boolean; categorias: Categoria[];
+  abrirEgreso?: boolean; /** Se llegó desde "Pagué algo con transferencia o tarjeta": sin la explicación inicial. */ egresoSinIntro?: boolean; botonCaja?: React.ReactNode; dias: DiaHistorial[]; registrar: boolean; hoy: string; cajaAbierta: boolean; categorias: Categoria[];
   opciones: OpcionesEgreso; filtros: React.ReactNode; regreso: string; opcionesVenta?: Opciones; conteo?: string;
 }) {
   const [abierto, setAbierto] = useState<string | null>(null);
@@ -45,7 +45,7 @@ export function Movimientos({ dias, registrar, hoy, cajaAbierta, categorias, opc
           {registrar && <button type="button" className="bt chico" onClick={() => setNuevo((n) => n + 1)}><Icono n="mas" /><span className="solo-escritorio">Registrar egreso</span><span className="solo-movil-i">Egreso</span></button>}
         </span>
       </div>
-      {nuevo > 0 && <Nuevo key={nuevo} hoy={hoy} categorias={categorias.filter((c) => c.activo)} cerrar={() => setNuevo(0)} otro={() => setNuevo((n) => n + 1)} opciones={opciones} />}
+      {nuevo > 0 && <Nuevo key={nuevo} hoy={hoy} categorias={categorias.filter((c) => c.activo)} cerrar={() => setNuevo(0)} otro={() => setNuevo((n) => n + 1)} opciones={opciones} sinIntro={!!egresoSinIntro && nuevo === 1} />}
       {cancelar && <Cancelar f={cancelar} cerrar={() => setCancelar(null)} />}
       <section className="glass panel-hist subir d1">
         {filtros}
