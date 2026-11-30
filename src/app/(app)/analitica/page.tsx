@@ -61,7 +61,8 @@ export default async function Resumen({ searchParams }: { searchParams: Promise<
   const pagadoEquipo = pagos.filter((x) => x.tipo === "pago").reduce((a, x) => a + x.monto, 0);
   const rentas = pagos.filter((x) => x.tipo === "renta").reduce((a, x) => a + x.monto, 0);
   const egresos = gastos[0]?.monto ?? 0;
-  const conDif = cortes.filter((c) => (c.diferencia ?? 0) !== 0);
+  // La diferencia que dice hoy cada corte, con lo corregido después de cerrar.
+  const conDif = cortes.filter((c) => c.difFinal !== 0).map((c) => ({ ...c, diferencia: c.difFinal }));
   const v = cambio(r.netas, prev.netas);
 
   // Meta del mes: las ventas necesarias para lograr la ganancia que se quiere (ya con lo del equipo y los gastos del mes).

@@ -215,7 +215,8 @@ type PagosModificados = { turnoId: string; folio: string; motivo: string; deltaC
 
 /** Cortes con faltante de los últimos 30 días que nadie ha revisado, con lo necesario para decidir. */
 export async function cortesPorRevisar(barberiaId: string, todos: Turno[], o: Parameters<typeof armarCortes>[2] & { desde: string }) {
-  const revisar = todos.filter((c) => (c.diferencia ?? 0) < 0 && !c.revisadoEn && c.fechaOperativa >= o.desde);
+  // Si después se corrigió y ya no falta dinero, no necesita revisión.
+  const revisar = todos.filter((c) => c.difFinal < 0 && !c.revisadoEn && c.fechaOperativa >= o.desde);
   const armados = await armarCortes(barberiaId, revisar, o);
   const persona = (id: string) => o.gente.find((g) => g.id === id) ?? { nombre: "", avatar: "iniciales" };
   return Promise.all(armados.map(async (c, i) => ({

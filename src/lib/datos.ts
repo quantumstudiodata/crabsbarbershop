@@ -311,6 +311,9 @@ export async function serviciosParaIdeas(barberiaId: string, zona: string) {
   return res;
 }
 
+/** La diferencia de un corte con lo que se corrigió después de cerrar (ajustes, pagos modificados, fondo corregido). */
+export const difConAjustes = () => sql<number>`(coalesce(${s.turnosCaja.diferencia}, 0) + coalesce((select sum(a.monto) from ajustes_cierre a where a.turno_id = ${s.turnosCaja.id}), 0))::int`;
+
 export async function turnosCerrados(barberiaId: string, limite = 30, rango?: { desde: string; hasta: string }) {
   return db
     .select({
@@ -319,6 +322,8 @@ export async function turnosCerrados(barberiaId: string, limite = 30, rango?: { 
       diferencia: s.turnosCaja.diferencia, notasCierre: s.turnosCaja.notasCierre, cerradoPor: s.usuarios.nombre,
       verificacion: s.turnosCaja.verificacion, abiertoPor: s.turnosCaja.abiertoPor, cerradoPorId: s.turnosCaja.cerradoPor,
       revisadoEn: s.turnosCaja.revisadoEn,
+      // Con lo corregido después: es lo que dice el corte hoy (avisos, revisión, Resumen).
+      difFinal: difConAjustes(),
     })
     .from(s.turnosCaja)
     .leftJoin(s.usuarios, eq(s.usuarios.id, s.turnosCaja.cerradoPor))

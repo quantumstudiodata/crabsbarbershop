@@ -1,5 +1,6 @@
 import "server-only";
-import { and, eq, isNull, lt, sql } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
+import { difConAjustes } from "./datos";
 import { db, schema as s } from "./db";
 import { fechaCorta, fechaLocal, lunesDe, sumarDias } from "./fechas";
 import { formatoDinero } from "./money";
@@ -33,8 +34,8 @@ export async function resumenSemana(barberiaId: string, zona: string): Promise<R
       .where(and(eq(s.citas.barberiaId, barberiaId), eq(s.citas.estado, "no_asistio"), entre(s.citas.inicio, desde, hasta))).groupBy(s.citas.barberoId, s.usuarios.nombre),
     db.select({ n: sql<number>`count(*)::int` }).from(s.citas)
       .where(and(eq(s.citas.barberiaId, barberiaId), eq(s.citas.estado, "completada"), isNull(s.citas.ventaId), entre(s.citas.inicio, desde, hasta))),
-    db.select({ n: sql<number>`count(*)::int`, total: sql<number>`coalesce(sum(-${s.turnosCaja.diferencia}), 0)::int` }).from(s.turnosCaja)
-      .where(and(eq(s.turnosCaja.barberiaId, barberiaId), eq(s.turnosCaja.estado, "cerrado"), lt(s.turnosCaja.diferencia, 0), sql`${s.turnosCaja.fechaOperativa} between ${desde}::date and ${hasta}::date`)),
+    db.select({ n: sql<number>`count(*)::int`, total: sql<number>`coalesce(sum(-${difConAjustes()}), 0)::int` }).from(s.turnosCaja)
+      .where(and(eq(s.turnosCaja.barberiaId, barberiaId), eq(s.turnosCaja.estado, "cerrado"), sql`${difConAjustes()} < 0`, sql`${s.turnosCaja.fechaOperativa} between ${desde}::date and ${hasta}::date`)),
     db.select({ n: sql<number>`count(*)::int` }).from(s.ventas)
       .where(and(eq(s.ventas.barberiaId, barberiaId), eq(s.ventas.estado, "cancelada"), entre(s.ventas.canceladaEn, desde, hasta))),
   ]);

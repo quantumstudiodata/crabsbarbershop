@@ -1,5 +1,6 @@
 import { and, desc, eq, gte, inArray, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
+import { difConAjustes } from "@/lib/datos";
 import { obtenerSesion } from "@/lib/auth";
 import { db, schema } from "@/lib/db";
 import { fechaLocal } from "@/lib/fechas";
@@ -173,9 +174,9 @@ async function avisosPara(se: Sesion): Promise<AvisoVivo[]> {
 
   if (se.puede("reportes.ver") || se.puede("usuarios.editar")) {
     const [cortes, canceladas, egresos] = await Promise.all([
-      db.select({ id: s.turnosCaja.id, t: s.turnosCaja.cerradoEn, dif: s.turnosCaja.diferencia, nombre: s.usuarios.nombre, avatar: s.usuarios.avatar })
+      db.select({ id: s.turnosCaja.id, t: s.turnosCaja.cerradoEn, dif: difConAjustes(), nombre: s.usuarios.nombre, avatar: s.usuarios.avatar })
         .from(s.turnosCaja).leftJoin(s.usuarios, eq(s.usuarios.id, s.turnosCaja.cerradoPor))
-        .where(and(eq(s.turnosCaja.barberiaId, bId), eq(s.turnosCaja.estado, "cerrado"), gte(s.turnosCaja.cerradoEn, desde), sql`${s.turnosCaja.diferencia} <> 0`)),
+        .where(and(eq(s.turnosCaja.barberiaId, bId), eq(s.turnosCaja.estado, "cerrado"), gte(s.turnosCaja.cerradoEn, desde), sql`${difConAjustes()} <> 0`)),
       db.select({ id: s.ventas.id, t: s.ventas.canceladaEn, folio: s.ventas.folio, total: s.ventas.total, motivo: s.ventas.motivoCancelacion, por: s.ventas.canceladaPor, nombre: s.usuarios.nombre, avatar: s.usuarios.avatar })
         .from(s.ventas).leftJoin(s.usuarios, eq(s.usuarios.id, s.ventas.canceladaPor))
         .where(and(eq(s.ventas.barberiaId, bId), eq(s.ventas.estado, "cancelada"), gte(s.ventas.canceladaEn, desde))),
