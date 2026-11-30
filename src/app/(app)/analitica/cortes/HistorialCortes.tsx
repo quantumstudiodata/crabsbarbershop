@@ -10,8 +10,8 @@ import { DecidirFaltante } from "./DecidirFaltante";
 import { Corregir } from "./Corregir";
 import { CorregirFondo, ElegirCorreccion, ModificarPagos, type Correccion } from "./ModificarPagos";
 
-/** La diferencia del corte, con lo que cambió al modificar los pagos después de cerrar. */
-const difDe = (c: { diferencia: number; correccion?: { dif: number } }) => c.diferencia + (c.correccion?.dif ?? 0);
+/** La diferencia del corte con todo lo corregido después de cerrar (pagos, fondo y dinero que apareció o faltó). */
+const difDe = (c: { diferencia: number; ajustado?: number }) => c.diferencia + (c.ajustado ?? 0);
 
 /** Un corte por el que pasó un pendiente: al tocarlo se abre ese corte. */
 export type PasoRecorrido = { id: string; texto: string; estado: string; monto: number };
@@ -301,6 +301,11 @@ function Detalle({ c, cerrar, ajustar }: { c: Corte | null; cerrar: () => void; 
           {caja.map((m, i) => <Rg key={i} s={m.monto < 0 ? "-" : "+"} t={nombreDe(m)} sub={`${subDe(m)}${m.cerrada ? ", con la caja cerrada" : ""}, ${m.hora}`} v={$(Math.abs(m.monto))} />)}
           {propDeCaja > 0 && <Rg s="-" t="Menos propinas con tarjeta" sub="Se dieron en efectivo de la caja" v={$(propDeCaja)} />}
           <Rg s="=" t="Debía quedar" v={$(c.esperado)} cls="tot" />
+          {(() => {
+            // Dinero que apareció o faltó después de cerrar (lo de pagos y fondo ya está en las cuentas de arriba).
+            const otro = (c.ajustado ?? 0) - (c.correccion?.dif ?? 0);
+            return otro ? <Rg t={otro < 0 ? "Faltó después del corte" : "Apareció después del corte"} sub="Ajuste registrado, ver observaciones" v={$(Math.abs(otro))} /> : null;
+          })()}
           <Rg t="Se contó" sub={dif === 0 ? "Cuadró" : estado.replace(/^./, (x) => x.toUpperCase())} v={$(c.contado)} />
         </div>
         {c.otrosEgresos.length > 0 && (

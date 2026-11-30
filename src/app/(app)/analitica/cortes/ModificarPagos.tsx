@@ -33,7 +33,7 @@ export function ModificarPagos({ c, cerrar }: { c: Corte; cerrar: () => void }) 
   const delta = filas.reduce((a, x) => a + (x.caja ?? x.p.caja) - x.p.caja, 0);
   const cambio = filas.some((x) => x.caja !== x.p.caja || x.transf !== x.p.transf);
   const debiaAntes = c.esperado, debiaAhora = c.esperado - delta;
-  const difAntes = c.diferencia + (c.correccion?.dif ?? 0), difAhora = difAntes + delta;
+  const difAntes = c.diferencia + (c.ajustado ?? 0), difAhora = difAntes + delta;
   return (
     <Modal abierto cerrar={cerrar} etiqueta={`Corte ${c.folio}, ${c.dia}`} titulo="Modificar pagos">
       <form action={accion} onSubmit={unEnvio} className="pila mp-f">
@@ -101,7 +101,7 @@ export function CorregirFondo({ c, cerrar }: { c: Corte; cerrar: () => void }) {
   useEffect(() => { if (e?.ok) { avisarGuardado(e.mensaje); cerrar(); } }, [e?.ok, e?.mensaje, cerrar]);
   const nuevo = fondo.trim() === "" ? null : leerPesos(fondo);
   const d = nuevo === null ? 0 : nuevo - c.fondo;
-  const difAntes = c.diferencia + (c.correccion?.dif ?? 0), difAhora = difAntes - d;
+  const difAntes = c.diferencia + (c.ajustado ?? 0), difAhora = difAntes - d;
   return (
     <Modal abierto cerrar={cerrar} etiqueta={`Corte ${c.folio}, ${c.dia}`} titulo="Corregir el fondo">
       <form action={accion} onSubmit={unEnvio} className="pila mp-f">
