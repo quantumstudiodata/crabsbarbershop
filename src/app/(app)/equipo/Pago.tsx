@@ -106,7 +106,7 @@ export type PendientePersona = { id: string; nombre: string; avatar: string; par
 /**
  * Con pagos automáticos: registrar que ya se le pagó a alguien una comisión pendiente,
  * con efectivo de la caja (abierta o cerrada) o por transferencia desde la cuenta, sin hacer un corte.
- * El mismo contenido se usa en Equipo y en Movimiento de caja.
+ * El mismo contenido se usa en Equipo y en Movimientos.
  */
 export function EntregarPendientes({ personas, cajaAbierta, efectivo = 0, texto = "Registrar pago", clase = "eq2-pri" }: { personas: PendientePersona[]; cajaAbierta: boolean; /** Efectivo de la caja que se puede usar (sin propinas). */ efectivo?: number; texto?: string; clase?: string }) {
   const [abierto, setAbierto] = useState(false);
@@ -124,7 +124,7 @@ export function EntregarPendientes({ personas, cajaAbierta, efectivo = 0, texto 
   );
 }
 
-/** Elegir a la persona y registrar el pago. Va dentro de una ventana (Equipo o Movimiento de caja). */
+/** Elegir a la persona y registrar el pago. Va dentro de una ventana (Equipo o Movimientos). */
 export function PagoEquipo({ personas, cajaAbierta, efectivo, cerrar, elegida, elegir }: { personas: PendientePersona[]; cajaAbierta: boolean; efectivo: number; cerrar: () => void; elegida: PendientePersona | null; elegir: (p: PendientePersona | null) => void }) {
   const total = (x: PendientePersona) => x.partes.reduce((a, p) => a + p.monto, 0);
   const una = personas.length === 1 ? personas[0] : elegida;

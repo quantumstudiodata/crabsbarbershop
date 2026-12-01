@@ -71,9 +71,8 @@ export const PUNTOS: Record<string, Punto> = {
   retiro: {
     id: "retiro", nombre: "Sacar dinero de la caja", ejemplo: "Ejemplo: sacar $500 de la caja para llevarlos al banco.", ruta: "/cobrar", ir: ['a[href="/cobrar"]'],
     pasos: [
-      { sel: "button.fantasma|Movimiento de caja", modo: "pasa", solo: "esc", t: "Sacar dinero de la caja", x: "Cada vez que alguien saca efectivo de la caja, se anota aquí. Así el corte cuadra al final del día.", h: "Toca Movimiento de caja" },
-      { sel: "button.em-pts", modo: "pasa", solo: "mov", t: "Sacar dinero de la caja", x: "Los movimientos y el corte de caja viven en este botón.", h: "Toca los tres puntos" },
-      { sel: ".em-menu button|Movimiento de caja", modo: "pasa", solo: "mov", t: "Elige Movimiento de caja", x: "Cada vez que alguien saca efectivo, se anota aquí para que el corte cuadre.", h: "Toca Movimiento de caja" },
+      { sel: "button.fantasma|Movimientos", modo: "pasa", solo: "esc", t: "Sacar dinero de la caja", x: "Cada vez que alguien saca efectivo de la caja, se anota aquí. Así el corte cuadra al final del día.", h: "Toca Movimientos" },
+      { sel: ".em-acc button|Movimientos", modo: "pasa", solo: "mov", t: "Elige Movimientos", x: "Cada vez que alguien saca efectivo, se anota aquí para que el corte cuadre.", h: "Toca Movimientos" },
       { sel: "button.mov-op|Saqué dinero", modo: "pasa", t: "Di qué pasó", x: "Elige la frase que describe lo que hiciste. La app sabe cómo guardarlo.", h: "Toca Saqué dinero de la caja" },
       { sel: '.modal input[name="monto"], [role=dialog] input[name="monto"]', modo: "leer", t: "¿Cuánto sacas?", x: "Escribe la cantidad. Por ejemplo, $500 para llevarlos al banco.", h: "Toca Siguiente" },
       { sel: "[role=dialog] .billetes", modo: "leer", opcional: true, t: "¿Para qué?", x: "Elige el motivo o escríbelo. Queda guardado quién lo sacó y a qué hora.", h: "Toca Siguiente" },
@@ -83,9 +82,8 @@ export const PUNTOS: Record<string, Punto> = {
   gasto: {
     id: "gasto", nombre: "Registrar un gasto de caja", ejemplo: "Ejemplo: pagar el garrafón de agua con dinero de la caja.", ruta: "/cobrar", ir: ['a[href="/cobrar"]'],
     pasos: [
-      { sel: "button.fantasma|Movimiento de caja", modo: "pasa", solo: "esc", t: "Gastos pagados con la caja", x: "Si pagas algo con el efectivo de la caja, como el garrafón o productos de limpieza, se anota aquí.", h: "Toca Movimiento de caja" },
-      { sel: "button.em-pts", modo: "pasa", solo: "mov", t: "Gastos pagados con la caja", x: "Si pagas algo con el efectivo de la caja, se anota desde este botón.", h: "Toca los tres puntos" },
-      { sel: ".em-menu button|Movimiento de caja", modo: "pasa", solo: "mov", t: "Elige Movimiento de caja", x: "", h: "Toca Movimiento de caja" },
+      { sel: "button.fantasma|Movimientos", modo: "pasa", solo: "esc", t: "Gastos pagados con la caja", x: "Si pagas algo con el efectivo de la caja, como el garrafón o productos de limpieza, se anota aquí.", h: "Toca Movimientos" },
+      { sel: ".em-acc button|Movimientos", modo: "pasa", solo: "mov", t: "Elige Movimientos", x: "", h: "Toca Movimientos" },
       { sel: "button.mov-op|Pagué algo", modo: "pasa", t: "Di qué pasó", x: "Por ejemplo, pagaste el garrafón de agua.", h: "Toca Pagué algo con dinero de la caja" },
       { sel: '[role=dialog] input[name="monto"]', modo: "leer", t: "¿Cuánto costó?", x: "Escribe la cantidad, por ejemplo $40 del garrafón.", h: "Toca Siguiente" },
       { sel: "[role=dialog] .billetes", modo: "leer", opcional: true, t: "Elige la categoría", x: "Así en Movimientos se ve en qué se va el dinero del negocio.", h: "Toca Siguiente" },
@@ -102,7 +100,6 @@ export const PUNTOS: Record<string, Punto> = {
     id: "corte", nombre: "Corte de caja", ejemplo: "Al terminar el día cuentas el efectivo y cierras la caja.", ruta: "/cobrar", ir: ['a[href="/cobrar"]'],
     pasos: [
       { sel: "button.bt.chico.solo|Corte de caja", modo: "pasa", solo: "esc", t: "El corte de caja", x: "Al terminar el día se cuenta el efectivo y se cierra la caja. Empieza aquí.", h: "Toca Corte de caja" },
-      { sel: "button.em-pts", modo: "pasa", solo: "mov", t: "El corte de caja", x: "Al terminar el día se cuenta el efectivo y se cierra la caja.", h: "Toca los tres puntos" },
       { sel: ".em-menu button|Corte de caja", modo: "pasa", solo: "mov", t: "Elige Corte de caja", x: "", h: "Toca Corte de caja" },
       { sel: "[role=dialog] .ck-res", modo: "leer", t: "Lo que se vendió", x: "El resumen del turno, separado por forma de pago: efectivo, tarjeta, transferencia.", h: "Toca Siguiente" },
       { sel: "[role=dialog] .ck-acc .bt", modo: "pasa", t: "Sigue al siguiente paso", x: "Toca el botón para continuar con el corte.", h: "Toca el botón" },

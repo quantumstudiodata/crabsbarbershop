@@ -12,6 +12,29 @@ export type FilaHistorial = {
   titulo: string; objeto?: string; extra?: string; accion: string; antes?: string; ahora?: string; motivo?: string; folio?: string;
 };
 
+/** El hilo de un folio: todo lo que le pasó, de lo más viejo a lo más nuevo, con lo que cambió (antes tachado) a la vista. */
+export function Hilo({ filas }: { filas: FilaHistorial[] }) {
+  if (filas.length === 0) return <Vacio icono="historial" titulo="No hay registros de ese folio" texto="Revisa que el folio esté bien escrito." />;
+  return (
+    <ol className="glass hilo">
+      {filas.map((f) => (
+        <li key={f.id} className={`hilo-p c-${f.categoria}`}>
+          <span className="hilo-punto" aria-hidden="true" />
+          <div className="hilo-c">
+            <div className="hilo-h"><b>{f.titulo}</b><span className="muted">{f.cuando}</span></div>
+            {f.extra && f.extra !== f.motivo && <span className="hilo-x">{f.extra}</span>}
+            {(f.antes || f.ahora) && (
+              <span className="hilo-cambio">{f.antes && <><s>{f.antes}</s><Icono n="derecha" /></>}<b>{f.ahora || "Sin dato"}</b></span>
+            )}
+            {f.motivo && <span className="hilo-m">Motivo: {f.motivo}</span>}
+            <span className="hilo-q"><Avatar avatar={f.avatar} nombre={f.nombre} t={20} />{f.nombre}</span>
+          </div>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
 export function Lista({ filas }: { filas: FilaHistorial[] }) {
   const [abierta, setAbierta] = useState<FilaHistorial | null>(null);
   if (filas.length === 0) return <Vacio icono="historial" titulo="No hay eventos con esos filtros" texto="Aquí queda todo lo que se hace en la app: cobros, cortes, cambios y quién los hizo." />;
@@ -56,7 +79,7 @@ export function Lista({ filas }: { filas: FilaHistorial[] }) {
               <div className="nuevo"><small>Después</small><span>{abierta.ahora || "Sin dato"}</span></div>
             </div>
           )}
-          {abierta.folio && <Link className="bt sec solo chico" href={`/historial?q=${abierta.folio}`} onClick={() => setAbierta(null)}><Icono n="historial" />Ver todo lo que pasó con {abierta.folio}</Link>}
+          {abierta.folio && <Link className="bt sec solo chico" href={`/historial?hilo=${abierta.folio}`} onClick={() => setAbierta(null)}><Icono n="historial" />Ver todo lo que pasó con {abierta.folio}</Link>}
         </Modal>
       )}
     </>

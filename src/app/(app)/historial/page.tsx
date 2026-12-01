@@ -5,10 +5,12 @@ import { redirect } from "next/navigation";
 import Link from "next/link";
 import { requerirSesion } from "@/lib/auth";
 import { db, schema } from "@/lib/db";
-import { describirEvento } from "@/lib/eventos";
+import { describirEvento, sinDuena } from "@/lib/eventos";
 import { esFechaValida, fechaLocal, fechaLarga, horaCorta, ZONA } from "@/lib/fechas";
 import { Filtros } from "./Filtros";
-import { Lista, type FilaHistorial } from "./Lista";
+import { Hilo, Lista, type FilaHistorial } from "./Lista";
+import { Regresar } from "./Regresar";
+import { formatoDinero } from "@/lib/money";
 
 export const metadata = { title: "Actividad" };
 
@@ -16,7 +18,7 @@ const POR_PAGINA_ESCRITORIO = 10;
 const CATEGORIAS: [string, string][] = [["", "Todas las categorías"], ["venta", "Ventas"], ["caja", "Caja"], ["gasto", "Egresos"], ["precio", "Precios"], ["ajuste", "Configuración"], ["usuario", "Usuarios"], ["equipo", "Pagos al equipo"], ["idea", "Ideas"], ["acceso", "Accesos"]];
 const MES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
 
-type Q = ConsultaPeriodo & { tipo?: string; usuario?: string; q?: string; pagina?: string };
+type Q = ConsultaPeriodo & { tipo?: string; usuario?: string; q?: string; pagina?: string; /** Todo lo que pasó con un folio, como historia. */ hilo?: string };
 
 export default async function Historial({ searchParams }: { searchParams: Promise<Q> }) {
   const s = await requerirSesion();
@@ -42,19 +44,20 @@ export default async function Historial({ searchParams }: { searchParams: Promis
     const dia = sql`(${h.creadoEn} at time zone ${zona})::date`;
     cond.push(sql`${dia} between ${p.desde}::date and ${p.hasta}::date`);
   }
-  const texto = (q.q ?? "").trim().slice(0, 60);
+  const hilo = (q.hilo ?? "").trim().slice(0, 40);
+  const texto = (hilo || q.q || "").trim().slice(0, 60);
   if (texto) {
     const t = `%${texto}%`;
     cond.push(or(ilike(h.accion, t), sql`${h.detalle}::text ilike ${t}`, ilike(schema.usuarios.nombre, t), ilike(schema.usuarios.usuario, t))!);
   }
   // En el teléfono caben 6 eventos por página.
-  const POR_PAGINA = (await esMovil()) ? 6 : POR_PAGINA_ESCRITORIO;
+  const POR_PAGINA = hilo ? 100 : (await esMovil()) ? 6 : POR_PAGINA_ESCRITORIO;
   const pagina = Math.max(1, Number(q.pagina) || 1);
   const [[{ total }], filas, gente] = await Promise.all([
     db.select({ total: count() }).from(h).leftJoin(schema.usuarios, eq(schema.usuarios.id, h.usuarioId)).where(and(...cond)),
     db.select({ id: h.id, tipo: h.tipo, accion: h.accion, detalle: h.detalle, creadoEn: h.creadoEn, nombre: schema.usuarios.nombre, usuario: schema.usuarios.usuario, avatar: schema.usuarios.avatar })
       .from(h).leftJoin(schema.usuarios, eq(schema.usuarios.id, h.usuarioId)).where(and(...cond))
-      .orderBy(desc(h.creadoEn)).limit(POR_PAGINA).offset((pagina - 1) * POR_PAGINA),
+      .orderBy(hilo ? asc(h.creadoEn) : desc(h.creadoEn)).limit(POR_PAGINA).offset(hilo ? 0 : (pagina - 1) * POR_PAGINA),
     db.select({ id: schema.usuarios.id, nombre: schema.usuarios.nombre, avatar: schema.usuarios.avatar }).from(schema.usuarios)
       .where(and(eq(schema.usuarios.barberiaId, s.barberia.id), ...(completo ? [] : [inArray(schema.usuarios.rol, ["barbera", "encargada", "duena", "admin"])]))).orderBy(asc(schema.usuarios.nombre)),
   ]);
@@ -65,12 +68,12 @@ export default async function Historial({ searchParams }: { searchParams: Promis
     const e = describirEvento(f.tipo, f.accion, d, f.nombre);
     const dia = fechaLocal(f.creadoEn, zona);
     const etiquetaDia = dia === hoy ? "Hoy" : dia === ayer ? "Ayer" : `${Number(dia.slice(8))} ${MES[Number(dia.slice(5, 7)) - 1]}`;
-    const folio = typeof d.folio === "string" ? d.folio : f.accion.match(/CRB-\d+|[A-Z]{2,5}-\d{6}/)?.[0];
+    const folio = typeof d.folio === "string" ? d.folio : f.accion.match(/CRB-\d+|[A-Z]{1,5}-\d{6}/)?.[0];
     return {
       id: f.id, cuando: `${etiquetaDia}, ${horaCorta(f.creadoEn, zona)}`, dia, diaTitulo: dia === hoy ? "Hoy" : dia === ayer ? "Ayer" : fechaLarga(dia), hora: horaCorta(f.creadoEn, zona),
       exacto: new Intl.DateTimeFormat("es-MX", { timeZone: zona, dateStyle: "full", timeStyle: "medium" }).format(f.creadoEn),
       nombre: f.nombre ?? "Sistema", usuario: f.usuario ?? "", avatar: f.avatar ?? "cangrejo", categoria: e.categoria,
-      titulo: e.titulo, objeto: e.objeto, extra: e.extra, accion: f.accion,
+      titulo: e.titulo, objeto: e.objeto, extra: e.extra, accion: sinDuena(f.accion),
       antes: typeof d.antes === "string" ? d.antes : undefined, ahora: typeof d.ahora === "string" ? d.ahora : undefined,
       motivo: typeof d.motivo === "string" ? d.motivo : typeof d.notas === "string" && d.notas ? d.notas : typeof d.nota === "string" && d.nota ? d.nota : undefined,
       folio,
@@ -83,6 +86,27 @@ export default async function Historial({ searchParams }: { searchParams: Promis
   };
   const numeros = Array.from({ length: paginas }, (_, i) => i + 1).filter((n) => n === 1 || n === paginas || Math.abs(n - pagina) <= 2);
 
+  if (hilo) {
+    // Cómo está hoy la venta: si se canceló, su monto se ve tachado.
+    const [v] = /^[A-Z]{2,5}-\d+$/.test(hilo) ? await db.select({ total: schema.ventas.total, estado: schema.ventas.estado, canceladaEn: schema.ventas.canceladaEn, motivo: schema.ventas.motivoCancelacion })
+      .from(schema.ventas).where(and(eq(schema.ventas.barberiaId, s.barberia.id), eq(schema.ventas.folio, hilo))).limit(1) : [];
+    return (
+      <>
+        <div className="hist-cab hilo-cab">
+          <Regresar />
+          <h1 className="titulo">Lo que pasó con {hilo}</h1>
+          <p className="sub">Todo lo que pasó con <b>{hilo}</b>, de lo más viejo a lo más nuevo. Lo que cambió se ve tachado.</p>
+        </div>
+        {v && (
+          <div className="glass hilo-res">
+            <span><span className="lab">Venta {hilo}</span><b>{v.estado === "cancelada" ? "Cancelada" : "Cobrada"}</b>{v.estado === "cancelada" && v.motivo && <small>Motivo: {v.motivo}</small>}</span>
+            <span className="num hilo-total">{v.estado === "cancelada" ? <s>{formatoDinero(v.total)}</s> : formatoDinero(v.total)}</span>
+          </div>
+        )}
+        <Hilo filas={lista} />
+      </>
+    );
+  }
   return (
     <>
       <div className="hist-cab">

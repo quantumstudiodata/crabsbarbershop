@@ -44,8 +44,8 @@ export async function registrarEgreso(_: EstadoGasto, form: FormData): Promise<E
   if (!concepto) return { error: "Escribe el concepto del egreso." };
   if (!monto || monto <= 0) return { error: "Escribe una cantidad mayor a cero." };
   if (monto > 100_000_000) return { error: "La cantidad es demasiado grande. Revísala." };
-  // El efectivo con dinero de la caja se registra en Movimiento de caja; aquí solo transferencia o tarjeta.
-  if (metodo === METODOS.efectivo) return { error: "Los pagos en efectivo se registran en Movimiento de caja." };
+  // El efectivo con dinero de la caja se registra en Movimientos; aquí solo transferencia o tarjeta.
+  if (metodo === METODOS.efectivo) return { error: "Los pagos en efectivo se registran en Movimientos." };
   const permitidos = s.barberia.metodosEgreso.filter((m) => m !== "efectivo");
   if (!metodo || !(permitidos.length ? permitidos : ["transferencia", "tarjeta"]).includes(metodo)) return { error: "Elige cómo se pagó." };
   if (!esFechaValida(fecha) || fecha > hoy || diasEntre(fecha, hoy) > 400) return { error: "Elige una fecha válida, que no sea futura." };
@@ -53,7 +53,7 @@ export async function registrarEgreso(_: EstadoGasto, form: FormData): Promise<E
     .where(and(eq(schema.categoriasGasto.barberiaId, s.barberia.id), eq(schema.categoriasGasto.nombre, categoria), eq(schema.categoriasGasto.activo, true)));
   if (!cat) return { error: "Elige una categoría de la lista." };
 
-  // Un egreso nunca sale de la caja: eso se registra en Movimiento de caja.
+  // Un egreso nunca sale de la caja: eso se registra en Movimientos.
   const turnoId: string | null = null;
 
   // Evita guardar el mismo egreso dos veces si se presiona el botón dos veces.

@@ -10,6 +10,7 @@ import { Fl, Icono } from "@/components/Icono";
 import { Modal, Selector, sinReinicio } from "@/components/ui";
 import { formatoDinero, leerPesos } from "@/lib/money";
 import { cancelarEgreso, type EstadoGasto, registrarEgreso } from "./actions";
+import { avisarGuardado } from "@/components/Envio";
 
 export type FilaEgreso = { id: string; concepto: string; categoria: string; metodo: string; monto: number; cancelado: boolean; puedeCancelar: boolean; detalle: [string, string][]; comprobante?: { id: string; nombre: string } };
 export type DiaEgresos = { fecha: string; titulo: string; total: number; filas: FilaEgreso[] };
@@ -128,7 +129,7 @@ export function Nuevo({ hoy, categorias, cerrar, otro, opciones, sinIntro = fals
     if (hallada && categorias.some((c) => c.nombre === hallada[1])) { setCategoria(hallada[1]); setSugerida(true); }
   };
   const [seguir, setSeguir] = useState(false);
-  useEffect(() => { if (e.ok) { if (seguir) otro(); else cerrar(); } }, [e.ok, e.n, seguir, otro, cerrar]);
+  useEffect(() => { if (e.ok) { avisarGuardado(e.mensaje ?? "Egreso guardado."); if (seguir) otro(); else cerrar(); } }, [e.ok, e.n, e.mensaje, seguir, otro, cerrar]);
   // En efectivo no se adjunta comprobante: la evidencia es el efectivo.
   const conComprobante = opciones.comprobantes && metodo !== "efectivo";
   const faltaComprobante = conComprobante && !!opciones.obligatorio && !archivo;
@@ -145,8 +146,8 @@ export function Nuevo({ hoy, categorias, cerrar, otro, opciones, sinIntro = fals
         <div className="pila eg-intro">
           <p style={{ margin: 0 }}>Aquí se registran los pagos del negocio hechos <b>con transferencia o con tarjeta</b>: renta, luz, internet, productos.</p>
           <p style={{ margin: 0 }}>Si pagaste <b>en efectivo con dinero de la caja</b>, no es aquí: regístralo en {opciones.cajaHref
-            ? <a className="enlace" href={opciones.cajaHref}>Movimiento de caja</a>
-            : <u>Movimiento de caja</u>}{opciones.cajaHref === null ? ", o pide a quien opera la caja que lo registre" : ""}.</p>
+            ? <a className="enlace" href={opciones.cajaHref}>Movimientos</a>
+            : <u>Movimientos</u>}{opciones.cajaHref === null ? ", o pide a quien opera la caja que lo registre" : ""}.</p>
           <label className="eg-nomas"><input type="checkbox" checked={noMostrar} onChange={(x) => setNoMostrar(x.target.checked)} />No volver a mostrar</label>
           <div className="acciones"><button type="button" className="bt" onClick={() => { if (noMostrar) { try { localStorage.setItem("crabs-egreso-intro", "visto"); } catch { /* sin almacenamiento */ } } setIntro(false); }}>Continuar<Fl /></button></div>
         </div>
@@ -157,7 +158,7 @@ export function Nuevo({ hoy, categorias, cerrar, otro, opciones, sinIntro = fals
         <input type="hidden" name="metodo" value={metodo} />
         <input type="hidden" name="fecha" value={fecha} />
         <input type="hidden" name="categoria" value={categoria} />
-        {/* Lo que sale de la caja se registra solo en Movimiento de caja: aquí nunca, para no tener dos caminos para lo mismo. */}
+        {/* Lo que sale de la caja se registra solo en Movimientos: aquí nunca, para no tener dos caminos para lo mismo. */}
         <input type="hidden" name="deCaja" value="no" />
         <input type="hidden" name="periodicidad" value={periodo} />
         {archivo && conComprobante && <><input type="hidden" name="comprobante" value={archivo.datos} /><input type="hidden" name="comprobanteNombre" value={archivo.nombre} /></>}

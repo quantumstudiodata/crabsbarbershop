@@ -38,7 +38,7 @@ export function Movimientos({ dias, registrar, hoy, cajaAbierta, categorias, opc
   const [cancelar, setCancelar] = useState<FilaEgreso | null>(null);
   return (
     <>
-      <div className="tit-fuera tit-mov">
+      <div className="tit-fuera tit-mov" id="historial">
         <span className="lab">Historial de movimientos{conteo ? <span className="muted" style={{ textTransform: "none", letterSpacing: 0, marginLeft: 8 }}>{conteo}</span> : null}</span>
         <span className="fila" style={{ gap: 8 }}>
           {botonCaja}
@@ -128,10 +128,10 @@ function AnularDeposito({ id, monto, cerrar }: { id: string; monto: number; cerr
   const unEnvio = useUnEnvio(guardando);
   useEffect(() => { if (e.ok) { avisarGuardado(e.mensaje); cerrar(); } }, [e.ok, e.n, e.mensaje, cerrar]);
   return (
-    <Modal abierto cerrar={cerrar} etiqueta="Depósito a la dueña" titulo={`Anular depósito de ${formatoDinero(monto)}`}>
+    <Modal abierto cerrar={cerrar} etiqueta="Depósito al negocio" titulo={`Anular depósito de ${formatoDinero(monto)}`}>
       <form action={accion} onSubmit={unEnvio} className="pila">
         <input type="hidden" name="id" value={id} />
-        <p className="ayuda-txt" style={{ margin: 0 }}>Úsalo si el depósito no se hizo o se registró mal. Lo pendiente de depositar a la dueña vuelve a subir.</p>
+        <p className="ayuda-txt" style={{ margin: 0 }}>Úsalo si el depósito no se hizo o se registró mal. Lo pendiente de depositar al negocio vuelve a subir.</p>
         <label className="campo"><span>¿Por qué se anula?</span><input className="input" name="motivo" maxLength={200} required placeholder="Ejemplo: se registró dos veces" /></label>
         {e.error && <p className="aviso error">{e.error}</p>}
         <div className="acciones"><button className="bt" disabled={guardando}>{guardando ? "Anulando…" : "Anular depósito"}</button></div>

@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useActionState, useEffect, useState } from "react";
+import { avisarGuardado, useUnEnvio } from "@/components/Envio";
 import { Fl, Icono } from "@/components/Icono";
 import { Modal } from "@/components/ui";
 import { formatoDinero } from "@/lib/money";
@@ -15,13 +16,16 @@ export function Corregir({ id, dia, folio, diferencia, abierto: controlado, cerr
   const [monto, setMonto] = useState("");
   const abierto = controlado ?? propio;
   const cerrar = cerrarFuera ?? (() => setPropio(false));
+  const [e, accion, guardando] = useActionState(corregirCierre, {});
+  const unEnvio = useUnEnvio(guardando);
+  useEffect(() => { if (e.ok) { avisarGuardado(e.mensaje ?? "Guardado."); cerrar(); } }, [e.ok, e.n, e.mensaje]); // eslint-disable-line react-hooks/exhaustive-deps
   const centavos = Math.round((Number(monto.replace(/[^\d.]/g, "")) || 0) * 100);
   const nueva = diferencia === undefined ? null : diferencia + (signo === "mas" ? centavos : -centavos);
   return (
     <>
       {controlado === undefined && <button type="button" className="enlace" onClick={() => setPropio(true)} aria-label={`Registrar un ajuste al corte del ${dia}`}>Registrar ajuste</button>}
       <Modal abierto={abierto} cerrar={cerrar} etiqueta={folio ? `Corte ${folio}, ${dia}` : `Corte del ${dia}`} titulo="Registrar ajuste">
-        <form action={corregirCierre} className="pila aj-f">
+        <form action={accion} onSubmit={unEnvio} className="pila aj-f">
           <input type="hidden" name="turnoId" value={id} />
           <input type="hidden" name="signo" value={signo} />
           <div className="aj-ops" role="radiogroup" aria-label="Qué pasó después del corte">
@@ -40,8 +44,9 @@ export function Corregir({ id, dia, folio, diferencia, abierto: controlado, cerr
             </div>
           )}
           <small className="muted">El corte original no cambia: el ajuste se guarda aparte, con tu nombre y el motivo.</small>
+          {e.error && <p className="aviso error">{e.error}</p>}
           <div className="acciones">
-            <button className="bt" disabled={!centavos}>Guardar ajuste<Fl /></button>
+            <button className="bt" disabled={!centavos || guardando}>{guardando ? "Guardando…" : "Guardar ajuste"}<Fl /></button>
           </div>
         </form>
       </Modal>

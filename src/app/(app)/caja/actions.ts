@@ -91,7 +91,7 @@ async function guardarPendiente(s: SesionCaja, tipo: string, monto: number, conc
 /** Quita un movimiento pendiente que se registró por error (antes de que se abra la caja). */
 export async function quitarPendiente(_: EstadoCaja, form: FormData): Promise<EstadoCaja> {
   const s = await requerirSesion();
-  if (!s.puede("caja.retiros")) return { error: "No tienes permiso para registrar movimientos de caja." };
+  if (!s.puede("caja.retiros")) return { error: "No tienes permiso para registrar movimientos." };
   const id = texto(form, "id", 40);
   if (!/^[0-9a-f-]{36}$/.test(id)) return { error: "No se encontró ese movimiento." };
   // Un pago al equipo no se quita aquí: se anula desde Equipo, y así su pendiente vuelve a quedar por pagar.
@@ -114,7 +114,7 @@ export async function registrarMovimiento(_: EstadoCaja, form: FormData): Promis
   // Sacar efectivo sin gastarlo solo lo hace Titular ("Me llevo efectivo"): cuenta como lo del negocio.
   // Lo demás que sale de la caja (la parte de la dueña, los pagos al equipo) se hace en el corte.
   const llevo = tipo === "retiro";
-  if (llevo && s.usuario.rol !== "duena") return { error: "Solo Titular puede sacar efectivo de la caja. Lo de la dueña se saca en el corte." };
+  if (llevo && s.usuario.rol !== "duena") return { error: "Solo Titular puede sacar efectivo de la caja. Lo del negocio se deposita desde Movimientos." };
   const quien = texto(form, "quien", 80).trim();
   const concepto = llevo ? `${CONCEPTO_DUENA}${quien ? `, lo recogió ${quien}` : ""}` : texto(form, "concepto");
   if (tipo !== "entrada" && tipo !== "retiro") return { error: "Elige qué pasó con el dinero." };
@@ -124,11 +124,12 @@ export async function registrarMovimiento(_: EstadoCaja, form: FormData): Promis
   // Si se presiona varias veces, se guarda una sola.
   if (await repetido(s, tipo, monto, concepto)) return listo(llevo ? `Se registró que te llevaste ${formatoDinero(monto)}.` : `Entrada de ${formatoDinero(monto)} guardada.`);
   if (!turno) return guardarPendiente(s, tipo, monto, concepto, null);
+  const d = await movimientosDeTurno(s.barberia.id, turno.id, turno.fondoInicial);
   if (llevo) {
-    const d = await movimientosDeTurno(s.barberia.id, turno.id, turno.fondoInicial);
     const usable = efectivoUsable(d);
     if (monto > usable) return { error: `En la caja hay ${formatoDinero(usable)} que se pueden usar (las propinas no se tocan).` };
   }
+  const quedan = Math.max(0, d.esperado + (llevo ? -monto : monto));
   await db.transaction(async (tx) => {
     await tx.insert(schema.movimientosCaja).values({ barberiaId: s.barberia.id, turnoId: turno.id, tipo, monto, concepto, usuarioId: s.usuario.id });
     await registrar(tx, {
@@ -136,7 +137,7 @@ export async function registrarMovimiento(_: EstadoCaja, form: FormData): Promis
       accion: llevo ? `${s.usuario.nombre} se llevó ${formatoDinero(monto)} de la caja${quien ? ` (lo recogió ${quien})` : ""}` : `${s.usuario.nombre} registró una entrada de ${formatoDinero(monto)}`, detalle: { concepto },
     });
   });
-  return listo(llevo ? `Se registró que te llevaste ${formatoDinero(monto)}.` : `Entrada de ${formatoDinero(monto)} guardada.`);
+  return listo(`${llevo ? `Se registró que te llevaste ${formatoDinero(monto)}` : `Entrada de ${formatoDinero(monto)} guardada`}. En la caja quedan ${formatoDinero(quedan)}.`);
 }
 
 /**
@@ -156,13 +157,13 @@ export async function registrarDeposito(_: EstadoCaja, form: FormData): Promise<
     eq(schema.negocioDuena.monto, monto), eq(schema.negocioDuena.usuarioId, s.usuario.id), isNull(schema.negocioDuena.anuladoEn), sql`${schema.negocioDuena.creadoEn} > now() - interval '30 seconds'`)).limit(1);
   if (ya) return listo(`Depósito de ${formatoDinero(monto)} guardado.`);
   const { saldo } = await cuentaDuena(s.barberia.id);
-  if (saldo <= 0) return { error: "No hay nada pendiente de depositar a la dueña." };
+  if (saldo <= 0) return { error: "No hay nada pendiente de depositar al negocio." };
   if (monto > saldo) return { error: `Solo hay ${formatoDinero(saldo)} pendientes de depositar. Revisa el monto.` };
   await db.transaction(async (tx) => {
     await tx.insert(schema.negocioDuena).values({ barberiaId: s.barberia.id, tipo: "deposito", monto, usuarioId: s.usuario.id,
       comprobanteNombre: archivo ? nombre : null, comprobanteTipo: archivo ? archivo.slice(5, archivo.indexOf(";")) : null, comprobanteDatos: archivo || null });
     await registrar(tx, { barberiaId: s.barberia.id, usuarioId: s.usuario.id, tipo: "caja",
-      accion: `${s.usuario.nombre} registró un depósito a la dueña de ${formatoDinero(monto)}`, detalle: { depositoDuena: monto, quedan: saldo - monto } });
+      accion: `${s.usuario.nombre} registró un depósito al negocio de ${formatoDinero(monto)}`, detalle: { depositoDuena: monto, quedan: saldo - monto } });
   });
   revalidatePath("/", "layout");
   return listo(saldo - monto > 0 ? `Depósito de ${formatoDinero(monto)} guardado. Quedan ${formatoDinero(saldo - monto)} pendientes de depositar.` : `Depósito de ${formatoDinero(monto)} guardado. Ya no hay nada pendiente de depositar.`);
@@ -181,7 +182,7 @@ export async function anularDeposito(_: EstadoCaja, form: FormData): Promise<Est
       .returning({ monto: schema.negocioDuena.monto });
     if (!d) return false;
     await registrar(tx, { barberiaId: s.barberia.id, usuarioId: s.usuario.id, tipo: "caja",
-      accion: `${s.usuario.nombre} anuló un depósito a la dueña de ${formatoDinero(d.monto)}`, detalle: { depositoAnulado: id, monto: d.monto, motivo } });
+      accion: `${s.usuario.nombre} anuló un depósito al negocio de ${formatoDinero(d.monto)}`, detalle: { depositoAnulado: id, monto: d.monto, motivo } });
     return true;
   });
   if (!ok) return { error: "Ese depósito ya estaba anulado." };
@@ -193,12 +194,14 @@ export async function registrarGasto(_: EstadoCaja, form: FormData): Promise<Est
   const s = await requerirSesion();
   if (!s.puede("caja.retiros")) return { error: "No tienes permiso para registrar gastos de caja." };
   const monto = leerPesos(texto(form, "monto"));
-  const concepto = texto(form, "concepto");
   const elegida = texto(form, "categoria", 60);
   const cats = await categoriasGasto(s.barberia.id);
-  const categoria = cats.find((c) => c.nombre === elegida)?.nombre ?? "Otros";
-  if (!monto) return { error: "Escribe el monto del gasto." };
-  if (!concepto) return { error: "Escribe en qué se gastó." };
+  // Sin categorías configuradas, todo va a "Otros".
+  const categoria = cats.find((c) => c.nombre === elegida)?.nombre ?? (cats.length ? undefined : "Otros");
+  if (!categoria) return { error: "Elige qué se pagó." };
+  if (!monto) return { error: "Escribe cuánto costó." };
+  // El detalle es opcional: si no se escribe, se usa la categoría ("Agua").
+  const concepto = texto(form, "concepto") || categoria;
   const turno = await cajaDe(s);
   if (await repetido(s, "gasto", monto, concepto)) return listo(`Gasto de ${formatoDinero(monto)} guardado.`);
   if (!turno) return guardarPendiente(s, "gasto", monto, concepto, categoria);
@@ -213,7 +216,7 @@ export async function registrarGasto(_: EstadoCaja, form: FormData): Promise<Est
       accion: `${s.usuario.nombre} registró un gasto de ${formatoDinero(monto)} pagado con la caja`, detalle: { concepto, categoria, monto, metodo: "efectivo", deCaja: true },
     });
   });
-  return listo(`Gasto de ${formatoDinero(monto)} guardado.`);
+  return listo(`Gasto de ${formatoDinero(monto)} guardado. En la caja quedan ${formatoDinero(Math.max(0, d.esperado - monto))}.`);
 }
 
 /**
@@ -312,7 +315,7 @@ export async function cerrarCaja(_: EstadoCaja, form: FormData): Promise<EstadoC
   datos.esperado -= deCaja + propinasSalen;
   // Lo del negocio se acumula solo para la dueña: le toca lo cobrado menos lo del equipo, lo que ya le llegó por otras formas de pago,
   // los gastos de caja y lo que ya se llevó. Sale de la caja lo que alcance arriba del fondo; si no alcanza, lo demás se le sigue debiendo.
-  // Nunca se da por depositado: el depósito se registra aparte en Movimiento de caja.
+  // Nunca se da por depositado: el depósito se registra aparte en Movimientos.
   const leToca = await leTocaAlNegocio(s.barberia.id, turno.id, datos, [...porPersona.values()].reduce((a, x) => a + x.propCaja, 0));
   const enCajaNegocio = Math.min(leToca, Math.max(0, datos.esperado - turno.fondoInicial));
   datos.esperado -= enCajaNegocio;
@@ -360,11 +363,11 @@ export async function cerrarCaja(_: EstadoCaja, form: FormData): Promise<EstadoC
     if (evidencias.length) await tx.insert(schema.evidenciasCorte).values(evidencias.map((e) => ({ ...e, barberiaId: s.barberia.id, turnoId: turno.id, subidoPor: s.usuario.id })));
     await registrar(tx, {
       barberiaId: s.barberia.id, usuarioId: s.usuario.id, tipo: "caja",
-      accion: `${s.usuario.nombre} hizo el corte de caja. ${r.texto}`, detalle: { esperado: datos.esperado, contado, diferencia: r.diferencia, notas, verificacion, evidencias: evidencias.length || undefined,
+      accion: `${s.usuario.nombre} hizo el corte de caja ${await folioCorte(s.barberia.id, turno.abiertoEn)}. ${r.texto}`, detalle: { esperado: datos.esperado, contado, diferencia: r.diferencia, notas, verificacion, evidencias: evidencias.length || undefined,
         propinas: [...porPersona.values()].some((x) => x.efectivo + x.propCaja + x.propTransf) ? [...porPersona.values()].filter((x) => x.efectivo + x.propCaja + x.propTransf)
           .map((x) => `${x.nombre} ${[x.efectivo ? `${formatoDinero(x.efectivo)} en efectivo, aparte` : "", x.propCaja ? `${formatoDinero(x.propCaja)} con tarjeta de la caja` : "", x.propTransf ? `${formatoDinero(x.propTransf)} con tarjeta por transferencia` : ""].filter(Boolean).join(" y ")}`).join(", ") : undefined,
         comisiones: resumenCom.length ? resumenCom.join(", ") : undefined,
-        negocio: leToca > 0 ? `Pendiente de depositar a la dueña ${formatoDinero(leToca)}${enCajaNegocio < leToca ? `, ${formatoDinero(enCajaNegocio)} salieron de la caja y ${formatoDinero(leToca - enCajaNegocio)} no alcanzaron` : ""}` : undefined },
+        negocio: leToca > 0 ? `Pendiente de depositar al negocio ${formatoDinero(leToca)}${enCajaNegocio < leToca ? `, ${formatoDinero(enCajaNegocio)} salieron de la caja y ${formatoDinero(leToca - enCajaNegocio)} no alcanzaron` : ""}` : undefined },
     });
   });
   const zona = s.barberia.zonaHoraria;
@@ -381,30 +384,31 @@ export async function cerrarCaja(_: EstadoCaja, form: FormData): Promise<EstadoC
 }
 
 /** Corrección de un cierre ya hecho: no se edita el cierre, se agrega un ajuste con motivo. */
-export async function corregirCierre(form: FormData) {
-  const s = await requerirSesion("caja.corregir");
-  const R = "/analitica/finanzas?tipo=cortes";
+export async function corregirCierre(_: EstadoCaja, form: FormData): Promise<EstadoCaja> {
+  const s = await requerirSesion();
+  if (!s.puede("caja.corregir")) return { error: "No tienes permiso para corregir un corte." };
   const turnoId = texto(form, "turnoId", 40);
   const signo = texto(form, "signo") === "menos" ? -1 : 1;
   const monto = leerPesos(texto(form, "monto"));
   const motivo = texto(form, "motivo", 300);
-  if (!monto || !motivo) volver(R, { error: "Escribe el monto y el motivo de la corrección." });
+  if (!monto || !motivo) return { error: "Escribe el monto y el motivo de la corrección." };
   const [t] = await db.select().from(schema.turnosCaja)
     .where(and(eq(schema.turnosCaja.id, turnoId), eq(schema.turnosCaja.barberiaId, s.barberia.id), eq(schema.turnosCaja.estado, "cerrado"))).limit(1);
-  if (!t) volver(R, { error: "No se encontró ese cierre." });
+  if (!t) return { error: "No se encontró ese corte." };
+  const texto2 = `${signo < 0 ? "Faltó" : "Apareció"} ${formatoDinero(monto)}. El corte quedó corregido.`;
+  const folio = await folioCorte(s.barberia.id, t.abiertoEn);
   // Un doble toque no registra el mismo ajuste dos veces.
-  const [ya] = await db.select({ id: schema.ajustesCierre.id }).from(schema.ajustesCierre).where(and(eq(schema.ajustesCierre.turnoId, t.id), eq(schema.ajustesCierre.monto, signo * monto!),
+  const [ya] = await db.select({ id: schema.ajustesCierre.id }).from(schema.ajustesCierre).where(and(eq(schema.ajustesCierre.turnoId, t.id), eq(schema.ajustesCierre.monto, signo * monto),
     eq(schema.ajustesCierre.usuarioId, s.usuario.id), sql`${schema.ajustesCierre.creadoEn} > now() - interval '30 seconds'`)).limit(1);
-  if (ya) volver(R, { aviso: "guardado" });
+  if (ya) return listo(texto2);
   await db.transaction(async (tx) => {
     await tx.insert(schema.ajustesCierre).values({ barberiaId: s.barberia.id, turnoId: t.id, monto: signo * monto, motivo, usuarioId: s.usuario.id });
     await registrar(tx, {
       barberiaId: s.barberia.id, usuarioId: s.usuario.id, tipo: "caja",
-      accion: `${s.usuario.nombre} corrigió el cierre del ${t.fechaOperativa} en ${signo < 0 ? "−" : ""}${formatoDinero(monto)}`, detalle: { motivo },
+      accion: `${s.usuario.nombre} registró que ${signo < 0 ? "faltó" : "apareció"} ${formatoDinero(monto)} en el corte ${folio}`, detalle: { motivo, folio },
     });
   });
-  revalidatePath("/analitica/finanzas");
-  volver(R, { aviso: "guardado" });
+  return listo(texto2);
 }
 
 /** Marca como revisado un corte en el que faltó dinero. */

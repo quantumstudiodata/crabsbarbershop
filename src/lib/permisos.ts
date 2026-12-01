@@ -8,7 +8,7 @@ export const PERMISOS = {
   "ventas.modificar": "Modificar ventas realizadas",
   "servicios.editar": "Editar servicios y precios",
   "caja.operar": "Abrir y cerrar caja",
-  "caja.retiros": "Registrar movimientos de caja",
+  "caja.retiros": "Registrar movimientos",
   "cortes.ver": "Ver cortes de caja",
   "caja.corregir": "Corregir cortes",
   "gastos.ver": "Ver egresos",
@@ -75,7 +75,7 @@ export const PERMISOS_POR_ROL: Record<Rol, Permiso[]> = {
   duena: TODOS,
   admin: TODOS,
   contador: [
-    // Registra movimientos de caja desde Movimientos (no usa la pantalla de Cobro).
+    // Registra movimientos desde Movimientos (no usa la pantalla de Cobro).
     "ventas.ver_todas", "cortes.ver", "caja.retiros", "gastos.ver", "gastos.registrar", "gastos.cancelar", "equipo.pagar",
     "usuarios.ver", "servicios.ver", "configuracion.ver", "reportes.ver", "reportes.exportar",
     "citas.ver", "citas.pagos",

@@ -215,7 +215,7 @@ export function OpcionesRegistro({ metodos, comprobantes, obligatorio = false, p
               }}>{mets.includes(k) && <Icono n="palomita" />}{t}</button>
           ))}
         </div>
-        <small className="muted">Los pagos en efectivo con dinero de la caja se registran en Movimiento de caja, no como egreso.</small>
+        <small className="muted">Los pagos en efectivo con dinero de la caja se registran en Movimientos, no como egreso.</small>
       </div>
       <div className="lista-cfg sin-chip">
         {opciones.map(([k, t, d]) => (

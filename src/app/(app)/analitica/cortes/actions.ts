@@ -12,6 +12,10 @@ import { POR_ENTREGAR } from "@/lib/pagosAuto";
 import { texto } from "@/lib/volver";
 import { armarCortes } from "./datos";
 
+/** "$60 de la caja, $40 por transferencia": cómo recibió su parte una persona. */
+const como = (x: { caja: number; transf: number; pendiente: number }) => [x.caja ? `${formatoDinero(x.caja)} de la caja` : "", x.transf ? `${formatoDinero(x.transf)} por transferencia` : "",
+  x.pendiente ? `${formatoDinero(x.pendiente)} pendiente` : ""].filter(Boolean).join(", ") || "nada";
+
 export type EstadoModificar = { ok?: number; error?: string; mensaje?: string } | null;
 
 const EFECTIVO = "Efectivo de caja", TRANSF = "Transferencia";
@@ -120,7 +124,8 @@ export async function modificarPagos(_: EstadoModificar, form: FormData): Promis
       await registrar(tx, {
         barberiaId: bId, usuarioId: s.usuario.id, tipo: "caja",
         accion: `${s.usuario.nombre} modificó los pagos del corte ${folio}: ${cambios.map((x) => `${x.nombre} ${[x.caja ? `${formatoDinero(x.caja)} de la caja` : "", x.transf ? `${formatoDinero(x.transf)} por transferencia` : "", x.pendiente ? `${formatoDinero(x.pendiente)} pendiente` : ""].filter(Boolean).join(", ") || "sin pago"}`).join("; ")}`,
-        detalle: { pagosModificados: { turnoId, folio, motivo, deltaCaja, personas: cambios.map(({ id: _id, ...x }) => x) } },
+        detalle: { pagosModificados: { turnoId, folio, motivo, deltaCaja, personas: cambios.map(({ id: _id, ...x }) => x) }, folio, motivo,
+          antes: cambios.map((x) => `${x.nombre}: ${como(x.antes)}`).join("; "), ahora: cambios.map((x) => `${x.nombre}: ${como(x)}`).join("; ") },
       });
     });
   } catch (e) {
@@ -161,7 +166,7 @@ export async function corregirFondo(_: EstadoModificar, form: FormData): Promise
     await registrar(tx, {
       barberiaId: bId, usuarioId: s.usuario.id, tipo: "caja",
       accion: `${s.usuario.nombre} corrigió el fondo del corte ${folio}: de ${formatoDinero(antes)} a ${formatoDinero(ahora)}`,
-      detalle: { fondoCorregido: { turnoId, folio, motivo, antes, ahora } },
+      detalle: { fondoCorregido: { turnoId, folio, motivo, antes, ahora }, folio, motivo, antes: `Fondo ${formatoDinero(antes)}`, ahora: `Fondo ${formatoDinero(ahora)}` },
     });
   });
   revalidatePath("/", "layout");

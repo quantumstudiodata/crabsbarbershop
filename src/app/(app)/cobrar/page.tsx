@@ -95,7 +95,14 @@ export default async function Cobrar({ searchParams }: { searchParams: Promise<{
     ? await Promise.all([pendientesCaja(s.barberia.id, s.barberia.modeloCaja === "individual" ? s.usuario.id : null), datosDuena(s.barberia.id, zona)])
     : [[], undefined];
   const pendVista = pendCaja.map((x) => textoPendiente(x, zona));
-  // Comisiones pendientes del equipo: en Movimiento de caja se registra que ya se pagaron, de la caja o por transferencia.
+  // Comisiones pendientes del equipo: en Movimientos se registra que ya se pagaron, de la caja o por transferencia.
+  // Egreso con transferencia o tarjeta: se registra aquí mismo, desde Movimientos, sin salir de Cobro.
+  const egreso = s.puede("gastos.registrar") ? {
+    hoy: fechaLocal(new Date(), zona),
+    categorias: (await categoriasGasto(s.barberia.id)).filter((c) => !esCategoriaComisiones(c.nombre)),
+    opciones: { cajaHref: null, metodos: s.barberia.metodosEgreso, periodicidad: false, comprobantes: s.barberia.usaComprobantes, obligatorio: s.barberia.comprobanteObligatorio,
+      frecuentes: (await db.select().from(schema.conceptosFrecuentes).where(eq(schema.conceptosFrecuentes.barberiaId, s.barberia.id))).map(({ id, concepto, categoria, monto, metodo, periodicidad }) => ({ id, concepto, categoria, monto, metodo, periodicidad })) },
+  } : undefined;
   const pagosEq = s.barberia.pagosEquipoAuto && (s.puede("equipo.pagar") || s.puede("caja.retiros") || s.puede("caja.operar"))
     ? { personas: await personasConPendiente(s.barberia.id), abierta: !!t, efectivo: usable } : undefined;
   const folioVenta = `${s.barberia.folioPrefijo}-${String(s.barberia.siguienteFolio).padStart(6, "0")}`;
@@ -125,7 +132,7 @@ export default async function Cobrar({ searchParams }: { searchParams: Promise<{
             )}
           </>
         )}
-      {opera && <CajaModal equipo={pagosEq} titular={s.usuario.rol === "duena"} inicial={q.caja === "cerrar" ? "corte" : q.caja === "retiro" || q.caja === "movimiento" ? "movimiento" : null} turno={turno} limiteDiferencia={s.barberia.limiteDiferenciaCaja} categorias={cats.filter((c) => !esCategoriaComisiones(c.nombre)).map((c) => c.nombre)} evidencias={s.barberia.usaEvidenciaCorte} egresos={s.puede("gastos.registrar")} configurar={s.puede("configuracion.egresos") && !s.vista}
+      {opera && <CajaModal equipo={pagosEq} egreso={egreso} titular={s.usuario.rol === "duena"} inicial={q.caja === "cerrar" ? "corte" : q.caja === "retiro" || q.caja === "movimiento" ? "movimiento" : null} turno={turno} limiteDiferencia={s.barberia.limiteDiferenciaCaja} categorias={cats.filter((c) => !esCategoriaComisiones(c.nombre)).map((c) => c.nombre)} evidencias={s.barberia.usaEvidenciaCorte} egresos={s.puede("gastos.registrar")} configurar={s.puede("configuracion.egresos") && !s.vista}
         duena={duenaCerrada} pendientes={pendVista} mover={s.puede("caja.retiros")} />}
     </>
   );

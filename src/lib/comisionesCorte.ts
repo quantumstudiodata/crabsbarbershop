@@ -55,7 +55,9 @@ export async function entregasDeCorte(barberiaId: string, zona: string, desdePag
   const pendientes = await db
     .select({ id: s.pagosComision.barberoId, monto: s.pagosComision.monto, nota: s.pagosComision.nota, nombre: s.usuarios.nombre, avatar: s.usuarios.avatar })
     .from(s.pagosComision).innerJoin(s.usuarios, eq(s.usuarios.id, s.pagosComision.barberoId))
-    .where(and(eq(s.pagosComision.barberiaId, barberiaId), eq(s.pagosComision.tipo, "pago"), like(s.pagosComision.nota, `${POR_ENTREGAR}:%`), sql`${s.pagosComision.monto} > 0`));
+    .where(and(eq(s.pagosComision.barberiaId, barberiaId), eq(s.pagosComision.tipo, "pago"), like(s.pagosComision.nota, `${POR_ENTREGAR}:%`), sql`${s.pagosComision.monto} > 0`))
+    // Lo más viejo primero: así las fechas se leen en orden ("10 al 15 nov y 16 al 22 nov").
+    .orderBy(s.pagosComision.semana, s.pagosComision.creadoEn);
   const mapa = new Map<string, EntregaCorte>();
   const sumar = (id: string, nombre: string, avatar: string, monto: number, detalle: string) => {
     const x = mapa.get(id) ?? { id, nombre, avatar, monto: 0, detalle: "" };

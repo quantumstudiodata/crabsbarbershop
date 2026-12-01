@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { Icono } from "./Icono";
 
 /**
  * Evita que un formulario se mande dos veces por un doble toque: el segundo envío se ignora
@@ -49,9 +50,21 @@ export function AvisoGuardado() {
   }, []);
   useEffect(() => {
     if (!visible) return;
-    const t = setTimeout(() => setVisible(null), 3500);
+    const t = setTimeout(() => setVisible(null), 4000);
     return () => clearTimeout(t);
   }, [visible]);
   if (!visible) return null;
-  return createPortal(<div key={visible.n} className="aviso-guardado" role="status">{visible.texto}</div>, document.body);
+  return createPortal(<div key={visible.n} className="aviso-guardado" role="status"><span className="ag-ok" aria-hidden="true"><Icono n="palomita" /></span><span>{visible.texto}</span></div>, document.body);
+}
+
+/** Lo que regresa una acción por la URL (?aviso=guardado) se muestra igual que cualquier otro guardado y se quita de la dirección. */
+export function AvisoAlCargar({ texto, clave }: { texto: string; clave: string }) {
+  useEffect(() => {
+    avisarGuardado(texto);
+    try {
+      const u = new URL(location.href);
+      if (u.searchParams.get("aviso") === clave) { u.searchParams.delete("aviso"); history.replaceState(history.state, "", u.pathname + (u.search ? u.search : "") + u.hash); }
+    } catch { /* sin cambios en la dirección */ }
+  }, [texto, clave]);
+  return null;
 }

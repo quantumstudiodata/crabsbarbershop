@@ -1,4 +1,5 @@
 import { PedirPermiso } from "./PedirPermiso";
+import { AvisoAlCargar } from "./Envio";
 
 export function Encabezado({ etiqueta, titulo, sub, children }: { etiqueta?: React.ReactNode; titulo: React.ReactNode; sub?: React.ReactNode; children?: React.ReactNode }) {
   return (
@@ -29,7 +30,9 @@ export function AvisoUrl({ aviso, error }: { aviso?: string; error?: string }) {
   const a = aviso ? AVISOS[aviso] : undefined;
   return (
     <>
-      {a && <Aviso tipo={a.tipo}>{a.texto}{aviso === "sin-permiso" && <PedirPermiso />}</Aviso>}
+      {/* Lo que salió bien se avisa como todo lo demás que se guarda (arriba, en negro); los errores se quedan en la página. */}
+      {a && a.tipo === "ok" && aviso && <AvisoAlCargar texto={a.texto} clave={aviso} />}
+      {a && a.tipo !== "ok" && <Aviso tipo={a.tipo}>{a.texto}{aviso === "sin-permiso" && <PedirPermiso />}</Aviso>}
       {error && <Aviso tipo="error">{error}</Aviso>}
     </>
   );

@@ -5561,7 +5561,7 @@ html:has(.fx-raiz .mc) body::before, html:has(.fx-raiz .mc) body::after { displa
 .gu-otras button:hover { color: #eef2f6; background: rgba(255,255,255,.1); }
 .gu-dura { text-transform: none; letter-spacing: 0; font: 400 12px var(--f-body); }
 
-/* Movimiento de caja: una sola puerta con frases. */
+/* Movimientos: una sola puerta con frases. */
 .mov-ops { display: grid; gap: 8px; }
 .mov-op { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 12px; text-align: left; width: 100%; padding: 13px 14px; border-radius: 16px; border: 1px solid var(--line); background: rgba(255,255,255,.7); color: var(--fg); cursor: pointer; font: inherit; transition: background .15s, border-color .15s; }
 .mov-op:hover, .mov-op:focus-visible { background: #fff; border-color: #9fb0bf; }
@@ -5989,7 +5989,7 @@ button.cp-pill:focus-visible { outline: 2px solid #2b3a47; outline-offset: 2px; 
 @media (max-width: 640px) { .cp-hijos > .cr-rec { margin-right: 4px; padding: 8px 10px; } }
 .cp-hijos > div > .num { white-space: nowrap; }
 
-/* Corte: aviso de lo que se le debe a la dueña, y el depósito en Movimiento de caja. */
+/* Corte: aviso de lo que se le debe a la dueña, y el depósito en Movimientos. */
 .ct-duena { display: block; margin: 0; padding: 10px 12px; border-radius: 12px; background: rgba(43,58,71,.06); font-size: 13px; color: #3b4a58; }
 .ct-duena i { display: inline-block; width: 8px; height: 8px; margin-right: 8px; border-radius: 3px; background: #c58a3e; vertical-align: 1px; }
 .ct-duena b { color: #8a5a1e; }
@@ -6053,3 +6053,72 @@ button.cp-pill:focus-visible { outline: 2px solid #2b3a47; outline-offset: 2px; 
 .mp-res { font-size: 12.5px; color: var(--muted); }
 .mp-res.pend { color: #8a5a1e; }
 .mp-res.mal { color: #9b2c2c; }
+
+/* Cobro en el teléfono: Movimientos y Corte a la vista, sin menú de tres puntos. */
+@media (max-width: 760px) {
+  .estado-m .vivo b { white-space: nowrap; }
+  .estado-m .em-hora { font-size: 12.5px; white-space: nowrap; }
+  .em-acc { margin-left: auto; display: flex; gap: 6px; }
+  .em-b { display: inline-flex; align-items: center; gap: 6px; border-radius: 999px; padding: 7px 12px; font: 600 13px/1 var(--f-body); background: #fff; border: 1px solid var(--line); color: var(--fg, #13171c); cursor: pointer; white-space: nowrap; }
+  .em-b .ic { width: 15px; height: 15px; }
+  .em-b.neg { background: #13171c; color: #fff; border-color: #13171c; }
+}
+@media (max-width: 400px) { .estado-m .em-hora { display: none; } }
+
+/* Corte, paso 1 y 2: instrucción con su dato chico; una línea de acción por persona y "De dónde sale". */
+.ct-ins .ct-ins-sub { display: block; font-size: 12.5px; color: var(--muted); margin-top: 2px; }
+.ct-dale { color: var(--fg, #13171c); font-size: 13.5px; font-weight: 500; }
+.ct-origen { display: block; font-size: 12.5px; color: var(--muted); margin-top: 2px; }
+.gst-lab { margin: 2px 2px -4px; }
+
+/* Aviso de guardado: el mismo en toda la app, con su palomita. */
+.aviso-guardado { display: flex; align-items: center; gap: 10px; text-align: left; }
+.aviso-guardado .ag-ok { width: 22px; height: 22px; border-radius: 50%; background: #fff; color: #13171c; display: grid; place-items: center; flex: none; }
+.aviso-guardado .ag-ok .ic { width: 13px; height: 13px; }
+
+/* Historial de movimientos: al cambiar de página se queda aquí (sin tapar el título con el menú de arriba). */
+#historial { scroll-margin-top: 150px; }
+/* En celular: el título arriba y los dos botones del mismo ancho, alineados con la lista. */
+@media (max-width: 760px) {
+  .tit-mov { margin-bottom: -2px; }
+  .tit-mov > .fila { margin-left: 0; flex: 1 0 100%; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .tit-mov > .fila:has(> :only-child) { grid-template-columns: 1fr; }
+  .tit-mov > .fila > .bt, .tit-mov > .fila > button { width: 100%; justify-content: center; min-height: 40px; }
+}
+
+/* Correcciones después del corte: cada una en su bloque, con antes (tachado) y ahora, motivo y quién. */
+.cd-corrs { display: grid; gap: 0; }
+.cd-corr { display: grid; gap: 4px; padding: 10px 0; border-top: 1px solid var(--line); }
+.cd-corr:first-child { border-top: 0; padding-top: 2px; }
+.cd-corr-h { display: flex; justify-content: space-between; gap: 10px; font-size: 14px; }
+.cd-corr-h b { font-weight: 600; }
+.cd-corr-c { display: grid; gap: 1px; font-size: 13px; padding-left: 10px; border-left: 2px solid var(--line); margin: 2px 0; }
+.cd-corr-q { font-weight: 600; }
+.cd-corr-a { color: var(--muted); }
+.cd-corr-a s { text-decoration-color: rgba(86,97,108,.7); }
+.cd-corr-n b { font-weight: 600; }
+.cd-corr-m { margin: 2px 0 0; font-size: 13px; }
+.cd-corr-p { color: var(--muted); font-size: 12px; }
+
+/* Actividad: el hilo de un folio, con regreso y lo que cambió tachado. */
+.hilo-cab { display: grid; gap: 6px; justify-items: start; }
+.hilo-atras { margin-bottom: 4px; }
+.hilo-res { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 14px 18px; border-radius: 18px; }
+.hilo-res > span:first-child { display: grid; gap: 2px; }
+.hilo-res small { color: var(--muted); font-size: 12.5px; }
+.hilo-total { font: 800 24px/1 var(--f-display); }
+.hilo-total s { color: var(--muted); }
+.hilo { list-style: none; margin: 0; padding: 14px 16px; border-radius: 20px; display: grid; gap: 0; }
+.hilo-p { display: grid; grid-template-columns: 14px 1fr; gap: 12px; position: relative; padding: 10px 0; }
+.hilo-p:not(:last-child)::after { content: ""; position: absolute; left: 6px; top: 26px; bottom: -10px; width: 2px; background: var(--line); }
+.hilo-punto { width: 14px; height: 14px; border-radius: 50%; background: #fff; box-shadow: inset 0 0 0 2px #7d8fa0; margin-top: 3px; }
+.hilo-c { display: grid; gap: 3px; min-width: 0; }
+.hilo-h { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; font-size: 14px; }
+.hilo-h b { font-weight: 600; }
+.hilo-h .muted { font-size: 12.5px; }
+.hilo-x, .hilo-m { font-size: 13px; color: var(--muted); }
+.hilo-cambio { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 13.5px; }
+.hilo-cambio s { color: var(--muted); }
+.hilo-cambio .ic { width: 14px; height: 14px; color: var(--muted); }
+.hilo-q { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--muted); }
+.aviso-guardado { min-width: min(320px, calc(100vw - 32px)); }

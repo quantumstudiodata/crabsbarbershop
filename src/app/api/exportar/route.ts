@@ -130,7 +130,7 @@ async function loDuena(bId: string, desde: string, hasta: string, zona: string):
       if (dia < desde || dia > hasta) continue;
       const d = dep.get(x.id);
       const cubre = d ? d.cubre.map((y) => `${folios.get(y.turnoId ?? "") ?? "corte"} (${diaCorte(y.turnoId)}) ${formatoDinero(y.monto)}`).join(", ") : "";
-      renglones.push({ orden: `${dia} ${horaCorta(x.creadoEn, zona)}`, fila: [dia, horaCorta(x.creadoEn, zona), x.anuladoEn ? "Depósito anulado, no cuenta" : "Depósito a la dueña", "", "", pesos(x.anuladoEn ? 0 : x.monto),
+      renglones.push({ orden: `${dia} ${horaCorta(x.creadoEn, zona)}`, fila: [dia, horaCorta(x.creadoEn, zona), x.anuladoEn ? "Depósito anulado, no cuenta" : "Depósito al negocio", "", "", pesos(x.anuladoEn ? 0 : x.monto),
         x.anuladoEn ? `Registró ${quien(x.usuarioId)}; anuló ${quien(x.anuladoPor)}. Era de ${formatoDinero(x.monto)}` : `Registró ${quien(x.usuarioId)}. Cubre: ${cubre}`] });
     }
   }
@@ -162,7 +162,7 @@ export async function GET(req: Request) {
     cortes: async () => ["Cortes de caja", await cortes(bId, desde, hasta, zona, f)],
     equipo: async () => ["Equipo", await equipo(bId, desde, hasta, zona)],
     pagos: async () => ["Pagos al equipo", await pagosEquipo(bId, desde, hasta)],
-    duena: async () => ["Lo de la dueña", await loDuena(bId, desde, hasta, zona)],
+    duena: async () => ["Lo del negocio", await loDuena(bId, desde, hasta, zona)],
   };
   const elegidas = tipo === "todo" ? Object.keys(hojas) : tipo && tipo in hojas ? [tipo] : [];
   if (elegidas.length === 0) return new Response("Tipo de reporte no válido.", { status: 400 });

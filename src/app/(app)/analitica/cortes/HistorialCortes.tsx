@@ -30,6 +30,8 @@ export type Corte = {
   /** Lo del negocio en este corte: lo resguardado que sigue sin depositarse, o lo resguardado que aquí se depositó. */
   negocioRes?: { tipo: "pendiente"; monto: number; desdeTxt: string; recorrido: PasoRecorrido[] }[];
   ajustes: string[];
+  /** Lo que se corrigió después de cerrar, cada cosa por separado: qué cambió (antes y ahora), quién, cuándo y por qué. */
+  correcciones?: { t: number; titulo: string; monto?: string; cambios?: { que: string; antes: string; ahora: string }[]; quien: string; cuando: string; motivo?: string }[];
   /** Lo que le tocó a cada quien de lo vendido en este turno y cómo le llegó. */
   reparto?: {
     personas: { nombre: string; vendio: number; toca: number; caja: number; transf: number; pendiente: number; enTurno?: number; propEf?: number; propCaja?: number; propTransf?: number }[];
@@ -70,7 +72,7 @@ export function NecesitaRevision({ cortes, puede }: { cortes: Corte[]; puede: bo
           <button type="button" className="rev-l" onClick={() => setVer(c)}>
             <span className="folio">{c.folio}</span><span>{c.fechaCorta.replace(/ de (\p{L}{3})\p{L}*/u, " $1")}</span>
             <span className="quien"><Avatar avatar={c.cerro.avatar} nombre={c.cerro.nombre} t={24} />{primer(c.cerro.nombre)}</span>
-            <Estado d={c.diferencia} />
+            <Estado d={difDe(c)} />
           </button>
           {puede && <button type="button" className="bt sec chico" onClick={() => setDecidir(c)}>Decidir faltante</button>}
         </div>
@@ -97,7 +99,7 @@ export function FilaCorte({ c, corregir, abrir, ver = true, hijos = [] }: { c: C
   const dif = difDe(c);
   const estado = dif === 0 ? "cuadró" : `${dif < 0 ? "faltaron" : "sobraron"} ${$(Math.abs(dif))}`;
   // Lo que quedó pendiente en este corte va al final del desglose, juntado por persona, con un enlace a su recorrido.
-  // Lo que ya se le pagó después (en Equipo o en Movimiento de caja) ya no se muestra como pendiente.
+  // Lo que ya se le pagó después (en Equipo o en Movimientos) ya no se muestra como pendiente.
   const saldado = (x: { nombre: string; dias?: string }) => (c.historialEq ?? []).some((h) => h.saldado && h.nombre === x.nombre && (h.dias ?? "") === (x.dias ?? ""));
   const pendientes = (c.fueraCaja ?? []).filter((x) => x.como === "para el próximo corte" && !saldado(x));
   const personas = [...new Set(pendientes.map((p) => p.nombre))].map((n) => {
@@ -227,11 +229,11 @@ function Detalle({ c, cerrar, ajustar }: { c: Corte | null; cerrar: () => void; 
   const caja = c.movimientos.filter((m) => !/^Propinas entregadas/.test(m.titulo));
   // La caja, renglón por renglón, con palabras: "Menos lo de Berenice", "Menos el gasto: garrafón".
   const nombreDe = (m: Corte["movimientos"][number]) => m.titulo === "Pago al equipo" ? `Menos lo de ${m.detalle.replace(/^Comisión de /, "")}`
-    : m.titulo.startsWith("Negocio, ") ? "Menos el efectivo para depositar" : m.titulo === "La dueña se llevó efectivo" ? "Menos el retiro de efectivo"
+    : m.titulo.startsWith("Negocio, ") ? "Menos el efectivo para depositar" : m.titulo === "Retiro de efectivo del negocio" ? "Menos el retiro de efectivo"
     : m.titulo === "Gasto pagado con la caja" ? `Menos el gasto: ${m.detalle.toLowerCase()}` : m.titulo === "Pago anulado, el dinero regresó" ? "Más un pago anulado que regresó"
     : m.titulo === "Dinero que se puso" ? `Más dinero que se puso: ${m.detalle.toLowerCase()}` : m.titulo === "Devolución" ? `Menos la devolución: ${m.detalle.toLowerCase()}` : `Menos ${m.detalle.toLowerCase()}`;
   const subDe = (m: Corte["movimientos"][number]) => m.titulo === "Pago al equipo" ? "Comisión, de la caja" : m.titulo === "Gasto pagado con la caja" ? "Gasto pagado con la caja"
-    : m.titulo.startsWith("Negocio, ") ? "Lo del negocio, pendiente de depositar a su cuenta" : m.titulo === "La dueña se llevó efectivo" ? m.detalle.replace(/^La dueña se llevó efectivo,?\s*/, "").replace(/^./, (x) => x.toUpperCase()) || "Efectivo que sacó" : "Movimiento de caja";
+    : m.titulo.startsWith("Negocio, ") ? "Lo del negocio, pendiente de depositar a su cuenta" : m.titulo === "Retiro de efectivo del negocio" ? m.detalle.replace(/^La dueña se llevó efectivo,?\s*/, "").replace(/^./, (x) => x.toUpperCase()) || "Efectivo que sacó" : "Movimientos";
 
   // Cómo se le dio a cada quien: lo del equipo renglón por renglón y la cuenta de la dueña.
   const rep = c.reparto && (c.reparto.personas.length > 0 || c.reparto.negocio.toca > 0) ? c.reparto : null;
@@ -304,7 +306,7 @@ function Detalle({ c, cerrar, ajustar }: { c: Corte | null; cerrar: () => void; 
           {(() => {
             // Dinero que apareció o faltó después de cerrar (lo de pagos y fondo ya está en las cuentas de arriba).
             const otro = (c.ajustado ?? 0) - (c.correccion?.dif ?? 0);
-            return otro ? <Rg t={otro < 0 ? "Faltó después del corte" : "Apareció después del corte"} sub="Ajuste registrado, ver observaciones" v={$(Math.abs(otro))} /> : null;
+            return otro ? <Rg t={otro < 0 ? "Faltó después del corte" : "Apareció después del corte"} sub="Se registró después, ver Correcciones abajo" v={$(Math.abs(otro))} /> : null;
           })()}
           <Rg t="Se contó" sub={dif === 0 ? "Cuadró" : estado.replace(/^./, (x) => x.toUpperCase())} v={$(c.contado)} />
         </div>
@@ -332,10 +334,31 @@ function Detalle({ c, cerrar, ajustar }: { c: Corte | null; cerrar: () => void; 
             <div className="ct-hoja">{c.evidencias.map((e) => <Rg key={e.id} t={e.etiqueta || "General"} sub={e.nombre} v={<button type="button" className="enlace" onClick={() => setFoto(e)}>Ver</button>} />)}</div>
           </>
         )}
-        {(c.notas || c.ajustes.length > 0) && (
+        {c.notas && (
           <>
-            <span className="cd-t">Observaciones</span>
-            <div className="ct-hoja cd-obs">{c.notas && <p>{c.notas}</p>}{c.ajustes.map((a, i) => <p key={i}>{a}</p>)}</div>
+            <span className="cd-t">Observaciones al cerrar</span>
+            <div className="ct-hoja cd-obs"><p>{c.notas}</p></div>
+          </>
+        )}
+        {(c.correcciones?.length ?? 0) > 0 && (
+          <>
+            <span className="cd-t">Correcciones después del corte</span>
+            <div className="ct-hoja cd-corrs">
+              {c.correcciones!.map((x, i) => (
+                <div key={i} className="cd-corr">
+                  <div className="cd-corr-h"><b>{x.titulo}</b>{x.monto && <span className="num">{x.monto}</span>}</div>
+                  {x.cambios?.map((y, j) => (
+                    <div key={j} className="cd-corr-c">
+                      <span className="cd-corr-q">{y.que}</span>
+                      {y.antes && <span className="cd-corr-a">Antes: <s>{y.antes}</s></span>}
+                      <span className="cd-corr-n">Ahora: <b>{y.ahora}</b></span>
+                    </div>
+                  ))}
+                  {x.motivo && <p className="cd-corr-m">Motivo: {x.motivo}</p>}
+                  <small className="cd-corr-p">{x.quien}, {x.cuando}</small>
+                </div>
+              ))}
+            </div>
           </>
         )}
         <div className="cd-acc">

@@ -414,7 +414,7 @@ export const negocioDuena = pgTable(
 );
 
 /**
- * Movimientos de caja que se registraron con la caja cerrada (un gasto, dinero que se puso o que se llevó Titular).
+ * Movimientos que se registraron con la caja cerrada (un gasto, dinero que se puso o que se llevó Titular).
  * Quedan pendientes y se suman al turno cuando alguien abre la caja.
  */
 export const movimientosPendientes = pgTable(

@@ -10,6 +10,7 @@ import { esLlevoDuena } from "@/lib/caja";
 import { abrirCaja, cerrarCaja, quitarPendiente, registrarDeposito, registrarGasto, registrarMovimiento, type EstadoCaja, type ResumenCorte } from "../caja/actions";
 import { avisarGuardado, useUnEnvio } from "@/components/Envio";
 import { PagoEquipo, type PendientePersona } from "../equipo/Pago";
+import { Nuevo as NuevoEgreso, type OpcionesEgreso } from "../analitica/gastos/Egresos";
 
 /** Movimiento registrado con la caja cerrada, que se suma cuando alguien la abra. */
 export type PendienteVista = { id: string; tipo: string; monto: number; titulo: string; hora: string };
@@ -59,7 +60,7 @@ export function BarraCaja({ turno, folioVenta }: { turno: Turno; folioVenta: str
       <span className="vivo"><b>Caja abierta</b></span>
       <span className="meta-c">{turno.desde} - Abrió {turno.abrio} - Folio {folioVenta}</span>
       <span className="acc-c">
-        <button type="button" className="fantasma" onClick={() => abrir("movimiento")}><Icono n="salida" />Movimiento de caja</button>
+        <button type="button" className="fantasma" onClick={() => abrir("movimiento")}><Icono n="salida" />Movimientos</button>
         <button type="button" className="bt chico solo" onClick={() => abrir("corte")}><Icono n="candado" />Corte de caja</button>
       </span>
     </div>
@@ -67,27 +68,16 @@ export function BarraCaja({ turno, folioVenta }: { turno: Turno; folioVenta: str
   );
 }
 
-/** Teléfono: la caja en una sola línea; Retiro, Gasto y Corte de caja viven en el botón de tres puntos. */
+/** Teléfono: la caja en una sola línea, con Movimientos y Corte a la vista (con ícono y texto). */
 function CajaMovil({ turno }: { turno: Turno }) {
-  const [menu, setMenu] = useState(false);
-  useEffect(() => {
-    if (!menu) return;
-    const fuera = (e: MouseEvent) => { if (!(e.target as HTMLElement).closest(".estado-m")) setMenu(false); };
-    document.addEventListener("mousedown", fuera);
-    return () => document.removeEventListener("mousedown", fuera);
-  }, [menu]);
-  const ir = (v: Vista) => { setMenu(false); abrir(v); };
   return (
     <div className="estado-m subir">
       <span className="vivo"><b>Caja abierta</b></span>
-      <span className="muted">desde las {turno.desde}</span>
-      <button type="button" className="em-pts" aria-label="Movimiento o corte de caja" aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu((x) => !x)}><Icono n="puntos" /></button>
-      {menu && (
-        <div className="menu em-menu" role="menu">
-          <button type="button" role="menuitem" className="it" onClick={() => ir("movimiento")}><Icono n="salida" />Movimiento de caja</button>
-          <button type="button" role="menuitem" className="it" onClick={() => ir("corte")}><Icono n="candado" />Corte de caja</button>
-        </div>
-      )}
+      <span className="muted em-hora">{turno.desde}</span>
+      <span className="em-acc">
+        <button type="button" className="em-b" onClick={() => abrir("movimiento")}><Icono n="salida" />Movimientos</button>
+        <button type="button" className="em-b neg" onClick={() => abrir("corte")}><Icono n="candado" />Corte</button>
+      </span>
     </div>
   );
 }
@@ -120,7 +110,7 @@ export function CajaCerrada({ opera, sugerido, pendientes = [], mover = false }:
           <div className="billetes" style={{ justifyContent: "center" }}>{[0, 50, 100, 200, 500].map((v) => <button type="button" key={v} onClick={() => setFondo(String(v))}>{formatoDinero(v * 100)}</button>)}</div>
           {e.error && <p className="aviso error">{e.error}</p>}
           <button className="bt grande" disabled={abriendo}>{abriendo ? "Abriendo…" : "Abrir caja"}<Fl /></button>
-          {mover && <button type="button" className="ac-link" style={{ justifySelf: "center" }} onClick={abrirMovimientoCaja}><Icono n="salida" />Movimiento de caja</button>}
+          {mover && <button type="button" className="ac-link" style={{ justifySelf: "center" }} onClick={abrirMovimientoCaja}><Icono n="salida" />Movimientos</button>}
         </form>
       ) : <p className="muted">Pide que la abran para poder cobrar.</p>}
     </section>
@@ -167,7 +157,7 @@ function Resumen({ r, cerrar }: { r: ResumenCorte; cerrar: () => void }) {
   );
 }
 
-export function CajaModal({ inicial, turno, limiteDiferencia, categorias, evidencias = false, egresos = false, configurar = false, abierta = false, titular = false, duena: duenaFuera, enCobro = false, pendientes = [], mover = true, equipo }: { /** Comisiones pendientes del equipo, para registrar que ya se pagaron (de la caja o por transferencia). */ equipo?: { personas: PendientePersona[]; abierta: boolean; efectivo: number }; /** Lo registrado con la caja cerrada que se suma al abrirla. */ pendientes?: PendienteVista[]; /** Puede registrar gastos y entradas (con la caja cerrada quedan pendientes). */ mover?: boolean; /** La caja sí está abierta, pero los movimientos de esta persona se registran en Cobro. */ enCobro?: boolean; /** Lo pendiente de la dueña cuando no se tienen los datos del turno (Movimientos, o la caja cerrada). */ duena?: Turno["duena"]; /** Titular: puede sacar efectivo sin gastarlo ("Me llevo efectivo"). */ titular?: boolean; inicial: Vista | null; turno: Turno | null; limiteDiferencia: number; categorias: string[]; evidencias?: boolean; /** Puede registrar egresos en Movimientos. */ egresos?: boolean; /** Puede editar las categorías de gasto. */ configurar?: boolean; /** Fuera de Cobro: hay caja abierta aunque no se tengan sus datos (solo para movimientos, no para el corte). */ abierta?: boolean }) {
+export function CajaModal({ inicial, turno, limiteDiferencia, categorias, evidencias = false, egresos = false, configurar = false, abierta = false, titular = false, duena: duenaFuera, enCobro = false, pendientes = [], mover = true, equipo, egreso }: { /** Para registrar un egreso (transferencia o tarjeta) aquí mismo, sin salir de la página. */ egreso?: { hoy: string; categorias: { id: string; nombre: string; activo: boolean }[]; opciones: OpcionesEgreso }; /** Comisiones pendientes del equipo, para registrar que ya se pagaron (de la caja o por transferencia). */ equipo?: { personas: PendientePersona[]; abierta: boolean; efectivo: number }; /** Lo registrado con la caja cerrada que se suma al abrirla. */ pendientes?: PendienteVista[]; /** Puede registrar gastos y entradas (con la caja cerrada quedan pendientes). */ mover?: boolean; /** La caja sí está abierta, pero los movimientos de esta persona se registran en Cobro. */ enCobro?: boolean; /** Lo pendiente de la dueña cuando no se tienen los datos del turno (Movimientos, o la caja cerrada). */ duena?: Turno["duena"]; /** Titular: puede sacar efectivo sin gastarlo ("Me llevo efectivo"). */ titular?: boolean; inicial: Vista | null; turno: Turno | null; limiteDiferencia: number; categorias: string[]; evidencias?: boolean; /** Puede registrar egresos en Movimientos. */ egresos?: boolean; /** Puede editar las categorías de gasto. */ configurar?: boolean; /** Fuera de Cobro: hay caja abierta aunque no se tengan sus datos (solo para movimientos, no para el corte). */ abierta?: boolean }) {
   const [vista, setVista] = useState<Vista | null>(inicial);
   const [eMov, accMov, guardandoMov] = useActionState<EstadoCaja, FormData>(registrarMovimiento, {});
   const [eGasto, accGasto, guardandoGasto] = useActionState<EstadoCaja, FormData>(registrarGasto, {});
@@ -177,7 +167,7 @@ export function CajaModal({ inicial, turno, limiteDiferencia, categorias, eviden
   // Un doble toque no manda el formulario dos veces.
   const unMov = useUnEnvio(guardandoMov), unGasto = useUnEnvio(guardandoGasto), unDep = useUnEnvio(guardandoDep), unQuitar = useUnEnvio(quitando);
   const [concepto, setConcepto] = useState("");
-  const [categoria, setCategoria] = useState(categorias[0] ?? "Otros");
+  const [categoria, setCategoria] = useState("");
   const [gasto, setGasto] = useState("");
   // Al elegir una categoría se llena "En qué se gastó" con su nombre, salvo que la persona ya haya escrito algo propio.
   const elegirCategoria = (c: string) => { setCategoria(c); setGasto((g) => (g === "" || categorias.includes(g) ? c : g)); };
@@ -188,7 +178,7 @@ export function CajaModal({ inicial, turno, limiteDiferencia, categorias, eviden
   useEffect(() => {
     const f = (e: Event) => setVista((e as CustomEvent).detail as Vista);
     window.addEventListener("crabs:caja", f);
-    // Un enlace a "Movimiento de caja" hacia esta misma página no recarga nada: se abre la ventana aquí.
+    // Un enlace a "Movimientos" hacia esta misma página no recarga nada: se abre la ventana aquí.
     const clic = (e: MouseEvent) => {
       const a = (e.target as HTMLElement | null)?.closest?.("a[href*='caja=movimiento'], a[href*='caja=retiro']") as HTMLAnchorElement | null;
       if (!a || new URL(a.href, location.href).pathname !== location.pathname) return;
@@ -200,12 +190,12 @@ export function CajaModal({ inicial, turno, limiteDiferencia, categorias, eviden
   }, []);
   // Al guardar se cierra la ventana y abajo aparece un aviso de que quedó guardado.
   useEffect(() => { if (eMov.ok) { setVista(null); setConcepto(""); avisarGuardado(eMov.mensaje); } }, [eMov.n, eMov.ok, eMov.mensaje]);
-  useEffect(() => { if (eGasto.ok) { setVista(null); setGasto(""); avisarGuardado(eGasto.mensaje); } }, [eGasto.n, eGasto.ok, eGasto.mensaje]);
+  useEffect(() => { if (eGasto.ok) { setVista(null); setGasto(""); setCategoria(""); avisarGuardado(eGasto.mensaje); } }, [eGasto.n, eGasto.ok, eGasto.mensaje]);
   useEffect(() => { if (eDep.ok) { setVista(null); avisarGuardado(eDep.mensaje); } }, [eDep.n, eDep.ok, eDep.mensaje]);
   useEffect(() => { if (eQuitar.ok) avisarGuardado(eQuitar.mensaje); }, [eQuitar.n, eQuitar.ok, eQuitar.mensaje]);
   useEffect(() => { if (eCerrar.ok && eCerrar.resumen) { setResumen(eCerrar.resumen); setVista(null); setContado(""); } }, [eCerrar.n, eCerrar.ok, eCerrar.resumen]);
 
-  const cerrar = () => { setVista(null); setGasto(""); setPersona(null); };
+  const cerrar = () => { setVista(null); setGasto(""); setCategoria(""); setPersona(null); };
   const hayEquipo = (equipo?.personas.length ?? 0) > 0;
   if (resumen) return <Resumen r={resumen} cerrar={() => setResumen(null)} />;
   if (!vista) return null;
@@ -249,12 +239,12 @@ export function CajaModal({ inicial, turno, limiteDiferencia, categorias, eviden
       <Modal abierto cerrar={cerrar} etiqueta="Caja" titulo="¿Qué pasó con el dinero?">
         <div className="mov-ops">
           {ops.map(([v, ic, t, d]) => (
-            <button type="button" key={v} className="mov-op" disabled={(v === "deposito" && !((duena?.saldo ?? 0) > 0)) || (v === "equipo" && !hayEquipo)} onClick={() => { if (v === "egreso") { window.location.assign("/analitica/finanzas?egreso=transferencia"); return; } if (v !== "gasto") setConcepto(""); setVista(v); }}>
+            <button type="button" key={v} className="mov-op" disabled={(v === "deposito" && !((duena?.saldo ?? 0) > 0)) || (v === "equipo" && !hayEquipo)} onClick={() => { if (v === "egreso" && !egreso) { window.location.assign("/analitica/finanzas?egreso=transferencia"); return; } if (v !== "gasto") setConcepto(""); setVista(v); }}>
               <span className="mov-ic"><Icono n={ic} /></span><span><b>{t}</b><small>{d}</small></span><Icono n="derecha" />
             </button>
           ))}
         </div>
-        {enCobro && <p className="ayuda-txt" style={{ margin: "12px 0 0" }}>Para pagar un gasto o poner dinero, usa Movimiento de caja en Cobro.</p>}
+        {enCobro && <p className="ayuda-txt" style={{ margin: "12px 0 0" }}>Para pagar un gasto o poner dinero, usa Movimientos en Cobro.</p>}
         {cerrada && <p className="ayuda-txt" style={{ margin: "12px 0 0" }}>{mover ? "La caja está cerrada. Lo que registres se guarda y se suma cuando alguien la abra." : "La caja está cerrada. Para pagar un gasto o poner dinero, primero hay que abrirla en Cobro."}</p>}
         {cerrada && pendientes.length > 0 && (
           <div className="mov-pend">
@@ -277,7 +267,7 @@ export function CajaModal({ inicial, turno, limiteDiferencia, categorias, eviden
 
   if (vistaReal === "retiro") {
     return (
-      <Modal abierto cerrar={cerrar} etiqueta="Movimiento de caja" titulo="Me llevé efectivo de la caja">
+      <Modal abierto cerrar={cerrar} etiqueta="Movimientos" titulo="Me llevé efectivo de la caja">
         <form action={accMov} onSubmit={unMov} className="pila">
           <input type="hidden" name="tipo" value="retiro" />
           {atras}
@@ -292,6 +282,8 @@ export function CajaModal({ inicial, turno, limiteDiferencia, categorias, eviden
     );
   }
 
+  // Pagué algo con transferencia o tarjeta: el mismo formulario de egreso de Movimientos, aquí mismo.
+  if (vistaReal === "egreso" && egreso) return <NuevoEgreso hoy={egreso.hoy} categorias={egreso.categorias} opciones={egreso.opciones} sinIntro cerrar={cerrar} otro={() => setVista("egreso")} />;
   if (vistaReal === "equipo" && equipo && hayEquipo) {
     const una = equipo.personas.length === 1 ? equipo.personas[0] : persona;
     return (
@@ -305,7 +297,7 @@ export function CajaModal({ inicial, turno, limiteDiferencia, categorias, eviden
   }
   if (vistaReal === "deposito" && duena && duena.saldo > 0) {
     return (
-      <Modal abierto cerrar={cerrar} etiqueta="Movimiento de caja" titulo="Deposité al negocio">
+      <Modal abierto cerrar={cerrar} etiqueta="Movimientos" titulo="Deposité al negocio">
         <Deposito duena={duena} accion={accDep} unEnvio={unDep} guardando={guardandoDep} error={eDep.error} atras={atras} />
       </Modal>
     );
@@ -338,15 +330,18 @@ export function CajaModal({ inicial, turno, limiteDiferencia, categorias, eviden
         <form action={accGasto} onSubmit={unGasto} className="pila">
           {atras}
           {notaCerrada}
-          <input type="hidden" name="categoria" value={categoria} />
-          <input className="input grande" name="monto" inputMode="decimal" placeholder="$0" required autoFocus aria-label="Monto" />
-          <input className="input" name="concepto" value={gasto} onChange={(e) => setGasto(e.target.value)} placeholder="¿Qué se pagó? Ejemplo: garrafón de agua" required aria-label="Qué se pagó" />
+          <input type="hidden" name="categoria" value={categoria || (categorias.length ? "" : "Otros")} />
+          {/* Primero qué se pagó (sin nada marcado de entrada), luego cuánto; el detalle es opcional. */}
+          {categorias.length > 0 && <span className="lab gst-lab">¿Qué pagaste?</span>}
           <div className="billetes">{categorias.map((c) => <button type="button" key={c} className={categoria === c ? "on" : ""} onClick={() => elegirCategoria(c)}>{c}</button>)}
 </div>
           {configurar && <a className="cat-conf" href="/ajustes/cobro"><Icono n="ajustes" />Editar categorías</a>}
+          <span className="lab gst-lab">¿Cuánto?</span>
+          <input className="input grande" name="monto" inputMode="decimal" placeholder="$0" required aria-label="Monto" />
+          <input className="input" name="concepto" value={gasto === categoria ? "" : gasto} onChange={(e) => setGasto(e.target.value)} placeholder="Detalle, opcional. Ejemplo: garrafón" aria-label="Detalle" />
           <p className="ayuda-txt" style={{ margin: 0 }}>Es un gasto del negocio. La caja tendrá menos dinero y el corte lo toma en cuenta.</p>
           {eGasto.error && <p className="aviso error">{eGasto.error}</p>}
-          <div className="acciones"><button className="bt" disabled={guardandoGasto}>{guardandoGasto ? "Guardando…" : "Guardar"}<Fl /></button></div>
+          <div className="acciones"><button className="bt" disabled={guardandoGasto || (categorias.length > 0 && !categoria)}>{guardandoGasto ? "Guardando…" : "Guardar"}<Fl /></button></div>
         </form>
       </Modal>
     );
@@ -409,6 +404,7 @@ function CortePasos({ turno, accion, cerrando, error, contado, setContado, limit
   const [modo, setModo] = useState<Record<string, "caja" | "manana" | "transferencia">>({});
   const [dados, setDados] = useState<Record<string, boolean>>({});
   const [cambiando, setCambiando] = useState<string | null>(null);
+  const [origen, setOrigen] = useState<string | null>(null);
   // Cómo se le da a cada quien su propina con tarjeta: se pregunta, no se decide sola.
   const [propForma, setPropForma] = useState<Record<string, "caja" | "transferencia">>({});
   let queda = paraRepartir;
@@ -421,7 +417,7 @@ function CortePasos({ turno, accion, cerrando, error, contado, setContado, limit
   });
   const saleDeCaja = reparto.reduce((a, x) => a + x.ef, 0);
   // Lo del negocio se descuenta solo al contar: sale de la caja lo que le toca (lo que alcance arriba del fondo) y se acumula para la dueña.
-  // Si no alcanza, lo demás se le sigue debiendo. El depósito se registra aparte, en Movimiento de caja.
+  // Si no alcanza, lo demás se le sigue debiendo. El depósito se registra aparte, en Movimientos.
   // Las propinas con tarjeta que se dan con efectivo de la caja ya le llegaron a la dueña al banco: se restan de lo que le toca.
   const propDeCaja = reparto.reduce((a, x) => a + x.propDeCaja, 0);
   const leToca = Math.max(0, (turno.leToca ?? 0) - propDeCaja);
@@ -467,7 +463,7 @@ function CortePasos({ turno, accion, cerrando, error, contado, setContado, limit
         ))}
 
         <div className="pila-chica" hidden={nombre !== "caja"}>
-          <p className="ct-ins">Así está la caja ahora, desde las {turno.desde}.</p>
+          <p className="ct-ins">Esto debe haber en la caja ahora.<small className="ct-ins-sub">Se abrió {turno.deOtroDia ? `el ${turno.dia}` : "hoy"} a las {turno.desde}.</small></p>
           <div className="ct-hoja">
             <Rg t="Fondo con el que abrió" sub={turno.contadoAlAbrir !== undefined ? `Al abrir se contaron ${formatoDinero(turno.contadoAlAbrir)}, ya con lo que pasó con la caja cerrada` : undefined} v={formatoDinero(m.fondoInicial)} />
             <Rg s="+" t="Cobrado en efectivo" sub={`${turno.ventasEfectivo ?? 0} ${(turno.ventasEfectivo ?? 0) === 1 ? "venta" : "ventas"}`} v={formatoDinero(m.cobrosEfectivo)} />
@@ -524,13 +520,13 @@ function CortePasos({ turno, accion, cerrando, error, contado, setContado, limit
                         <input type="checkbox" checked={!!dados[x.id]} disabled={x.ef === 0} onChange={(e) => setDados((d) => ({ ...d, [x.id]: e.target.checked }))} />
                         <span>{x.nombre}</span>
                       </label>
-                    } sub={quePaga}>
+                    } sub={<span className="ct-dale">{x.ef > 0 ? `Dale ${formatoDinero(x.ef)} de la caja` : md === "manana" ? "Se le da en el próximo corte" : "Hoy no alcanza el efectivo"}</span>}>
+                      {/* Una sola cosa por persona: cuánto sacar. Lo demás, en chico; de qué días es, al tocar "De dónde sale". */}
                       {x.falta > 0 && (
-                        <small className="ct-falta">
-                          {md !== "caja" ? `Los ${formatoDinero(x.falta)} de su comisión` : x.ef === 0 ? `Ya no alcanzó el efectivo. Los ${formatoDinero(x.falta)}` : `Le tocan ${formatoDinero(x.total)}. Los ${formatoDinero(x.falta)} que faltan,`}{" "}
-                          {x.comision === 0 || r === "transferencia" ? "por transferencia" : "en el próximo corte"}
-                        </small>
+                        <small className="ct-falta">Quedan {formatoDinero(x.falta)} {x.comision === 0 || r === "transferencia" ? "por transferencia" : "para el próximo corte"}</small>
                       )}
+                      <button type="button" className="ct-cambiar" aria-expanded={origen === x.id} onClick={() => setOrigen((v) => (v === x.id ? null : x.id))}><Icono n="ayuda" />De dónde sale</button>
+                      {origen === x.id && <small className="ct-origen">{quePaga}{x.comision ? `: le tocan ${formatoDinero(x.comision)}` : ""}.</small>}
                       {x.otro > 0 && (
                         <div className="ct-prop">
                           <span>Le dejaron {formatoDinero(x.otro)} de propina con tarjeta. ¿Cómo se le da?</span>
@@ -556,7 +552,7 @@ function CortePasos({ turno, accion, cerrando, error, contado, setContado, limit
                   </div>
                 );
               })}
-              {leToca > 0 && <Rg s={negocio > 0 ? "-" : undefined} t="Negocio" sub={seDebe === 0 ? "Pendiente de depositar a la dueña" : `Le tocan ${formatoDinero(leToca)}. Pendiente de depositar a la dueña`} v={formatoDinero(negocio)} cls="ct-neg" />}
+              {leToca > 0 && <Rg s={negocio > 0 ? "-" : undefined} t="Negocio" sub={seDebe === 0 ? "Pendiente de depositar al negocio" : `Le tocan ${formatoDinero(leToca)}. Pendiente de depositar al negocio`} v={formatoDinero(negocio)} cls="ct-neg" />}
               {propAparte > 0 && <Rg t="Propinas en efectivo" sub={`Aparte de la caja: ${propinasEq.filter((p) => p.efectivo > 0).map((p) => `${p.nombre.split(" ")[0]} ${formatoDinero(p.efectivo)}`).join(", ")}`} v={formatoDinero(propAparte)} cls="mu" />}
             </div>
           </div>
@@ -567,10 +563,10 @@ function CortePasos({ turno, accion, cerrando, error, contado, setContado, limit
           <div className="ct-hoja">
             <Rg t="En la caja" v={formatoDinero(enCaja)} />
             {reparto.filter((x) => x.ef > 0).map((x) => <Rg key={`c${x.id}`} s="-" t={x.nombre} v={formatoDinero(x.ef)} />)}
-            {leToca > 0 && <Rg s={negocio > 0 ? "-" : undefined} t="Negocio" sub={seDebe === 0 ? "Pendiente de depositar a la dueña" : `Le tocan ${formatoDinero(leToca)}. Pendiente de depositar a la dueña`} v={formatoDinero(negocio)} />}
+            {leToca > 0 && <Rg s={negocio > 0 ? "-" : undefined} t="Negocio" sub={seDebe === 0 ? "Pendiente de depositar al negocio" : `Le tocan ${formatoDinero(leToca)}. Pendiente de depositar al negocio`} v={formatoDinero(negocio)} />}
             <Rg s="=" t="Debe quedar" sub={esperado === fondo ? "El fondo para mañana" : esperado > fondo ? `El fondo y ${formatoDinero(esperado - fondo)} que se quedan en la caja` : undefined} v={formatoDinero(esperado)} cls="tot" />
           </div>
-          {deuda > 0 && <p className="ct-duena"><i aria-hidden="true" />Con este corte, quedan pendientes de depositar a la dueña <b>{formatoDinero(deuda)}</b>{turno.duena?.saldo ? `, ${turno.duena.desde}` : ""}. Cuando se deposite, se registra en Movimiento de caja.</p>}
+          {deuda > 0 && <p className="ct-duena"><i aria-hidden="true" />Con este corte, quedan pendientes de depositar al negocio <b>{formatoDinero(deuda)}</b>{turno.duena?.saldo ? `, ${turno.duena.desde}` : ""}. Cuando se deposite, se registra en Movimientos.</p>}
           <label className="campo">
             <span>¿Cuánto contaste?</span>
             <input className="input grande" name="contado" inputMode="decimal" placeholder="$0" autoComplete="off" value={contado} onChange={(e) => setContado(e.target.value)} required />

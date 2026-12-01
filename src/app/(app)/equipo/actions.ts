@@ -58,7 +58,7 @@ export async function responderResena(form: FormData) {
  * Se cubre primero lo más viejo; si se paga solo una parte, lo demás sigue pendiente.
  */
 export async function entregarPendiente(_: { error?: string; ok?: number; mensaje?: string } | null, form: FormData): Promise<{ error?: string; ok?: number; mensaje?: string }> {
-  // Lo registra quien paga al equipo o quien mueve la caja (Movimiento de caja): no depende del puesto.
+  // Lo registra quien paga al equipo o quien mueve la caja (Movimientos): no depende del puesto.
   const s = await requerirSesion();
   if (!s.puede("equipo.pagar") && !s.puede("caja.retiros") && !s.puede("caja.operar")) return { error: "No tienes permiso para registrar pagos al equipo." };
   if (s.vista) return { error: "En la vista previa no se guardan cambios." };

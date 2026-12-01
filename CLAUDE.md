@@ -131,6 +131,21 @@ Lee esto completo antes de trabajar. Resume los gustos de la usuaria, el negocio
 - **Dobles toques** en celular que duplicaban registros: resuelto con frenos.
 - La política de comisiones definitiva sigue pendiente de confirmación de la Titular.
 
+## Cambios del 1 dic 2026
+
+- "Dueña" pasó a "Negocio" en todos los textos visibles (registros viejos se muestran con `sinDuena` en `lib/eventos.ts`, sin modificarlos; los conceptos guardados en la base no cambian).
+- "Movimiento de caja" se llama **"Movimientos"** en todos lados.
+- Cobro en celular: botones "Movimientos" y "Corte" a la vista (sin menú de tres puntos). (U2)
+- Corte paso 1: "Esto debe haber en la caja ahora. Se abrió hoy/el {día} a las {hora}". (U12)
+- Corte paso 2: una línea por persona ("Dale $X de la caja" o "Hoy no alcanza el efectivo"), "Quedan $X para el próximo corte" en chico y "De dónde sale" desplegable; fechas de comisión en orden; la fila del Negocio conserva su descripción (la Titular no quiere que parezca que se deposita desde el corte). Paso 3 **sin cambios** (ella quiere el desglose "para tontos"). (U3, U11, U14; U6 descartado)
+- Gasto de la caja: primero "¿Qué pagaste?" (sin categoría marcada), luego "¿Cuánto?", detalle opcional (si no se escribe, se usa la categoría; sin categorías, "Otros"). (U7)
+- Avisos al guardar: uno solo para todo (negro, arriba, con palomita, 4 s); los de URL (?aviso=guardado) se muestran igual. Gasto y entrada dicen "En la caja quedan $X". "Apareció o faltó dinero" ya no cambia de página. (U13)
+- "Pagué algo con transferencia o tarjeta" abre el formulario de egreso ahí mismo (Cobro o Movimientos), sin salir de la página.
+- Paginación de Movimientos se queda en la lista (`#historial`). Encabezado "Historial de movimientos" en celular: título arriba y los dos botones del mismo ancho.
+- Corte: "Correcciones después del corte" en bloques (qué cambió, antes tachado y ahora, motivo, quién y cuándo); "Observaciones al cerrar" aparte. "Necesita revisión" usa la diferencia ya corregida.
+- Actividad: "Ver todo lo que pasó con…" abre el hilo del folio (`/historial?hilo=`), de lo más viejo a lo más nuevo, con botón Regresar, antes tachado y estado de la venta (monto tachado si se canceló). El corte y sus correcciones ahora guardan el folio en el registro.
+- Decidido: **no** hacer "pago de más o adelanto". U5 (corte de otro día) le pareció innecesario. U9 (Equipo) y U4 (palabras) no le gustan: seguir explorando.
+
 ## Último cambio (30 nov 2026)
 
 - Pagos al equipo desde Movimiento de caja, transferencia sin tope por caja y Modificar pagos (ver Lógica del dinero). Falta que la Titular registre lo del sábado 28 con Modificar pagos (Berenice $310 de la caja; Leonardo $250 de la caja y $780 por transferencia).

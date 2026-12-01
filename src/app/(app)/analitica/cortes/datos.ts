@@ -4,7 +4,7 @@ import { cobradoresDe } from "@/lib/faltantes";
 import { ajustesDeTurnos, detalleCortes, metodosActivos, turnosCerrados } from "@/lib/datos";
 import { db, schema } from "@/lib/db";
 import { cuentaDuena } from "@/lib/duena";
-import { fechaCorta, fechaLarga, horaCorta } from "@/lib/fechas";
+import { fechaCorta, fechaLarga, fechaLocal, horaCorta } from "@/lib/fechas";
 import { formatoDinero } from "@/lib/money";
 import type { Corte } from "./HistorialCortes";
 
@@ -89,6 +89,7 @@ export async function armarCortes(barberiaId: string, turnos: Turno[], o: { zona
       inArray(sql<string>`coalesce(${schema.historial.detalle}->'pagosModificados'->>'turnoId', ${schema.historial.detalle}->'fondoCorregido'->>'turnoId')`, ids)))
     .orderBy(schema.historial.creadoEn);
   const { zona, hoy, gente, folios } = o;
+  const cuandoFue = (d: Date) => `${fechaCorta(fechaLocal(d, zona))}, ${horaCorta(d, zona)}`;
   const persona = (id: string | null) => gente.find((g) => g.id === id) ?? { nombre: "", avatar: "iniciales" };
   const lista = turnos.map((c): Corte => {
     const cobros = det.cobros.filter((x) => x.turnoId === c.id);
@@ -113,7 +114,7 @@ export async function armarCortes(barberiaId: string, turnos: Turno[], o: { zona
       otrosEgresos: otrosEgresos.filter((x) => x.fecha === c.fechaOperativa).map((x) => ({ concepto: x.concepto, metodo: x.metodo === "tarjeta" ? "Tarjeta" : "Transferencia", monto: x.monto })),
       esperado: c.efectivoEsperado ?? 0, contado: c.efectivoContado ?? 0, diferencia: c.diferencia ?? 0, ajustado: ajustes.filter((x) => x.turnoId === c.id).reduce((a, x) => a + x.monto, 0), notas: c.notasCierre,
       movimientos: [
-        ...movs.map((m) => ({ t: m.creadoEn.getTime(), tipo: m.tipo, hora: horaCorta(m.creadoEn, zona), cerrada: m.creadoEn < c.abiertoEn || undefined, titulo: m.tipo === "retiro" ? (esPropinaEntregada(m.concepto) ? "Propinas entregadas" : esPagoEquipo(m.concepto) ? "Pago al equipo" : esAcumulado(m.concepto) ? "Negocio, pendiente de depositar a la dueña" : esLlevoDuena(m.concepto) ? "La dueña se llevó efectivo" : "Dinero que se sacó") : m.tipo === "entrada" ? (esPagoAnulado(m.concepto) ? "Pago anulado, el dinero regresó" : "Dinero que se puso") : "Devolución", detalle: esPagoEquipo(m.concepto) ? m.concepto.replace(/^Pago (de comisiones )?a /, "Comisión de ") : m.concepto, monto: m.tipo === "entrada" ? m.monto : -m.monto })),
+        ...movs.map((m) => ({ t: m.creadoEn.getTime(), tipo: m.tipo, hora: horaCorta(m.creadoEn, zona), cerrada: m.creadoEn < c.abiertoEn || undefined, titulo: m.tipo === "retiro" ? (esPropinaEntregada(m.concepto) ? "Propinas entregadas" : esPagoEquipo(m.concepto) ? "Pago al equipo" : esAcumulado(m.concepto) ? "Negocio, pendiente de depositar" : esLlevoDuena(m.concepto) ? "Retiro de efectivo del negocio" : "Dinero que se sacó") : m.tipo === "entrada" ? (esPagoAnulado(m.concepto) ? "Pago anulado, el dinero regresó" : "Dinero que se puso") : "Devolución", detalle: esPagoEquipo(m.concepto) ? m.concepto.replace(/^Pago (de comisiones )?a /, "Comisión de ") : m.concepto, monto: m.tipo === "entrada" ? m.monto : -m.monto })),
         ...gastos.map((g) => ({ t: g.creadoEn.getTime(), tipo: "gasto", hora: horaCorta(g.creadoEn, zona), cerrada: g.creadoEn < c.abiertoEn || undefined, titulo: "Gasto pagado con la caja", detalle: g.concepto, monto: -g.monto })),
       ].sort((a, b) => a.t - b.t),
       fueraCaja: fueraDe(c.cerradoEn),
@@ -165,6 +166,9 @@ export async function armarCortes(barberiaId: string, turnos: Turno[], o: { zona
       evidencias: evid.filter((x) => x.turnoId === c.id).map((x) => ({ id: x.id, etiqueta: x.etiqueta, nombre: x.nombre, tipo: x.tipo })),
       // Los ajustes que salen solos de una corrección (pagos o fondo) no se repiten: la corrección ya se explica abajo.
       ajustes: ajustes.filter((x) => x.turnoId === c.id && !AJUSTE_AUTOMATICO.includes(x.motivo)).map((x) => `Ajuste de ${formatoDinero(x.monto)} por ${x.usuario.split(" ")[0]}: ${x.motivo}`),
+      correcciones: ajustes.filter((x) => x.turnoId === c.id && !AJUSTE_AUTOMATICO.includes(x.motivo)).map((x) => ({
+        t: x.creadoEn.getTime(), titulo: x.monto < 0 ? "Faltó dinero después del corte" : "Apareció dinero después del corte", monto: formatoDinero(Math.abs(x.monto)),
+        quien: x.usuario.split(" ")[0], cuando: cuandoFue(x.creadoEn), motivo: x.motivo })),
     };
   });
   for (const c of lista) {
@@ -180,6 +184,8 @@ export async function armarCortes(barberiaId: string, turnos: Turno[], o: { zona
       c.correccion = { ...c.correccion, dif: 0, fondoAntes: tc.fondoInicial };
     }
     for (const m of fondos) c.ajustes.push(`Fondo corregido por ${(m.usuario ?? "").split(" ")[0]}: de ${formatoDinero(m.f!.antes)} a ${formatoDinero(m.f!.ahora)}. ${m.f!.motivo}`);
+    for (const m of fondos) (c.correcciones ??= []).push({ t: m.creadoEn.getTime(), titulo: "Fondo corregido", cambios: [{ que: "Fondo con el que abrió", antes: formatoDinero(m.f!.antes), ahora: formatoDinero(m.f!.ahora) }],
+      quien: (m.usuario ?? "").split(" ")[0], cuando: cuandoFue(m.creadoEn), motivo: m.f!.motivo });
     c.correccion = dif || c.correccion ? { ...c.correccion, dif } : undefined;
     const ms = mods.map((m) => ({ ...m, d: (m.detalle as { pagosModificados?: PagosModificados }).pagosModificados })).filter((m): m is typeof m & { d: PagosModificados } => m.d?.turnoId === c.id);
     if (!ms.length || !c.reparto) continue;
@@ -205,13 +211,20 @@ export async function armarCortes(barberiaId: string, turnos: Turno[], o: { zona
     c.esperado -= delta;
     c.correccion = { ...c.correccion, dif: dif + delta };
     for (const m of ms) c.ajustes.push(`Pagos modificados por ${(m.usuario ?? "").split(" ")[0]}: ${m.d.motivo}`);
+    // Cada persona: lo que decía antes (tachado) y lo que de verdad se le dio.
+    const como = (x: { caja: number; transf: number; pendiente: number }) => [x.caja ? `${formatoDinero(x.caja)} de la caja` : "", x.transf ? `${formatoDinero(x.transf)} por transferencia` : "",
+      x.pendiente ? `${formatoDinero(x.pendiente)} pendiente` : ""].filter(Boolean).join(", ") || "Nada";
+    for (const m of ms) (c.correcciones ??= []).push({ t: m.creadoEn.getTime(), titulo: "Pagos modificados",
+      cambios: m.d.personas.map((x) => ({ que: x.nombre, antes: x.antes ? como(x.antes) : "", ahora: como(x) })),
+      quien: (m.usuario ?? "").split(" ")[0], cuando: cuandoFue(m.creadoEn), motivo: m.d.motivo });
   }
+  for (const c of lista) c.correcciones?.sort((a, b) => a.t - b.t);
   return lista;
 }
 
 const AJUSTE_AUTOMATICO = ["Por los pagos modificados", "Por el fondo corregido"];
 type FondoCorregido = { turnoId: string; folio: string; motivo: string; antes: number; ahora: number };
-type PagosModificados = { turnoId: string; folio: string; motivo: string; deltaCaja: number; personas: { nombre: string; caja: number; transf: number; pendiente: number }[] };
+type PagosModificados = { turnoId: string; folio: string; motivo: string; deltaCaja: number; personas: { nombre: string; caja: number; transf: number; pendiente: number; antes?: { caja: number; transf: number; pendiente: number } }[] };
 
 /** Cortes con faltante de los últimos 30 días que nadie ha revisado, con lo necesario para decidir. */
 export async function cortesPorRevisar(barberiaId: string, todos: Turno[], o: Parameters<typeof armarCortes>[2] & { desde: string }) {

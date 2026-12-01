@@ -108,7 +108,7 @@ export async function pendientesPorEntregar(barberiaId: string) {
   return m;
 }
 
-/** Quien tiene comisiones pendientes de entregar, con nombre y foto: para registrar que ya se le pagó (Movimiento de caja). */
+/** Quien tiene comisiones pendientes de entregar, con nombre y foto: para registrar que ya se le pagó (Movimientos). */
 export async function personasConPendiente(barberiaId: string) {
   const pend = await pendientesPorEntregar(barberiaId);
   if (!pend.size) return [];

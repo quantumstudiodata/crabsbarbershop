@@ -6,7 +6,16 @@ export type Evento = { titulo: string; objeto?: string; extra?: string; categori
 
 const dinero = (v: unknown) => (typeof v === "number" ? formatoDinero(v) : typeof v === "string" ? v : "");
 
+/** Registros viejos decían "la dueña": se muestran como "el negocio" (el registro guardado no cambia). */
+export const sinDuena = (t: string) => t.replace(/a la dueña/gi, "al negocio").replace(/de la dueña/gi, "del negocio").replace(/para la dueña/gi, "para el negocio")
+  .replace(/La dueña se llevó efectivo/g, "Retiro de efectivo del negocio").replace(/la dueña/gi, "el negocio");
+
 export function describirEvento(tipo: string, accion: string, detalle: Record<string, unknown>, nombre: string | null): Evento {
+  const e = describirEventoBase(tipo, sinDuena(accion), detalle, nombre);
+  return { ...e, titulo: sinDuena(e.titulo), extra: e.extra ? sinDuena(e.extra) : e.extra, objeto: e.objeto ? sinDuena(e.objeto) : e.objeto };
+}
+
+function describirEventoBase(tipo: string, accion: string, detalle: Record<string, unknown>, nombre: string | null): Evento {
   const sin = nombre && accion.startsWith(nombre) ? accion.slice(nombre.length).trim() : accion;
   const d = detalle ?? {};
   const m = (re: RegExp) => sin.match(re);
@@ -17,7 +26,8 @@ export function describirEvento(tipo: string, accion: string, detalle: Record<st
   if (m(/^abrió la caja/)) return { categoria: "caja", titulo: "Caja abierta", extra: d.fondo !== undefined ? `Fondo ${dinero(d.fondo)}` : "" };
   if (m(/^(hizo el corte de caja|cerró la caja)/)) {
     const dif = typeof d.diferencia === "number" ? d.diferencia : 0;
-    return { categoria: "caja", titulo: "Corte de caja realizado", extra: `${dif === 0 ? "Sin diferencias" : dif > 0 ? `Sobraron ${formatoDinero(dif)}` : `Faltaron ${formatoDinero(-dif)}`}${typeof d.contado === "number" ? `, ${formatoDinero(d.contado)} contados` : ""}` };
+    const fc = sin.match(/corte de caja (C-\d{6})/)?.[1];
+    return { categoria: "caja", titulo: "Corte de caja realizado", objeto: fc ? `Corte ${fc}` : undefined, extra: `${dif === 0 ? "Sin diferencias" : dif > 0 ? `Sobraron ${formatoDinero(dif)}` : `Faltaron ${formatoDinero(-dif)}`}${typeof d.contado === "number" ? `, ${formatoDinero(d.contado)} contados` : ""}` };
   }
   if ((r = m(/^registró (un retiro|una entrada) de (\S+)/))) return { categoria: "caja", titulo: r[1] === "un retiro" ? "Retiro de caja" : "Entrada de caja", objeto: r[2], extra: typeof d.concepto === "string" ? d.concepto : "" };
   if ((r = m(/^registró un gasto de (\S+)/))) return { categoria: "gasto", titulo: "Gasto de caja", objeto: r[1], extra: typeof d.concepto === "string" ? d.concepto : "" };
@@ -27,6 +37,10 @@ export function describirEvento(tipo: string, accion: string, detalle: Record<st
   if ((r = m(/^agregó la categoría de egresos (.+)/))) return { categoria: "ajuste", titulo: "Categoría de egresos agregada", objeto: r[1] };
   if ((r = m(/^(ocultó|volvió a mostrar) la categoría de egresos (.+)/))) return { categoria: "ajuste", titulo: r[1] === "ocultó" ? "Categoría de egresos ocultada" : "Categoría de egresos visible", objeto: r[2] };
   if ((r = m(/^corrigió el cierre del (\S+) en (.+)/))) return { categoria: "caja", titulo: "Ajuste a un corte", objeto: r[1], extra: r[2] };
+  // Correcciones de un corte después de cerrar: cada una dice de qué corte es.
+  if ((r = m(/^registró que (faltó|apareció) (\S+) en el corte (\S+)/))) return { categoria: "caja", titulo: r[1] === "faltó" ? "Faltó dinero después del corte" : "Apareció dinero después del corte", objeto: `Corte ${r[3]}`, extra: r[2] };
+  if ((r = m(/^modificó los pagos del corte (\S+?):/))) return { categoria: "caja", titulo: "Pagos del corte modificados", objeto: `Corte ${r[1]}`, extra: typeof d.motivo === "string" ? d.motivo : "" };
+  if ((r = m(/^corrigió el fondo del corte (\S+?):/))) return { categoria: "caja", titulo: "Fondo del corte corregido", objeto: `Corte ${r[1]}`, extra: typeof d.motivo === "string" ? d.motivo : "" };
   if ((r = m(/^cambió el precio de (.+)/))) return { categoria: "precio", titulo: "Precio modificado", objeto: r[1], extra: d.antes && d.ahora ? `${d.antes} a ${d.ahora}` : "" };
   if ((r = m(/^agregó el servicio (.+?) a (\S+)$/))) return { categoria: "precio", titulo: "Servicio agregado", objeto: r[1], extra: r[2] };
   if ((r = m(/^editó el servicio (.+)/))) return { categoria: "ajuste", titulo: "Servicio modificado", objeto: r[1], extra: "Ver cambios" };

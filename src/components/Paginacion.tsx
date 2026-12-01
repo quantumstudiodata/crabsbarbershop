@@ -1,12 +1,12 @@
 import Link from "next/link";
 
 /** Números de página con flechas; conserva los demás filtros de la dirección. */
-export function Paginacion({ ruta, params, pagina, paginas, texto }: { ruta: string; params: Record<string, string | undefined>; pagina: number; paginas: number; texto?: string }) {
+export function Paginacion({ ruta, params, pagina, paginas, texto, ancla }: { ruta: string; params: Record<string, string | undefined>; pagina: number; paginas: number; texto?: string; /** Al cambiar de página, se queda en la lista (no regresa hasta arriba). */ ancla?: string }) {
   const enlace = (n: number) => {
     const q = new URLSearchParams(Object.entries(params).filter(([k, v]) => v && k !== "pagina" && k !== "aviso" && k !== "error") as [string, string][]);
     if (n > 1) q.set("pagina", String(n));
     const t = q.toString();
-    return t ? `${ruta}?${t}` : ruta;
+    return `${t ? `${ruta}?${t}` : ruta}${ancla ? `#${ancla}` : ""}`;
   };
   const numeros = [...new Set([1, pagina - 1, pagina, pagina + 1, paginas])].filter((n) => n >= 1 && n <= paginas).sort((a, b) => a - b);
   return (
