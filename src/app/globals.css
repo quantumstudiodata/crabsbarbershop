@@ -6122,3 +6122,11 @@ button.cp-pill:focus-visible { outline: 2px solid #2b3a47; outline-offset: 2px; 
 .hilo-cambio .ic { width: 14px; height: 14px; color: var(--muted); }
 .hilo-q { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--muted); }
 .aviso-guardado { min-width: min(320px, calc(100vw - 32px)); }
+/* Con un solo botón (Movimientos), va a la derecha del título, del tamaño de su texto. */
+@media (max-width: 760px) {
+  .tit-mov:has(> .fila > :only-child) { flex-wrap: nowrap; }
+  .tit-mov:has(> .fila > :only-child) > .lab { flex: 1 1 auto; }
+  .tit-mov > .fila:has(> :only-child) { flex: 0 0 auto; display: flex; }
+  .tit-mov > .fila:has(> :only-child) > .bt { width: auto; min-height: 36px; }
+}
+@media (max-width: 380px) { .tit-mov .hm-de { display: none; } }
