@@ -201,7 +201,7 @@ export function CajaModal({ inicial, turno, limiteDiferencia, categorias, eviden
   if (!vista) return null;
   // Con la caja cerrada no hay dónde registrar el movimiento: se dice en lugar de no hacer nada.
   // Si hay algo pendiente de depositar a la dueña, sí se puede registrar el depósito (no toca la caja).
-  if (!turno && !abierta && vista !== "corte" && !mover && !((duenaFuera?.saldo ?? 0) > 0) && !hayEquipo) return (
+  if (!turno && !abierta && vista !== "corte" && !mover && !((duenaFuera?.saldo ?? 0) > 0) && !hayEquipo && !egresos) return (
     <Modal abierto cerrar={cerrar} etiqueta="Caja" titulo="La caja está cerrada">
       <div className="pila">
         <p className="muted" style={{ margin: 0 }}>Para sacar o poner dinero, o pagar algo con la caja, primero hay que abrirla en Cobro. Lo que se paga por transferencia o tarjeta se registra como egreso.</p>
@@ -214,7 +214,7 @@ export function CajaModal({ inicial, turno, limiteDiferencia, categorias, eviden
   const cerrada = !turno && !abierta && !enCobro;
   // Con la caja cerrada, lo que se registra se guarda como pendiente y se suma cuando alguien la abra.
   const comoPendiente = cerrada && mover;
-  if (!turno && !((abierta || comoPendiente || (duena?.saldo ?? 0) > 0 || hayEquipo) && vista !== "corte")) return null;
+  if (!turno && !((abierta || comoPendiente || (duena?.saldo ?? 0) > 0 || hayEquipo || egresos) && vista !== "corte")) return null;
   const notaCerrada = comoPendiente ? <p className="ayuda-txt" style={{ margin: 0 }}>La caja está cerrada: se guarda y se suma cuando alguien la abra.</p> : null;
 
   // Sacar efectivo sin gastarlo solo lo hace Titular; a los demás un enlace viejo de "retiro" les abre las opciones.
