@@ -54,11 +54,12 @@ export function Reservar(p: {
   cuenta?: { banco: string; clabe: string; titular: string } | null;
   regreso?: { href: string; texto: string } | null;
   inicio?: DatosInicio;
+  servicioInicial?: string; // viene de la carta compartida: empieza con ese servicio elegido
 }) {
   const router = useRouter();
   const [paso, setPaso] = useState(0);
   // Primero se ve el inicio del negocio; "Reservar" abre el paso a paso.
-  const [enInicio, setEnInicio] = useState(!!p.inicio);
+  const [enInicio, setEnInicio] = useState(!!p.inicio && !p.servicioInicial);
   // En el inicio, la barra fija de abajo solo aparece cuando el botón "Reservar cita" ya no se ve.
   const [ctaVisible, setCtaVisible] = useState(true);
   useEffect(() => {
@@ -74,7 +75,7 @@ export function Reservar(p: {
   const [libres, setLibres] = useState<{ fecha: string; hoy: boolean; xs: number[] } | null>(null);
   const [dir, setDir] = useState(1);
   const [cat, setCat] = useState("");
-  const [svc, setSvc] = useState<string[]>([]);
+  const [svc, setSvc] = useState<string[]>(p.servicioInicial ? [p.servicioInicial] : []);
   const [persona, setPersona] = useState<string | null>(p.opciones.cualquiera || !p.opciones.elegir ? null : p.equipo[0]?.id ?? null);
   const [dias, setDias] = useState<Record<string, boolean> | null>(null);
   const [fecha, setFecha] = useState<string | null>(null);
@@ -232,7 +233,7 @@ export function Reservar(p: {
         <header className="fx-top"><img className="fx-palabra" src="/logo-crabs.png" alt={p.negocio} width={946} height={209} /></header>
         {enInicio && p.inicio ? (
           <>
-            <Inicio negocio={p.negocio} servicios={p.servicios} equipo={p.equipo} elegir={p.opciones.elegir} datos={p.inicio} libres={libresV && libresV.xs.length ? libresV : null}
+            <Inicio slug={p.slug} negocio={p.negocio} servicios={p.servicios} equipo={p.equipo} elegir={p.opciones.elegir} datos={p.inicio} libres={libresV && libresV.xs.length ? libresV : null}
               empezar={empezar}
               conServicio={(id) => { setSvc([id]); empezar(); }}
               conPersona={(id) => { setPersona(id); empezar(); }}

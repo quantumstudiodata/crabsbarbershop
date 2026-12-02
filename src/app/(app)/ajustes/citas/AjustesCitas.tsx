@@ -33,6 +33,7 @@ export function AjustesCitas(p: {
     elegirBarbero: c.elegirBarbero, cualquierBarbero: c.cualquierBarbero, variosServicios: c.variosServicios,
     pagoModo: c.pago.modo, pagoValor: c.pago.modo === "anticipo_pct" || c.pago.modo === "anticipo_fijo" ? String(c.pago.valor / 100) : "",
     cancelarHorasAntes: String(c.cancelarHorasAntes), clienteCancela: c.clienteCancela, politicaCancelacion: c.politicaCancelacion, politicaReembolso: c.politicaReembolso,
+    instagram: c.instagram, facebook: c.facebook,
   });
   const [d, setD] = useState(base);
   const [sucio, setSucio] = useState(false);
@@ -74,6 +75,12 @@ export function AjustesCitas(p: {
                   <Copiar texto={`https://${p.origen}/reservar/${p.inicial.slug}`} conTexto />
                 </div>
               )}
+            </section>
+            <section className="glass ac-card">
+              <span className="lab">Redes sociales</span>
+              <span className="con-prefijo"><em>instagram.com/</em><input className="input" value={d.instagram} onChange={(e) => cambia({ instagram: e.target.value.trim() })} maxLength={120} placeholder="usuario" aria-label="Usuario de Instagram" /></span>
+              <span className="con-prefijo"><em>facebook.com/</em><input className="input" value={d.facebook} onChange={(e) => cambia({ facebook: e.target.value.trim() })} maxLength={120} placeholder="página" aria-label="Página de Facebook" /></span>
+              <small className="ac-nota">Salen como botones en tu página de reservaciones. Si dejas uno vacío, no aparece. Puedes pegar el enlace completo.</small>
             </section>
             <section className="glass ac-card">
               <span className="lab">Cuándo se puede reservar</span>

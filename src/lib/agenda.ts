@@ -27,6 +27,9 @@ export type ConfigCitas = {
   // Descanso fijo: una persona descansa siempre los mismos días de la semana (0 domingo a 6 sábado).
   usaDescansoFijo: boolean;
   descansosFijos: DescansoFijo[];
+  // Redes del negocio en la página de reservaciones: solo el nombre de usuario o de la página.
+  instagram: string;
+  facebook: string;
 };
 
 export type DescansoFijo = { persona: string; dias: number[] };
@@ -39,6 +42,7 @@ export const CONFIG_CITAS: ConfigCitas = {
   politicaCancelacion: "Puedes cambiar tu cita hasta 2 horas antes. Si llegas tarde, esperas tu turno o te atiende quien esté libre. Si no llegas, te contactamos para reagendar.",
   politicaReembolso: "", apartarMin: 10, maxCitasCliente: 3,
   usaHorarioPersona: true, usaRotacion: true, usaBloqueos: true, usaDescansoFijo: true, descansosFijos: [],
+  instagram: "", facebook: "",
 };
 
 export function leerConfig(raw: unknown): ConfigCitas {
@@ -70,7 +74,19 @@ export function leerConfig(raw: unknown): ConfigCitas {
       ? r.descansosFijos.filter((x) => x && typeof x.persona === "string" && Array.isArray(x.dias)).slice(0, 50)
         .map((x) => ({ persona: x.persona, dias: [...new Set(x.dias.filter((n) => Number.isInteger(n) && n >= 0 && n <= 6))].sort() })).filter((x) => x.dias.length)
       : [],
+    instagram: usuarioRed(r.instagram),
+    facebook: usuarioRed(r.facebook),
   };
+}
+
+/** Deja solo el usuario de una red: acepta "@crabs", "instagram.com/crabs/" o el enlace completo. */
+export function usuarioRed(v: unknown): string {
+  if (typeof v !== "string") return "";
+  const t = v.trim().replace(/^https?:\/\//i, "").replace(/^(www\.|m\.)?(instagram\.com|facebook\.com|fb\.com)\//i, "").replace(/^@/, "");
+  // Páginas de Facebook sin nombre: profile.php?id=123
+  const perfil = /^profile\.php\?id=(\d{1,30})/i.exec(t);
+  if (perfil) return `profile.php?id=${perfil[1]}`;
+  return (t.split(/[/?#\s]/)[0] ?? "").replace(/[^A-Za-z0-9._-]/g, "").slice(0, 60);
 }
 
 /** Cuánto se paga al reservar según la configuración. */

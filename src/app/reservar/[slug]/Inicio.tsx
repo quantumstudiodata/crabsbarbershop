@@ -4,12 +4,15 @@ import { useEffect, useState } from "react";
 import { Icono } from "@/components/Icono";
 import { Cangrejo } from "./Cangrejo";
 import { aHora } from "@/lib/agenda";
+import { formatoDinero } from "@/lib/money";
+import { CartaModal, Redes } from "./Carta";
+import type { ServicioPublico as Servicio } from "./datos";
 
-type Servicio = { id: string; nombre: string; precio: number; duracionMin: number; promo: { nombre: string; precio: number } | null };
 type Persona = { id: string; nombre: string; avatar: string };
 export type DatosInicio = {
   horario: Record<string, [string, string]>; cerrados: string[]; zona: string; whatsapp: string;
   resenas: { promedio: number; n: number; comentario: string } | null;
+  secciones: { nombre: string; descripcion: string }[]; populares: string[]; instagram: string; facebook: string;
 };
 
 const DIAS_L = ["Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"];
@@ -37,12 +40,13 @@ function estadoNegocio(d: DatosInicio) {
 
 /** Pantalla de inicio de la página de reservas: invita a reservar y muestra lo esencial del negocio. */
 export function Inicio(p: {
-  negocio: string; servicios: Servicio[]; equipo: Persona[]; elegir: boolean; datos: DatosInicio;
+  slug: string; negocio: string; servicios: Servicio[]; equipo: Persona[]; elegir: boolean; datos: DatosInicio;
   libres: { fecha: string; hoy: boolean; xs: number[] } | null;
   empezar: () => void; conServicio: (id: string) => void; conPersona: (id: string) => void; conHora: (fecha: string, minuto: number) => void;
 }) {
   const [saludo, setSaludo] = useState("Hola");
   const [estado, setEstado] = useState<{ abierto: boolean; t: string } | null>(null);
+  const [carta, setCarta] = useState(false);
   useEffect(() => {
     const h = ahoraEn(p.datos.zona).min / 60;
     setSaludo(h < 12 ? "Buenos días" : h < 19 ? "Buenas tardes" : "Buenas noches");
@@ -72,6 +76,27 @@ export function Inicio(p: {
         )}
       </div>
 
+      {p.servicios.length > 0 && (() => {
+        // Lo más pedido según lo cobrado; si todavía no hay suficientes ventas, los primeros de la carta.
+        const pop = p.datos.populares.length > 0;
+        const muestra = (pop ? p.datos.populares.map((id) => p.servicios.find((s) => s.id === id)!) : p.servicios.slice(0, 2)).filter(Boolean);
+        return (
+          <div className="fx-ini-sec">
+            <div className="fx-mn">
+              <div className="fx-mn-top"><h2>Nuestros servicios</h2><small>{p.servicios.length} {p.servicios.length === 1 ? "servicio" : "servicios"}</small></div>
+              {p.datos.secciones.length > 1 && <p className="fx-mn-secs">{p.datos.secciones.map((x) => x.nombre).join(", ")}</p>}
+              {pop && <span className="fx-mn-lab">Lo más pedido</span>}
+              {muestra.map((s) => (
+                <button type="button" key={s.id} className="fx-mn-it" onClick={() => p.conServicio(s.id)} aria-label={`Reservar ${s.nombre}`}>
+                  <b>{s.nombre}</b><i /><span>{formatoDinero(s.promo ? s.promo.precio : s.precio)}</span>
+                </button>
+              ))}
+              <button type="button" className="fx-mn-bt" onClick={() => setCarta(true)}>Ver todos los servicios<Icono n="derecha" /></button>
+            </div>
+          </div>
+        );
+      })()}
+
       {p.libres && p.libres.xs.length > 1 && (
         <div className="fx-ini-sec">
           <span className="fx-lab">{p.libres.hoy ? "Libres hoy" : "Libres mañana"}</span>
@@ -82,8 +107,13 @@ export function Inicio(p: {
       <div className="fx-ini-sec">
         <span className="fx-lab">Horario y contacto</span>
         <div className="fx-ini-info">{filas.map((f) => <div key={f.dias}><span>{f.dias}</span><b>{f.horas}</b></div>)}</div>
+        <Redes instagram={p.datos.instagram} facebook={p.datos.facebook} negocio={p.negocio} />
         {wa && <a className="fx-ini-wa" href={`https://wa.me/${wa.length === 10 ? `52${wa}` : wa}`} target="_blank" rel="noreferrer">Escríbenos por WhatsApp</a>}
       </div>
+      {carta && (
+        <CartaModal negocio={p.negocio} slug={p.slug} servicios={p.servicios} secciones={p.datos.secciones} populares={p.datos.populares}
+          elegir={(id) => { setCarta(false); p.conServicio(id); }} cerrar={() => setCarta(false)} reservar={() => { setCarta(false); p.empezar(); }} />
+      )}
     </section>
   );
 }

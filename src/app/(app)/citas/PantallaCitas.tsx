@@ -577,9 +577,13 @@ function Flotante({ cerrar, className, rol, children }: { cerrar: () => void; cl
 }
 
 /** Compartir reservaciones: código QR a la vista, el enlace y las formas de enviarlo. */
-function Compartir({ enlace, cerrar }: { enlace: string; cerrar: () => void }) {
+function Compartir({ enlace: base, cerrar }: { enlace: string; cerrar: () => void }) {
   const [copiado, setCopiado] = useState(false);
   const [qr, setQr] = useState<string | null>(null);
+  // Qué se comparte: la página para reservar o solo la carta de servicios y precios (cuando un cliente pregunta precios).
+  const [que, setQue] = useState<"reservar" | "precios">("reservar");
+  const precios = que === "precios";
+  const enlace = precios ? `${base}/servicios` : base;
   const url = typeof window === "undefined" ? enlace : `${window.location.origin}${enlace}`;
   const corto = url.replace(/^https?:\/\/(www\.)?/, "");
   useEffect(() => {
@@ -588,17 +592,22 @@ function Compartir({ enlace, cerrar }: { enlace: string; cerrar: () => void }) {
     return () => { vivo = false; };
   }, [url]);
   const copiar = () => navigator.clipboard?.writeText(url).then(() => { setCopiado(true); setTimeout(() => setCopiado(false), 1800); });
-  const texto = `Agenda tu cita en línea aquí: ${url}`;
+  const texto = precios ? `Estos son nuestros servicios y precios: ${url}` : `Agenda tu cita en línea aquí: ${url}`;
+  const titulo = precios ? "Servicios y precios" : "Reserva tu cita";
   const imprimir = () => {
     if (!qr) return;
     const w = window.open("", "_blank", "width=480,height=640");
     if (!w) return;
-    w.document.write(`<title>Reserva tu cita</title><body style="font-family:system-ui;text-align:center;padding:40px"><h2 style="margin:0 0 6px">Reserva tu cita</h2><p style="color:#555;margin:0 0 20px">Escanea el código con tu teléfono</p><div style="width:280px;margin:0 auto">${qr}</div><p style="margin-top:16px;font-size:14px">${corto}</p><script>setTimeout(()=>print(),300)</` + `script></body>`);
+    w.document.write(`<title>${titulo}</title><body style="font-family:system-ui;text-align:center;padding:40px"><h2 style="margin:0 0 6px">${titulo}</h2><p style="color:#555;margin:0 0 20px">Escanea el código con tu teléfono</p><div style="width:280px;margin:0 auto">${qr}</div><p style="margin-top:16px;font-size:14px">${corto}</p><script>setTimeout(()=>print(),300)</` + `script></body>`);
     w.document.close();
   };
   return (
     <Flotante cerrar={cerrar} className="ag-comp ag-comp2" rol="dialog">
-      <div className="ag-comp-cab"><span><b>Compartir reservaciones</b><small>Tus clientes agendan solos desde este enlace</small></span><button type="button" className="icb" onClick={cerrar} aria-label="Cerrar"><Icono n="cerrar" /></button></div>
+      <div className="ag-comp-cab"><span><b>Compartir</b><small>{precios ? "Tus servicios con sus precios, por si un cliente pregunta" : "Tus clientes agendan solos desde este enlace"}</small></span><button type="button" className="icb" onClick={cerrar} aria-label="Cerrar"><Icono n="cerrar" /></button></div>
+      <div className="seg-p agc-que" role="radiogroup" aria-label="Qué compartir">
+        <button type="button" role="radio" aria-checked={!precios} onClick={() => { setQue("reservar"); setCopiado(false); }}>Para reservar</button>
+        <button type="button" role="radio" aria-checked={precios} onClick={() => { setQue("precios"); setCopiado(false); }}>Servicios y precios</button>
+      </div>
       <div className="agc-qr">{qr ? <div className="qr" dangerouslySetInnerHTML={{ __html: qr }} /> : <div className="qr" />}</div>
       <button type="button" className="agc-enl" onClick={copiar} aria-label="Copiar enlace"><span>{corto}</span><Icono n={copiado ? "palomita" : "copiar"} /></button>
       {copiado && <small className="ag-ok">Enlace copiado</small>}
