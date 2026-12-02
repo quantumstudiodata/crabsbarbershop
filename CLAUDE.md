@@ -146,6 +146,14 @@ Lee esto completo antes de trabajar. Resume los gustos de la usuaria, el negocio
 - Actividad: "Ver todo lo que pasó con…" abre el hilo del folio (`/historial?hilo=`), de lo más viejo a lo más nuevo, con botón Regresar, antes tachado y estado de la venta (monto tachado si se canceló). El corte y sus correcciones ahora guardan el folio en el registro.
 - Decidido: **no** hacer "pago de más o adelanto". U5 (corte de otro día) le pareció innecesario. U9 (Equipo) y U4 (palabras) no le gustan: seguir explorando.
 
+## Cambios del 2 dic 2026 (enlace de reservas)
+
+- **Nuestros servicios** (eligió la "carta clásica", sin la palabra "Menú"): en el inicio de `/reservar/[slug]` un recuadro corto con lo más pedido (lo más cobrado en 90 días, mínimo 3 veces; si no hay, los primeros 2) y "Ver todos los servicios", que abre la carta en ventana (X o Escape; portal a `.fx-raiz`). Tocar un servicio empieza la reserva con él.
+- **Compartir precios**: `/reservar/[slug]/servicios` es la carta como página propia (con vista previa para WhatsApp). Se comparte desde el botón Compartir de la carta o desde la agenda: Compartir > "Servicios y precios" (enlace, QR y WhatsApp). `?servicio=id` abre la reserva con ese servicio.
+- **Redes**: Instagram y Facebook en Ajustes > Citas y agenda > Reservaciones en línea (`citasConfig.instagram/facebook`, solo el usuario). Salen como botones en el inicio y en la carta.
+- Datos públicos en `src/app/reservar/[slug]/datos.ts` (`cargarCarta`), componente `Carta.tsx`.
+- **Pendiente**: fotos de trabajos. Necesita SQL (recomendado: Storage de Supabase, no base64 en la base). Esperando que diga si se hace.
+
 ## Último cambio (30 nov 2026)
 
 - Pagos al equipo desde Movimiento de caja, transferencia sin tope por caja y Modificar pagos (ver Lógica del dinero). Falta que la Titular registre lo del sábado 28 con Modificar pagos (Berenice $310 de la caja; Leonardo $250 de la caja y $780 por transferencia).
