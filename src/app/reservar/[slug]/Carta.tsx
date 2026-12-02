@@ -46,7 +46,7 @@ function Hoja(p: Props) {
   const por = (n: string) => p.servicios.filter((s) => s.categoria === n);
   return (
     <div className="fx-ct-hoja">
-      <header className="fx-ct-cab"><small>{p.negocio}</small><h2>Nuestros servicios</h2><span>Precios en pesos mexicanos</span></header>
+      <header className="fx-ct-cab"><img className="fx-ct-logo" src="/logo-crabs.png" alt={p.negocio} width={946} height={209} /><h2>Servicios</h2></header>
       {p.secciones.map((sec) => (
         <section key={sec.nombre} className="fx-ct-sec">
           <h3>{sec.nombre}</h3>
@@ -105,7 +105,7 @@ export function CartaModal(p: Props & { cerrar: () => void; reservar: () => void
   return createPortal(
     <>
       <div className="fx-ct-velo" aria-hidden="true" />
-      <div className="fx-ct" role="dialog" aria-modal="true" aria-label="Nuestros servicios" tabIndex={-1} ref={ref}>
+      <div className="fx-ct" role="dialog" aria-modal="true" aria-label="Servicios" tabIndex={-1} ref={ref}>
         <button type="button" className="fx-ct-x" onClick={p.cerrar} aria-label="Cerrar"><Icono n="cerrar" /></button>
         <div className="fx-ct-scroll"><Hoja {...p} /></div>
         <Pie negocio={p.negocio} slug={p.slug} reservar={p.reservar} />

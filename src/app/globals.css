@@ -6152,7 +6152,7 @@ button.cp-pill:focus-visible { outline: 2px solid #2b3a47; outline-offset: 2px; 
 /* La hoja de la carta */
 .fx-raiz .fx-ct-hoja { color: #eef1f5; }
 .fx-raiz .fx-ct-cab { text-align: center; display: grid; gap: 6px; margin-bottom: 6px; }
-.fx-raiz .fx-ct-cab small { font: 600 10.5px/1.2 var(--f-body); letter-spacing: .3em; text-transform: uppercase; color: #7d8792; }
+.fx-raiz .fx-ct-logo { display: block; width: 112px; height: auto; margin: 0 auto 6px; filter: invert(1) brightness(1.15); }
 .fx-raiz .fx-ct-cab h2 { margin: 0; font: 800 38px/1 var(--font-display), var(--f-body); letter-spacing: .06em; text-transform: uppercase; }
 .fx-raiz .fx-ct-cab span { color: #8a939e; font-size: 13px; }
 .fx-raiz .fx-ct-sec h3 { display: flex; align-items: center; gap: 12px; margin: 22px 0 4px; font: 600 11px/1.2 var(--f-body); letter-spacing: .22em; text-transform: uppercase; color: #aab3bd; text-align: center; }
@@ -6191,7 +6191,7 @@ button.cp-pill:focus-visible { outline: 2px solid #2b3a47; outline-offset: 2px; 
 @keyframes fx-ct-in { from { opacity: 0; } }
 @keyframes fx-ct-sube { from { transform: translateY(40px); opacity: 0; } }
 /* La carta como página propia */
-.fx-raiz .fx-cp { display: grid; gap: 18px; padding-top: 18px; }
+.fx-raiz .fx-cp { display: grid; gap: 18px; padding-top: 20px; }
 .fx-raiz .fx-cp .fx-ct-hoja { background: #1b1d21; border-radius: 24px; padding: 28px 20px 10px; box-shadow: inset 0 0 0 1px rgba(255,255,255,.08); }
 .fx-raiz .fx.fx-solo .fx-main { padding-bottom: calc(40px + env(safe-area-inset-bottom, 0px)); }
 @media (min-width: 700px) { .fx-raiz .fx-cp .fx-ct-hoja { padding: 34px 40px 14px; } }

@@ -83,7 +83,7 @@ export function Inicio(p: {
         return (
           <div className="fx-ini-sec">
             <div className="fx-mn">
-              <div className="fx-mn-top"><h2>Nuestros servicios</h2><small>{p.servicios.length} {p.servicios.length === 1 ? "servicio" : "servicios"}</small></div>
+              <div className="fx-mn-top"><h2>Servicios</h2><small>{p.servicios.length} {p.servicios.length === 1 ? "servicio" : "servicios"}</small></div>
               {p.datos.secciones.length > 1 && <p className="fx-mn-secs">{p.datos.secciones.map((x) => x.nombre).join(", ")}</p>}
               {pop && <span className="fx-mn-lab">Lo más pedido</span>}
               {muestra.map((s) => (

@@ -23,7 +23,6 @@ export default async function PaginaServicios({ params }: { params: Promise<{ sl
   const carta = await cargarCarta(b);
   return (
     <div className="fx fx-en-inicio fx-solo"><main className="fx-main">
-      <header className="fx-top"><img className="fx-palabra" src="/logo-crabs.png" alt={b.nombre} width={946} height={209} /></header>
       <CartaPagina negocio={b.nombre} slug={b.slug!} servicios={carta.servicios} secciones={carta.secciones} populares={carta.populares}
         reserva={b.usaCitas && config.enLinea} instagram={config.instagram} facebook={config.facebook} />
     </main></div>
