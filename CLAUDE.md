@@ -18,7 +18,7 @@ Lee esto completo antes de trabajar. Resume los gustos de la usuaria, el negocio
 
 - Repositorio `quantumstudiodata/crabsbarbershop`, carpeta local `/home/user/crabsbarbershop`.
 - **Next.js 15 (App Router, server actions), React 19, drizzle + Postgres (postgres-js, `prepare:false`, `max:5`, `idle_timeout:20`, `max_lifetime:600`)**, Supabase en producción, Vercel para desplegar (plan Hobby: los logs de runtime solo duran 1 hora).
-- Dinero en **centavos**. Zona horaria **America/Monterrey**.
+- Dinero en **centavos**. Zona horaria **America/Monterrey** (misma hora que Tampico).
 - Ramas: se trabaja en `rediseno` y se publica con `git push origin rediseno` y `git push origin rediseno:main`. Vercel despliega `www.crabsbarber.shop` desde `main`. Evitar muchos despliegues seguidos.
 - Firma de commits:
   ```
@@ -49,7 +49,7 @@ Lee esto completo antes de trabajar. Resume los gustos de la usuaria, el negocio
 
 ## El negocio
 
-- **Crabs Barbería**, Monterrey, México. La app es un sistema para barberías (pensado como SaaS multi-negocio, con una cuenta de **Soporte de plataforma**).
+- **Crabs Barbería**, Tampico, Tamaulipas, México (Av. Primero de Mayo 801). La app es un sistema para barberías (pensado como SaaS multi-negocio, con una cuenta de **Soporte de plataforma**).
 - Puestos: Titular, Administrador, Encargada, Barbero, Contador, Recepcionista y Soporte técnico, más puestos personalizados con permisos. En el código el rol de Titular se llama `duena`.
 - Módulos: Inicio, **Cobro**, **Caja** (apertura con fondo, Movimiento de caja, corte), **Citas y agenda** + **página pública de reservas** `/reservar/[slug]`, **Equipo** (comisiones automáticas, sueldos, renta de silla, faltantes, reseñas), **Reportes/Analítica** (Resumen, Movimientos/Finanzas, Equipo, Cortes), **Datos/Libreta** para el contador, **Historial**, **Ajustes**, **Soporte**, guía de primer uso por puesto y encuesta de servicio.
 - Reglas del negocio ya decididas:
