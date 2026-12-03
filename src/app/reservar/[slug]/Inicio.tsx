@@ -40,13 +40,19 @@ function estadoNegocio(d: DatosInicio) {
 
 /** Pantalla de inicio de la página de reservas: invita a reservar y muestra lo esencial del negocio. */
 export function Inicio(p: {
-  slug: string; negocio: string; servicios: Servicio[]; equipo: Persona[]; elegir: boolean; datos: DatosInicio;
+  slug: string; abrirCarta: boolean; cartaCerrada: () => void; negocio: string; servicios: Servicio[]; equipo: Persona[]; elegir: boolean; datos: DatosInicio;
   libres: { fecha: string; hoy: boolean; xs: number[] } | null;
   empezar: () => void; conServicio: (id: string) => void; conPersona: (id: string) => void; conHora: (fecha: string, minuto: number) => void;
 }) {
   const [saludo, setSaludo] = useState("Hola");
   const [estado, setEstado] = useState<{ abierto: boolean; t: string } | null>(null);
-  const [carta, setCarta] = useState(false);
+  const [carta, setCarta] = useState(p.abrirCarta);
+  // Al cerrar la carta que se abrió desde el enlace de servicios, la dirección vuelve a la de reservar.
+  const cerrarCarta = () => {
+    setCarta(false);
+    p.cartaCerrada();
+    try { if (window.location.pathname.endsWith("/servicios")) history.replaceState(null, "", `/reservar/${p.slug}`); } catch { /* sin historial */ }
+  };
   useEffect(() => {
     const h = ahoraEn(p.datos.zona).min / 60;
     setSaludo(h < 12 ? "Buenos días" : h < 19 ? "Buenas tardes" : "Buenas noches");
@@ -112,7 +118,7 @@ export function Inicio(p: {
       </div>
       {carta && (
         <CartaModal negocio={p.negocio} slug={p.slug} servicios={p.servicios} secciones={p.datos.secciones} populares={p.datos.populares}
-          elegir={(id) => { setCarta(false); p.conServicio(id); }} cerrar={() => setCarta(false)} reservar={() => { setCarta(false); p.empezar(); }} />
+          elegir={(id) => { cerrarCarta(); p.conServicio(id); }} cerrar={cerrarCarta} reservar={() => { cerrarCarta(); p.empezar(); }} />
       )}
     </section>
   );

@@ -1,9 +1,7 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
-import { leerConfig } from "@/lib/agenda";
 import { formatoDinero } from "@/lib/money";
-import { CartaPagina } from "../Carta";
 import { cargarCarta, cargarNegocio } from "../datos";
+import { VistaReservar } from "../vista";
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const b = await cargarNegocio((await params).slug);
@@ -15,16 +13,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   return { title: titulo, description: resumen, openGraph: { title: titulo, description: resumen } };
 }
 
-/** La carta de servicios como página propia: se comparte cuando un cliente pregunta precios. */
+/** Enlace de "Servicios y precios": abre la página de reservas con la carta de servicios ya abierta. */
 export default async function PaginaServicios({ params }: { params: Promise<{ slug: string }> }) {
-  const b = await cargarNegocio((await params).slug);
-  if (!b || b.estadoCuenta !== "activa") notFound();
-  const config = leerConfig(b.citasConfig);
-  const carta = await cargarCarta(b);
-  return (
-    <div className="fx fx-en-inicio fx-solo"><main className="fx-main">
-      <CartaPagina negocio={b.nombre} slug={b.slug!} servicios={carta.servicios} secciones={carta.secciones} populares={carta.populares}
-        reserva={b.usaCitas && config.enLinea} instagram={config.instagram} facebook={config.facebook} />
-    </main></div>
-  );
+  return <VistaReservar slug={(await params).slug} abrirCarta />;
 }

@@ -149,7 +149,7 @@ Lee esto completo antes de trabajar. Resume los gustos de la usuaria, el negocio
 ## Cambios del 2 dic 2026 (enlace de reservas)
 
 - **Servicios** (carta clásica; título solo "Servicios", con el logo arriba, sin "pesos mexicanos" ni nombre en texto): en el inicio de `/reservar/[slug]` un recuadro corto con lo más pedido (lo más cobrado en 90 días, mínimo 3 veces; si no hay, los primeros 2) y "Ver todos los servicios", que abre la carta en ventana (X o Escape; portal a `.fx-raiz`). Tocar un servicio empieza la reserva con él.
-- **Compartir precios**: `/reservar/[slug]/servicios` es la carta como página propia (con vista previa para WhatsApp). Se comparte desde el botón Compartir de la carta o desde la agenda: Compartir > "Servicios y precios" (enlace, QR y WhatsApp). `?servicio=id` abre la reserva con ese servicio.
+- **Compartir precios**: el enlace `/reservar/[slug]/servicios` abre la página de reservas con la carta ya abierta (misma página, `vista.tsx`; vista previa de WhatsApp "Servicios y precios de…"). Al cerrarla, la dirección vuelve a `/reservar/[slug]` y no se vuelve a abrir sola. Se comparte desde el botón Compartir de la carta o desde la agenda: Compartir > "Servicios y precios" (enlace, QR y WhatsApp). `?servicio=id` abre la reserva con ese servicio. Ya no hay página aparte de la carta.
 - **Redes**: Instagram y Facebook en Ajustes > Citas y agenda > Reservaciones en línea (`citasConfig.instagram/facebook`, solo el usuario). Salen como botones en el inicio y en la carta.
 - Datos públicos en `src/app/reservar/[slug]/datos.ts` (`cargarCarta`), componente `Carta.tsx`.
 - **Pendiente**: fotos de trabajos. Necesita SQL (recomendado: Storage de Supabase, no base64 en la base). Esperando que diga si se hace.

@@ -2,7 +2,6 @@
 
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { useRouter } from "next/navigation";
 import { Icono } from "@/components/Icono";
 import { formatoDinero } from "@/lib/money";
 import type { ServicioPublico } from "./datos";
@@ -112,18 +111,5 @@ export function CartaModal(p: Props & { cerrar: () => void; reservar: () => void
       </div>
     </>,
     raiz,
-  );
-}
-
-/** La carta como página propia, para compartirla cuando un cliente pregunta precios. */
-export function CartaPagina(p: Omit<Props, "elegir"> & { reserva: boolean; instagram: string; facebook: string }) {
-  const router = useRouter();
-  const ir = (id?: string) => router.push(`/reservar/${p.slug}${id ? `?servicio=${id}` : ""}`);
-  return (
-    <div className="fx-cp">
-      <Hoja {...p} elegir={p.reserva ? ir : null} />
-      <Pie negocio={p.negocio} slug={p.slug} reservar={p.reserva ? () => ir() : null} />
-      <Redes instagram={p.instagram} facebook={p.facebook} negocio={p.negocio} />
-    </div>
   );
 }
