@@ -152,6 +152,7 @@ Lee esto completo antes de trabajar. Resume los gustos de la usuaria, el negocio
 - **Compartir precios**: el enlace `/reservar/[slug]/servicios` abre la página de reservas con la carta ya abierta (misma página, `vista.tsx`; vista previa de WhatsApp "Servicios y precios de…"). Al cerrarla, la dirección vuelve a `/reservar/[slug]` y no se vuelve a abrir sola. Se comparte desde el botón Compartir de la carta o desde la agenda: Compartir > "Servicios y precios" (enlace, QR y WhatsApp). `?servicio=id` abre la reserva con ese servicio. Ya no hay página aparte de la carta.
 - **Redes**: Instagram y Facebook en Ajustes > Citas y agenda > Reservaciones en línea (`citasConfig.instagram/facebook`, solo el usuario). Salen como botones en el inicio y en la carta.
 - Datos públicos en `src/app/reservar/[slug]/datos.ts` (`cargarCarta`), componente `Carta.tsx`.
+- **Reseñas de Google** (3 dic): fijas en el código, `src/app/reservar/[slug]/resenasGoogle.ts` (solo slugs `crabs`, el real, y `crabs-barberia`, el de prueba). Solo las de 5 estrellas, nombre + inicial, sin fotos ni fechas, sin emojis. Se ven 3 y "Ver N reseñas más"; "Ver todas en Google" abre la ficha. No se actualizan solas ni se editan desde Ajustes (ella lo pidió así).
 - **Pendiente**: fotos de trabajos. Necesita SQL (recomendado: Storage de Supabase, no base64 en la base). Esperando que diga si se hace.
 
 ## Último cambio (30 nov 2026)

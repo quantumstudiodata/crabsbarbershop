@@ -7,12 +7,14 @@ import { aHora } from "@/lib/agenda";
 import { formatoDinero } from "@/lib/money";
 import { CartaModal, Redes } from "./Carta";
 import type { ServicioPublico as Servicio } from "./datos";
+import type { ResenaGoogle } from "./resenasGoogle";
 
 type Persona = { id: string; nombre: string; avatar: string };
 export type DatosInicio = {
   horario: Record<string, [string, string]>; cerrados: string[]; zona: string; whatsapp: string;
   resenas: { promedio: number; n: number; comentario: string } | null;
   secciones: { nombre: string; descripcion: string }[]; populares: string[]; instagram: string; facebook: string;
+  google: { resenas: ResenaGoogle[]; enlace: string } | null;
 };
 
 const DIAS_L = ["Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"];
@@ -110,6 +112,8 @@ export function Inicio(p: {
         </div>
       )}
 
+      {p.datos.google && p.datos.google.resenas.length > 0 && <ResenasGoogle {...p.datos.google} />}
+
       <div className="fx-ini-sec">
         <span className="fx-lab">Horario y contacto</span>
         <div className="fx-ini-info">{filas.map((f) => <div key={f.dias}><span>{f.dias}</span><b>{f.horas}</b></div>)}</div>
@@ -121,5 +125,35 @@ export function Inicio(p: {
           elegir={(id) => { cerrarCarta(); p.conServicio(id); }} cerrar={cerrarCarta} reservar={() => { cerrarCarta(); p.empezar(); }} />
       )}
     </section>
+  );
+}
+
+const ESTRELLA = "M12 3.5l2.6 5.3 5.9.9-4.2 4.1 1 5.8L12 16.9l-5.3 2.7 1-5.8-4.2-4.1 5.9-.9z";
+
+/** Reseñas de Google: las primeras 3, el resto al tocar "Ver más", y el enlace a la ficha de Google. */
+function ResenasGoogle({ resenas, enlace }: { resenas: ResenaGoogle[]; enlace: string }) {
+  const [todas, setTodas] = useState(false);
+  const vistas = todas ? resenas : resenas.slice(0, 3);
+  return (
+    <div className="fx-ini-sec">
+      <span className="fx-lab">Reseñas en Google</span>
+      <div className="fx-rs">
+        {vistas.map((r) => (
+          <figure key={r.nombre} className="fx-rs-it">
+            <figcaption>
+              <i aria-hidden="true">{r.nombre.charAt(0).toUpperCase()}</i><b>{r.nombre}</b>
+              <span className="fx-rs-est" role="img" aria-label={`${r.estrellas} de 5 estrellas`}>
+                {[0, 1, 2, 3, 4].map((k) => <svg key={k} viewBox="0 0 24 24" className={k < r.estrellas ? "" : "no"} aria-hidden="true"><path d={ESTRELLA} /></svg>)}
+              </span>
+            </figcaption>
+            <blockquote>{r.texto}</blockquote>
+          </figure>
+        ))}
+      </div>
+      <div className="fx-rs-acc">
+        {!todas && resenas.length > 3 && <button type="button" onClick={() => setTodas(true)}>Ver {resenas.length - 3} reseñas más</button>}
+        <a href={enlace} target="_blank" rel="noreferrer">Ver todas en Google</a>
+      </div>
+    </div>
   );
 }

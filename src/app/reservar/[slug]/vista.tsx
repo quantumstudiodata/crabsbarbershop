@@ -7,6 +7,7 @@ import { db, schema } from "@/lib/db";
 import { fechaLocal } from "@/lib/fechas";
 import { cargarCarta, cargarNegocio as cargar } from "./datos";
 import { Reservar } from "./Reservar";
+import { resenasGoogle } from "./resenasGoogle";
 
 /** La página de reservas. Con abrirCarta, se abre con la carta de servicios a la vista (enlace de "Servicios y precios"). */
 export async function VistaReservar({ slug, desde, servicio, abrirCarta = false }: { slug: string; desde?: string; servicio?: string; abrirCarta?: boolean }) {
@@ -44,7 +45,7 @@ export async function VistaReservar({ slug, desde, servicio, abrirCarta = false 
       enLinea={cobraEnLinea(b) ? { llave: process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY!, cuenta: b.stripeCuenta! } : null}
       regreso={regreso}
       inicio={{ horario: b.horario, cerrados: b.diasCerrados ?? [], zona: b.zonaHoraria, whatsapp: b.whatsapp, resenas: cal?.n ? { promedio: cal.prom, n: cal.n, comentario: (buena?.c ?? "").slice(0, 160) } : null,
-        secciones: carta.secciones, populares: carta.populares, instagram: config.instagram, facebook: config.facebook }}
+        secciones: carta.secciones, populares: carta.populares, instagram: config.instagram, facebook: config.facebook, google: resenasGoogle(b.slug!) }}
     />
   );
 }

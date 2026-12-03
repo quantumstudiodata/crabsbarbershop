@@ -6192,3 +6192,17 @@ button.cp-pill:focus-visible { outline: 2px solid #2b3a47; outline-offset: 2px; 
 @keyframes fx-ct-sube { from { transform: translateY(40px); opacity: 0; } }
 .ag-comp2 > * { min-width: 0; }
 .agc-que { display: grid; grid-template-columns: 1fr 1fr; } .agc-que button { padding: 9px 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* ===== Reservas: reseñas de Google ===== */
+.fx-raiz .fx-rs { background: #202329; border-radius: 22px; box-shadow: inset 0 0 0 1px rgba(255,255,255,.08), 0 12px 30px -18px rgba(0,0,0,.85); padding: 2px 16px; }
+.fx-raiz .fx-rs-it { margin: 0; padding: 14px 0; display: grid; gap: 8px; border-top: 1px solid rgba(255,255,255,.07); }
+.fx-raiz .fx-rs-it:first-child { border-top: 0; }
+.fx-raiz .fx-rs-it figcaption { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.fx-raiz .fx-rs-it figcaption i { width: 30px; height: 30px; flex: none; border-radius: 50%; display: grid; place-items: center; font-style: normal; font-weight: 600; font-size: 13px; color: #eef1f5; background: rgba(255,255,255,.09); }
+.fx-raiz .fx-rs-it figcaption b { flex: 1; min-width: 0; font-size: 14px; font-weight: 600; color: #eef1f5; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fx-raiz .fx-rs-est { display: inline-flex; gap: 2px; flex: none; }
+.fx-raiz .fx-rs-est svg { width: 13px; height: 13px; fill: #eef1f5; }
+.fx-raiz .fx-rs-est svg.no { fill: rgba(255,255,255,.18); }
+.fx-raiz .fx-rs-it blockquote { margin: 0; color: #b3bcc6; font-size: 14px; line-height: 1.5; }
+.fx-raiz .fx-rs-acc { display: flex; gap: 8px; }
+.fx-raiz .fx-rs-acc > * { flex: 1; display: flex; align-items: center; justify-content: center; padding: 12px; border: 0; border-radius: 14px; font: 600 13.5px var(--f-body); color: #eef1f5; background: rgba(255,255,255,.07); box-shadow: inset 0 0 0 1px rgba(255,255,255,.1); text-decoration: none; cursor: pointer; text-align: center; }
