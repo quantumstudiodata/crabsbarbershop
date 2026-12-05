@@ -19,7 +19,7 @@ Lee esto completo antes de trabajar. Resume los gustos de la usuaria, el negocio
 - Repositorio `quantumstudiodata/crabsbarbershop`, carpeta local `/home/user/crabsbarbershop`.
 - **Next.js 15 (App Router, server actions), React 19, drizzle + Postgres (postgres-js, `prepare:false`, `max:5`, `idle_timeout:20`, `max_lifetime:600`)**, Supabase en producción, Vercel para desplegar (plan Hobby: los logs de runtime solo duran 1 hora).
 - Dinero en **centavos**. Zona horaria **America/Monterrey** (misma hora que Tampico).
-- Ramas: se trabaja en `rediseno` y se publica con `git push origin rediseno` y `git push origin rediseno:main`. Vercel despliega `www.crabsbarber.shop` desde `main`. Evitar muchos despliegues seguidos.
+- Ramas: en el remoto existen `main` (Vercel despliega `www.crabsbarber.shop` desde ahí) y `claudio/sleepy-cray-34t3tp` (rama de trabajo de la sesión). Ya no existe `rediseno` en `origin`. Publicar a `main` solo cuando la usuaria lo pida. Evitar muchos despliegues seguidos.
 - Firma de commits:
   ```
   Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
@@ -161,9 +161,15 @@ Lee esto completo antes de trabajar. Resume los gustos de la usuaria, el negocio
 - Supabase: el proyecto real es "Crabs barber shop" (organización Crabs Barber Shop, plan gratis, 31 MB de 500). El "crabs" inactivo de la organización "scenya" no se usa. Fotos de comprobantes se guardan dentro de la base (base64): son lo que más la hace crecer.
 - Propuestas de la auditoría del registro diario (Inicio "Lo de hoy" A/B, corte paso 2 y 3 simplificados, gasto sin Renta marcada, etc.): esperando que elija.
 
-## Dónde nos quedamos (24 nov 2026)
+## Dónde nos quedamos (3 dic 2026)
 
-- Último código publicado: `962448d` ("Deposité al negocio" siempre visible, apagada si no hay pendiente). Antes: `d3ccd3d` (meta como ganancia real) y `63e1bdf` (Inicio sin Semana pasada, Últimos movimientos, historial de 2 días, comprobante de depósito opcional, recarga ante errores).
+- Último commit en `main`: `7a08ce7` ("Notas: el negocio está en Tampico"). Antes: `00b6ddc` (reseñas de Google en el inicio), `fabbbea` (enlace de servicios) y `9a1bfb3` (carta "Servicios" con logo).
+- Vercel (5 dic): el despliegue de producción está READY, sin errores de runtime en 24 h.
+- Lo siguiente de abajo (fotos de trabajos, Excel, Equipo, textos con "dueña") no se ha confirmado con la usuaria desde estas fechas. Antes de tomarlo, preguntar.
+
+## Pendientes anteriores al 3 dic (24 nov 2026, sin confirmar si siguen abiertos)
+
+- Último código de entonces: `962448d` ("Deposité al negocio" siempre visible, apagada si no hay pendiente). Antes: `d3ccd3d` (meta como ganancia real) y `63e1bdf` (Inicio sin Semana pasada, Últimos movimientos, historial de 2 días, comprobante de depósito opcional, recarga ante errores).
 - Conversación abierta:
   1. Excel en una sola hoja: espera que elija A, B, C o D para el bloque del corte.
   2. "Hoy va $X" de lo del negocio con la caja abierta: se le explicó qué implica y se recomendó solo informativo; espera su decisión. **No modificar hasta que diga.**
