@@ -190,6 +190,43 @@ export async function anularDeposito(_: EstadoCaja, form: FormData): Promise<Est
   return listo("Depósito anulado. Lo pendiente de depositar volvió a subir.");
 }
 
+/**
+ * Corrige el monto de un depósito al negocio que se registró con otra cantidad. No se borra nada: el registro original queda anulado
+ * y en su lugar queda uno nuevo con el monto correcto, con la misma fecha, hora y persona que lo registró. Lo pendiente se recalcula solo.
+ */
+export async function corregirDeposito(_: EstadoCaja, form: FormData): Promise<EstadoCaja> {
+  const s = await requerirSesion();
+  const id = texto(form, "id", 40);
+  const monto = leerPesos(texto(form, "monto"));
+  const motivo = texto(form, "motivo", 200).trim();
+  if (!/^[0-9a-f-]{36}$/.test(id)) return { error: "No se encontró el depósito." };
+  if (!monto) return { error: "Escribe cuánto se depositó de verdad." };
+  if (!motivo) return { error: "Escribe por qué se corrige." };
+  const [orig] = await db.select().from(schema.negocioDuena)
+    .where(and(eq(schema.negocioDuena.id, id), eq(schema.negocioDuena.barberiaId, s.barberia.id), eq(schema.negocioDuena.tipo, "deposito"))).limit(1);
+  if (!orig) return { error: "No se encontró el depósito." };
+  if (orig.anuladoEn) return { error: "Ese depósito ya se corrigió o se anuló." };
+  if (monto === orig.monto) return { error: `El depósito ya es de ${formatoDinero(monto)}.` };
+  const { saldo } = await cuentaDuena(s.barberia.id);
+  if (monto > saldo + orig.monto) return { error: `Solo hay ${formatoDinero(saldo + orig.monto)} pendientes de depositar contando este depósito. Revisa el monto.` };
+  const ok = await db.transaction(async (tx) => {
+    const [d] = await tx.update(schema.negocioDuena).set({ anuladoEn: new Date(), anuladoPor: s.usuario.id })
+      .where(and(eq(schema.negocioDuena.id, id), isNull(schema.negocioDuena.anuladoEn))).returning({ id: schema.negocioDuena.id });
+    if (!d) return false;
+    // El comprobante no se copia: se sigue viendo desde el registro original.
+    const [nuevo] = await tx.insert(schema.negocioDuena).values({ barberiaId: s.barberia.id, tipo: "deposito", monto, usuarioId: orig.usuarioId, creadoEn: orig.creadoEn })
+      .returning({ id: schema.negocioDuena.id });
+    await registrar(tx, { barberiaId: s.barberia.id, usuarioId: s.usuario.id, tipo: "caja",
+      accion: `${s.usuario.nombre} corrigió un depósito al negocio de ${formatoDinero(orig.monto)} a ${formatoDinero(monto)}`,
+      detalle: { depositoCorregido: { original: id, nuevo: nuevo.id, antes: orig.monto, ahora: monto, motivo } } });
+    return true;
+  });
+  if (!ok) return { error: "Ese depósito ya se corrigió o se anuló." };
+  revalidatePath("/", "layout");
+  const queda = saldo + orig.monto - monto;
+  return listo(`Depósito corregido a ${formatoDinero(monto)}. ${queda > 0 ? `Quedan ${formatoDinero(queda)} pendientes de depositar.` : "Ya no hay nada pendiente de depositar."}`);
+}
+
 export async function registrarGasto(_: EstadoCaja, form: FormData): Promise<EstadoCaja> {
   const s = await requerirSesion();
   if (!s.puede("caja.retiros")) return { error: "No tienes permiso para registrar gastos de caja." };

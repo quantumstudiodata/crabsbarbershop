@@ -457,6 +457,13 @@ export default async function MovimientosPagina({ searchParams }: { searchParams
       });
     }
   }
+  // Depósitos con el monto corregido: el original (anulado) no se repite y el nuevo dice que se corrigió, antes cuánto, quién, cuándo y por qué.
+  type DepCorr = { original: string; nuevo: string; antes: number; ahora: number; motivo: string };
+  const corrDep = verCaja && ver("caja") && duena ? (await db.select({ detalle: t.historial.detalle, creadoEn: t.historial.creadoEn, usuarioId: t.historial.usuarioId }).from(t.historial)
+    .where(and(eq(t.historial.barberiaId, bId), sql`${t.historial.detalle} ? 'depositoCorregido'`)))
+    .map((x) => ({ ...(x.detalle as { depositoCorregido: DepCorr }).depositoCorregido, creadoEn: x.creadoEn, usuarioId: x.usuarioId })) : [];
+  const corregidos = new Set(corrDep.map((x) => x.original));
+  const raizDe = (id: string): string => { const c = corrDep.find((x) => x.nuevo === id); return c ? raizDe(c.original) : id; };
   // Cada depósito a la dueña es un renglón propio con los cortes que cubre.
   if (verCaja && ver("caja") && duena) for (const d of duena.depositos) {
     const dia = fechaLocal(d.creadoEn, zona);
@@ -471,19 +478,25 @@ export default async function MovimientosPagina({ searchParams }: { searchParams
     const quedan = duena.partes.filter((p) => p.creadoEn.getTime() <= hastaDep)
       .map((p) => ({ t: corteDe(p.turnoId), monto: p.monto - p.depositos.filter((x) => x.creadoEn.getTime() <= hastaDep).reduce((a, x) => a + x.monto, 0) }))
       .filter((x) => x.monto > 0);
+    const corr = corrDep.find((x) => x.nuevo === d.id);
+    const raiz = corr ? duena.anulados.find((x) => x.id === raizDe(d.id)) : undefined;
+    const corrigio = corr ? gente.find((g) => g.id === corr.usuarioId)?.nombre.split(" ")[0] ?? "" : "";
     items.push({ k: "mov", dia, t: d.creadoEn.getTime(), m: {
-      id: `d${d.id}`, tipo: "deposito", titulo: "Depósito al negocio", hora: horaCorta(d.creadoEn, zona), sub, monto: -d.monto,
+      id: `d${d.id}`, tipo: "deposito", titulo: "Depósito al negocio", hora: horaCorta(d.creadoEn, zona), sub: corr ? `Corregido, antes ${formatoDinero(corr.antes)}. ${sub}` : sub, monto: -d.monto,
       // Lo que cubrió (lo más reciente arriba), lo que quedó pendiente después de este depósito y de qué cortes es.
       detalle: [...[...cub].reverse().map((x) => [x.t ? etiquetaCorte(x.t) : "Corte", formatoDinero(x.monto)] as [string, string]),
         ["Pendiente", formatoDinero(quedan.reduce((a, x) => a + x.monto, 0))],
         ...[...quedan].reverse().map((x) => ["Sigue pendiente", `${x.t ? etiquetaCorte(x.t) : "Un corte"}, ${formatoDinero(x.monto)}`] as [string, string]),
-        ["Registró", `${quien}${quien ? ", " : ""}${horaCorta(d.creadoEn, zona)}`]],
-      comprobante: d.comprobanteNombre ? { id: d.id, nombre: d.comprobanteNombre, url: `/api/deposito/${d.id}` } : undefined,
+        ["Registró", `${quien}${quien ? ", " : ""}${horaCorta(d.creadoEn, zona)}`],
+        ...(corr ? [["Corrigió", `${corrigio}${corrigio ? ", " : ""}${diaCortoDe(fechaLocal(corr.creadoEn, zona), hoy)} ${horaCorta(corr.creadoEn, zona)}. Antes ${formatoDinero(corr.antes)}`], ["Motivo", corr.motivo]] as [string, string][] : [])],
+      comprobante: d.comprobanteNombre ? { id: d.id, nombre: d.comprobanteNombre, url: `/api/deposito/${d.id}` }
+        : raiz?.comprobanteNombre ? { id: raiz.id, nombre: raiz.comprobanteNombre, url: `/api/deposito/${raiz.id}` } : undefined,
       deposito: d.id,
     } });
   }
   // Los depósitos anulados se siguen viendo, tachados, con quién los anuló.
   if (verCaja && ver("caja") && duena) for (const d of duena.anulados) {
+    if (corregidos.has(d.id)) continue;
     const dia = fechaLocal(d.creadoEn, zona);
     if (!dias.includes(dia) || f.buscar) continue;
     const quien = gente.find((g) => g.id === d.usuarioId)?.nombre.split(" ")[0] ?? "";

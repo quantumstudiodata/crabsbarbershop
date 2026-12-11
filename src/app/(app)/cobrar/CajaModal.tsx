@@ -624,7 +624,8 @@ function CortePasos({ turno, accion, cerrando, error, contado, setContado, limit
  * si se deposita menos, lo demás sigue pendiente. El comprobante es opcional.
  */
 function Deposito({ duena, accion, unEnvio, guardando, error, atras }: { duena: NonNullable<Turno["duena"]>; accion: (d: FormData) => void; unEnvio: (e: React.FormEvent) => void; guardando: boolean; error?: string; atras: React.ReactNode }) {
-  const [monto, setMonto] = useState(String(duena.saldo / 100));
+  // Empieza vacío: siempre se escribe lo que de verdad se depositó (pasó que se guardó todo lo pendiente cuando se depositó menos).
+  const [monto, setMonto] = useState("");
   const [archivo, setArchivo] = useState<{ datos: string; nombre: string } | null>(null);
   const [leyendo, setLeyendo] = useState(false);
   const centavos = Math.round((Number(monto.replace(/[$,\s]/g, "")) || 0) * 100);
@@ -640,8 +641,9 @@ function Deposito({ duena, accion, unEnvio, guardando, error, atras }: { duena: 
     <form action={accion} onSubmit={unEnvio} className="pila">
       {atras}
       <label className="campo"><span>¿Cuánto depositaste?</span>
-        <input className="input grande" name="monto" inputMode="decimal" value={monto} onChange={(e) => setMonto(e.target.value)} required aria-label="Monto del depósito" />
+        <input className="input grande" name="monto" inputMode="decimal" placeholder="$0" value={monto} onChange={(e) => setMonto(e.target.value)} required autoFocus aria-label="Monto del depósito" />
       </label>
+      <div className="billetes"><button type="button" onClick={() => setMonto(String(duena.saldo / 100))}>Todo lo pendiente, {formatoDinero(duena.saldo)}</button></div>
       <div className="campo"><span>Lo que cubre, de lo más viejo a lo más nuevo</span>
         <div className="ct-hoja dp-cubre">
           {cubre.map((p, i) => <div key={i} className={`ct-r ${p.usa === 0 ? "mu" : ""}`}><span className="ct-t">{p.texto}{p.usa > 0 && p.usa < p.monto ? <small>{formatoDinero(p.usa)} de {formatoDinero(p.monto)}</small> : null}</span><span className="ct-v num">{formatoDinero(p.usa || p.monto)}</span></div>)}

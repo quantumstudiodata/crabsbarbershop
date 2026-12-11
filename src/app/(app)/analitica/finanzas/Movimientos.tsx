@@ -2,7 +2,7 @@
 
 import { useActionState, useEffect, useState } from "react";
 import { Modal } from "@/components/ui";
-import { anularDeposito, type EstadoCaja } from "../../caja/actions";
+import { anularDeposito, corregirDeposito, type EstadoCaja } from "../../caja/actions";
 import { Vacio } from "@/components/Vacio";
 import { Icono } from "@/components/Icono";
 import { FilaVentaVista, type FilaVenta } from "@/components/HistorialVentas";
@@ -98,9 +98,11 @@ function hijo(m: Movimiento): HijoCorte {
 /** Un movimiento de dinero con el mismo formato que una venta: hora, qué fue, de qué tipo y cuánto. */
 function FilaMov({ m, abierto, alternar, cancelar }: { m: Movimiento; abierto: boolean; alternar: () => void; cancelar: (f: FilaEgreso) => void }) {
   const [anular, setAnular] = useState(false);
+  const [corregir, setCorregir] = useState(false);
   return (
     <>
     {anular && m.deposito && <AnularDeposito id={m.deposito} monto={Math.abs(m.monto)} cerrar={() => setAnular(false)} />}
+    {corregir && m.deposito && <CorregirDeposito id={m.deposito} monto={Math.abs(m.monto)} cerrar={() => setCorregir(false)} />}
     <div className={`hist-fila mov-h ${m.tipo} ${TONO[m.tipo]} ${m.pendiente ? "pendiente" : ""} ${m.cancelado ? "cancelada" : ""} ${abierto ? "abierta" : ""}`}>
       <button type="button" className="hist-linea mov-fila" aria-expanded={abierto} onClick={alternar}>
         <span className="t">{m.hora}</span>
@@ -114,11 +116,33 @@ function FilaMov({ m, abierto, alternar, cancelar }: { m: Movimiento; abierto: b
           {m.detalle.map(([k, v], i) => <span key={i}><small>{k}</small>{v}</span>)}
           {m.comprobante && <span><small>Comprobante</small><a className="enlace" href={m.comprobante.url ?? `/api/comprobante/${m.comprobante.id}`} target="_blank" rel="noreferrer">{m.comprobante.nombre}</a></span>}
           {m.egreso?.puedeCancelar && <span className="anular"><button type="button" className="bt sec solo chico" onClick={() => cancelar(m.egreso!)}>Cancelar egreso</button></span>}
-          {m.deposito && !m.cancelado && <span className="anular"><button type="button" className="bt sec solo chico" onClick={() => setAnular(true)}>Anular depósito</button></span>}
+          {m.deposito && !m.cancelado && <span className="anular dp-acc">
+            <button type="button" className="bt sec chico" onClick={() => setCorregir(true)}><Icono n="editar" />Corregir el monto</button>
+            <button type="button" className="bt sec solo chico" onClick={() => setAnular(true)}>Anular depósito</button>
+          </span>}
         </div>
       )}
     </div>
     </>
+  );
+}
+
+/** Corregir un depósito que se registró con otra cantidad: se escribe lo que de verdad se depositó y el motivo. */
+function CorregirDeposito({ id, monto, cerrar }: { id: string; monto: number; cerrar: () => void }) {
+  const [e, accion, guardando] = useActionState<EstadoCaja, FormData>(corregirDeposito, {});
+  const unEnvio = useUnEnvio(guardando);
+  useEffect(() => { if (e.ok) { avisarGuardado(e.mensaje); cerrar(); } }, [e.ok, e.n, e.mensaje, cerrar]);
+  return (
+    <Modal abierto cerrar={cerrar} etiqueta="Depósito al negocio" titulo={`Corregir depósito de ${formatoDinero(monto)}`}>
+      <form action={accion} onSubmit={unEnvio} className="pila">
+        <input type="hidden" name="id" value={id} />
+        <p className="ayuda-txt" style={{ margin: 0 }}>Escribe cuánto se depositó de verdad. Se queda con la misma fecha y hora, y lo pendiente de depositar se recalcula solo.</p>
+        <label className="campo"><span>¿Cuánto se depositó?</span><input className="input grande" name="monto" inputMode="decimal" placeholder="$0" required autoFocus /></label>
+        <label className="campo"><span>¿Por qué se corrige?</span><input className="input" name="motivo" maxLength={200} required placeholder={`Ejemplo: se registró ${formatoDinero(monto)} y se transfirió menos`} /></label>
+        {e.error && <p className="aviso error">{e.error}</p>}
+        <div className="acciones"><button className="bt" disabled={guardando}>{guardando ? "Guardando…" : "Guardar corrección"}</button></div>
+      </form>
+    </Modal>
   );
 }
 
