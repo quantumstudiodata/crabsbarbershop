@@ -104,3 +104,7 @@ export function diaCortoDe(fecha: string, hoy: string): string {
   const d = aUTC(fecha);
   return `${DIA_CORTO[d.getUTCDay()]} ${d.getUTCDate()} ${MES_CORTO[d.getUTCMonth()]}`;
 }
+
+/** "Pago automático del 10 de noviembre al 15 de noviembre" pasa a "10 al 15 nov". Sin comas ni paréntesis, como se anota en el corte. */
+export const diasCortos = (t: string) => t.replace(/\s*\((anulado|ajustado|entregado)[^)]*\)\s*$/, "").replace(/^\s*Pago automático\s*/i, "").replace(/^(de|del)\s+/i, "")
+  .replace(/ de ([a-záéíóú]+)/gi, (_, m: string) => ` ${MES_CORTO[MESES.indexOf(m.toLowerCase())] ?? m}`).replace(/(\d+) (\w+) al (\d+) \2\b/, "$1 al $3 $2").replace(/[(),]/g, "").trim();

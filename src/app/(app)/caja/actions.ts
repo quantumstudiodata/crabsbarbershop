@@ -10,7 +10,7 @@ import { cuentaDuena, leTocaAlNegocio } from "@/lib/duena";
 import { propinasDeTurno } from "@/lib/comisionesCorte";
 import { cajaDe, categoriasGasto, folioCorte, movimientosDeTurno } from "@/lib/datos";
 import { db, schema } from "@/lib/db";
-import { fechaLarga, fechaLocal } from "@/lib/fechas";
+import { diasCortos, fechaLarga, fechaLocal } from "@/lib/fechas";
 import { registrar } from "@/lib/historial";
 import { formatoDinero, leerPesos } from "@/lib/money";
 import { texto, volver } from "@/lib/volver";
@@ -223,11 +223,6 @@ export async function registrarGasto(_: EstadoCaja, form: FormData): Promise<Est
  * Corte de caja, como en un punto de venta: se suman todos los cobros por método (esa es la venta total)
  * y se concilia solo el efectivo físico contra lo que debería haber.
  */
-const MES_CORTO: Record<string, string> = { enero: "ene", febrero: "feb", marzo: "mar", abril: "abr", mayo: "may", junio: "jun", julio: "jul", agosto: "ago", septiembre: "sep", octubre: "oct", noviembre: "nov", diciembre: "dic" };
-/** "Pago automático del 10 de noviembre al 15 de noviembre" pasa a "10 al 15 nov". Sin comas ni paréntesis, para que el resumen se pueda leer. */
-const diasCortos = (t: string) => t.replace(/^\s*Pago automático\s*/i, "").replace(/^(de|del)\s+/i, "")
-  .replace(/ de ([a-záéíóú]+)/gi, (_, m: string) => ` ${MES_CORTO[m.toLowerCase()] ?? m}`).replace(/(\d+) (\w+) al (\d+) \2\b/, "$1 al $3 $2").replace(/[(),]/g, "").trim();
-
 export async function cerrarCaja(_: EstadoCaja, form: FormData): Promise<EstadoCaja> {
   const s = await requerirSesion();
   if (!s.puede("caja.operar")) return { error: "No tienes permiso para cerrar la caja." };

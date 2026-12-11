@@ -1,10 +1,10 @@
-import { and, desc, eq, inArray, isNull, lte, ne, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNull, like, lte, ne, sql } from "drizzle-orm";
 import { esAcumulado, esLlevoDuena, esPagoAnulado, esPagoEquipo, esPropinaEntregada } from "@/lib/caja";
 import { cobradoresDe } from "@/lib/faltantes";
 import { ajustesDeTurnos, detalleCortes, metodosActivos, turnosCerrados } from "@/lib/datos";
 import { db, schema } from "@/lib/db";
 import { cuentaDuena } from "@/lib/duena";
-import { fechaCorta, fechaLarga, fechaLocal, horaCorta } from "@/lib/fechas";
+import { diasCortos, fechaCorta, fechaLarga, fechaLocal, horaCorta } from "@/lib/fechas";
 import { formatoDinero } from "@/lib/money";
 import type { Corte } from "./HistorialCortes";
 
@@ -88,6 +88,26 @@ export async function armarCortes(barberiaId: string, turnos: Turno[], o: { zona
     .where(and(eq(schema.historial.barberiaId, barberiaId), sql`(${schema.historial.detalle} ? 'pagosModificados' or ${schema.historial.detalle} ? 'fondoCorregido')`,
       inArray(sql<string>`coalesce(${schema.historial.detalle}->'pagosModificados'->>'turnoId', ${schema.historial.detalle}->'fondoCorregido'->>'turnoId')`, ids)))
     .orderBy(schema.historial.creadoEn);
+  // Lo que cambió después de cerrar: ventas canceladas o modificadas, comisiones que se ajustaron solas y pendientes anulados en Equipo.
+  // Nada de eso cambia lo registrado al cerrar; se explica en "Correcciones después del corte" y lo pendiente se muestra como quedó.
+  const [ventasCanc, ventasMod, comAjustes, pendAnulados, pendAhora] = await Promise.all([
+    db.select({ turnoId: schema.ventas.turnoId, folio: schema.ventas.folio, total: schema.ventas.total, canceladaEn: schema.ventas.canceladaEn, motivo: schema.ventas.motivoCancelacion, quien: schema.usuarios.nombre })
+      .from(schema.ventas).leftJoin(schema.usuarios, eq(schema.usuarios.id, schema.ventas.canceladaPor))
+      .where(and(eq(schema.ventas.barberiaId, barberiaId), inArray(schema.ventas.turnoId, ids), eq(schema.ventas.estado, "cancelada"))),
+    db.select({ turnoId: schema.ventas.turnoId, creadoEn: schema.historial.creadoEn, detalle: schema.historial.detalle, quien: schema.usuarios.nombre }).from(schema.historial)
+      .innerJoin(schema.ventas, and(eq(schema.ventas.barberiaId, barberiaId), sql`${schema.ventas.folio} = ${schema.historial.detalle}->>'folio'`, inArray(schema.ventas.turnoId, ids)))
+      .leftJoin(schema.usuarios, eq(schema.usuarios.id, schema.historial.usuarioId))
+      .where(and(eq(schema.historial.barberiaId, barberiaId), eq(schema.historial.tipo, "venta"), sql`${schema.historial.detalle} ? 'antes'`)),
+    db.select({ creadoEn: schema.historial.creadoEn, detalle: schema.historial.detalle, quien: schema.usuarios.nombre }).from(schema.historial)
+      .leftJoin(schema.usuarios, eq(schema.usuarios.id, schema.historial.usuarioId))
+      .where(and(eq(schema.historial.barberiaId, barberiaId), sql`${schema.historial.detalle} ? 'comisionAjustada'`, inArray(sql<string>`${schema.historial.detalle}->'comisionAjustada'->>'turnoId'`, ids))),
+    cerrados.length ? db.select({ creadoEn: schema.historial.creadoEn, accion: schema.historial.accion, detalle: schema.historial.detalle, quien: schema.usuarios.nombre }).from(schema.historial)
+      .leftJoin(schema.usuarios, eq(schema.usuarios.id, schema.historial.usuarioId))
+      .where(and(eq(schema.historial.barberiaId, barberiaId), eq(schema.historial.tipo, "equipo"), sql`${schema.historial.detalle}->>'nota' like 'Por entregar de caja:%'`,
+        like(schema.historial.accion, "% anuló el pago de %"), gte(schema.historial.creadoEn, new Date(Math.min(...cerrados))))) : Promise.resolve([]),
+    db.select({ barberoId: schema.pagosComision.barberoId, nota: schema.pagosComision.nota, monto: schema.pagosComision.monto }).from(schema.pagosComision)
+      .where(and(eq(schema.pagosComision.barberiaId, barberiaId), eq(schema.pagosComision.tipo, "pago"), sql`${schema.pagosComision.nota} like 'Por entregar de caja:%'`, sql`${schema.pagosComision.monto} > 0`)),
+  ]);
   const { zona, hoy, gente, folios } = o;
   const cuandoFue = (d: Date) => `${fechaCorta(fechaLocal(d, zona))}, ${horaCorta(d, zona)}`;
   const persona = (id: string | null) => gente.find((g) => g.id === id) ?? { nombre: "", avatar: "iniciales" };
@@ -218,9 +238,58 @@ export async function armarCortes(barberiaId: string, turnos: Turno[], o: { zona
       cambios: m.d.personas.map((x) => ({ que: x.nombre, antes: x.antes ? como(x.antes) : "", ahora: como(x) })),
       quien: (m.usuario ?? "").split(" ")[0], cuando: cuandoFue(m.creadoEn), motivo: m.d.motivo });
   }
+  // Ventas canceladas o modificadas después del corte, y lo pendiente al equipo como quedó después.
+  const primero = (n: string | null) => (n ?? "").split(" ")[0];
+  const pendienteAhora = (nombre: string, dias: string) => pendAhora.filter((x) => primero(gente.find((g) => g.id === x.barberoId)?.nombre ?? "") === nombre && diasDe(x.nota) === dias).reduce((a, x) => a + x.monto, 0);
+  for (const c of lista) {
+    const tc = turnos.find((x) => x.id === c.id);
+    if (!tc?.cerradoEn) continue;
+    const fin = tc.cerradoEn.getTime();
+    for (const v of ventasCanc.filter((x) => x.turnoId === c.id && x.canceladaEn && x.canceladaEn.getTime() > fin))
+      (c.correcciones ??= []).push({ t: v.canceladaEn!.getTime(), titulo: "Venta cancelada", cambios: [{ que: `Venta ${v.folio}`, antes: formatoDinero(v.total), ahora: "Cancelada, ya no cuenta" }],
+        quien: primero(v.quien), cuando: cuandoFue(v.canceladaEn!), motivo: v.motivo ?? undefined });
+    for (const m of ventasMod.filter((x) => x.turnoId === c.id && x.creadoEn.getTime() > fin)) {
+      const d = m.detalle as { folio?: string; antes?: string; ahora?: string; motivo?: string };
+      (c.correcciones ??= []).push({ t: m.creadoEn.getTime(), titulo: "Venta modificada", cambios: [{ que: `Venta ${d.folio ?? ""}`, antes: d.antes ?? "", ahora: d.ahora ?? "" }],
+        quien: primero(m.quien), cuando: cuandoFue(m.creadoEn), motivo: d.motivo });
+    }
+    // Lo pendiente que se dejó en este corte: si después se ajustó solo o se anuló en Equipo, se muestra como quedó.
+    const cambiar = (nombre: string, dias: string, ahora: number) => {
+      const it = (c.fueraCaja ?? []).find((y) => y.como === "para el próximo corte" && y.nombre === nombre && (!dias || !y.dias || y.dias === dias));
+      if (!it) return;
+      const p = c.reparto?.personas.find((x) => x.nombre === nombre);
+      if (p) p.pendiente = Math.max(0, p.pendiente - it.monto + ahora);
+      if (ahora > 0) it.monto = ahora;
+      else c.fueraCaja = (c.fueraCaja ?? []).filter((y) => y !== it);
+    };
+    for (const m of comAjustes.filter((x) => (x.detalle as { comisionAjustada: { turnoId: string } }).comisionAjustada.turnoId === c.id)) {
+      const a = (m.detalle as { comisionAjustada: { nombre: string; antes: number; ahora: number; deMas: number; periodo: string; folio: string; motivo: string } }).comisionAjustada;
+      const dias = diasDe(`: ${a.periodo}`);
+      cambiar(a.nombre, dias, a.ahora);
+      (c.correcciones ??= []).push({ t: m.creadoEn.getTime() + 1, titulo: "Comisión ajustada", cambios: [{ que: `Pendiente de ${a.nombre}`, antes: formatoDinero(a.antes), ahora: formatoDinero(a.ahora) },
+        ...(a.deMas ? [{ que: `Se le dio de más a ${a.nombre}`, antes: "", ahora: formatoDinero(a.deMas) }] : [])],
+        quien: primero(m.quien), cuando: cuandoFue(m.creadoEn), motivo: `Se ajustó sola porque ${a.motivo}` });
+    }
+    for (const m of pendAnulados.filter((x) => x.creadoEn.getTime() > fin)) {
+      const d = m.detalle as { nota?: string; motivo?: string };
+      const x = /anuló el pago de \$([\d,]+(?:\.\d{1,2})?) de (.+)$/.exec(m.accion);
+      if (!x) continue;
+      const nombre = primero(x[2]), dias = diasDe(d.nota ?? ""), antes = Math.round(Number(x[1].replace(/,/g, "")) * 100);
+      const it = (c.fueraCaja ?? []).find((y) => y.como === "para el próximo corte" && y.nombre === nombre && y.dias === dias && (!y.origen || y.origen === c.id));
+      if (!it) continue;
+      const ahora = pendienteAhora(nombre, dias);
+      cambiar(nombre, dias, ahora);
+      (c.correcciones ??= []).push({ t: m.creadoEn.getTime(), titulo: "Pendiente corregido en Equipo", cambios: [{ que: `Pendiente de ${nombre}`, antes: formatoDinero(antes), ahora: formatoDinero(ahora) }],
+        quien: primero(m.quien), cuando: cuandoFue(m.creadoEn), motivo: d.motivo });
+    }
+  }
   for (const c of lista) c.correcciones?.sort((a, b) => a.t - b.t);
   return lista;
 }
+
+/** Los días de una comisión como los anota el cierre ("10 dic", "10 al 15 nov"), a partir de la nota de su pago. */
+const diasDe = (nota: string) => diasCortos(nota.slice(nota.indexOf(":") + 1));
+
 
 const AJUSTE_AUTOMATICO = ["Por los pagos modificados", "Por el fondo corregido"];
 type FondoCorregido = { turnoId: string; folio: string; motivo: string; antes: number; ahora: number };

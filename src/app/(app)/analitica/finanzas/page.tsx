@@ -292,7 +292,7 @@ export default async function MovimientosPagina({ searchParams }: { searchParams
     }, { d: 5 * 60000 }).c;
     if (!c) return [];
     return [...String((h.detalle as { comisiones?: string }).comisiones ?? "").matchAll(/([^,]+?) \$([\d,]+(?:\.\d{1,2})?) (de la caja|por transferencia)/g)]
-      .map((m, n) => ({ k: `${k}-${n}`, corte: c.id, dia: c.fechaOperativa, nombre: m[1].trim(), monto: Math.round(Number(m[2].replace(/,/g, "")) * 100) }));
+      .map((m, n) => ({ k: `${k}-${n}`, corte: c.id, dia: c.fechaOperativa, nombre: m[1].trim(), monto: Math.round(Number(m[2].replace(/,/g, "")) * 100), como: m[3] }));
   });
   const renglonUsado = new Set<string>();
   // Pagos cuyo corte se supo por su salida de caja o por lo anotado en el cierre (no por cercanía de fechas).
@@ -309,7 +309,9 @@ export default async function MovimientosPagina({ searchParams }: { searchParams
     }
     // Comisión entregada en un corte (por transferencia o en efectivo): el cierre guardó "Ana $1,250 por transferencia".
     if (!p.nota.startsWith("Por entregar de caja")) {
-      const r = renglones.find((x) => !renglonUsado.has(x.k) && x.nombre === primero && x.monto === p.monto && x.dia >= desde);
+      // Mismo nombre, monto y forma: un pago por transferencia no se pone en el renglón de un pago de la caja aunque sea del mismo monto.
+      const como = /^Transferencia/i.test(p.nota) ? "por transferencia" : /^Efectivo de caja/i.test(p.nota) ? "de la caja" : "";
+      const r = renglones.find((x) => !renglonUsado.has(x.k) && x.nombre === primero && x.monto === p.monto && x.dia >= desde && (!como || x.como === como));
       if (r) { renglonUsado.add(r.k); seguro.add(p.id); return r.corte; }
       if (/Pago automático/.test(p.nota)) return corteDespuesDe(p.creadoEn)?.id;
     }
@@ -448,7 +450,9 @@ export default async function MovimientosPagina({ searchParams }: { searchParams
       c.historialEq = (c.fueraCaja ?? []).map((y) => {
         if (y.como === "por transferencia") return { nombre: y.nombre, monto: y.monto, dias: y.dias, saldado: true, nota: "Por transferencia" };
         const sigue = siguePend.some((x) => x.nombre === y.nombre && (!y.dias || !x.dias || x.dias === y.dias));
-        return { nombre: y.nombre, monto: y.monto, dias: y.dias, saldado: !sigue, nota: sigue ? "Pendiente" : "Saldado, ya se le pagó" };
+        // Si se anuló o se ajustó después, el detalle ya lo muestra con su monto nuevo en "Correcciones después del corte": aquí no se dice que se le pagó.
+        const corregido = (c.correcciones ?? []).some((x) => (x.cambios ?? []).some((z) => z.que === `Pendiente de ${y.nombre}`));
+        return { nombre: y.nombre, monto: y.monto, dias: y.dias, saldado: !sigue, nota: sigue ? (corregido ? "Pendiente, corregido después del corte" : "Pendiente") : corregido ? "Saldado, corregido después del corte" : "Saldado, ya se le pagó" };
       });
     }
   }
