@@ -83,7 +83,7 @@ function CajaMovil({ turno }: { turno: Turno }) {
 }
 
 /** Con la caja cerrada no se muestra nada de Cobro: solo abrirla (y registrar lo que pase mientras, que se suma al abrirla). */
-export function CajaCerrada({ opera, sugerido, pendientes = [], mover = false }: { opera: boolean; sugerido: number; pendientes?: PendienteVista[]; mover?: boolean }) {
+export function CajaCerrada({ opera, sugerido, ultimo, pendientes = [], mover = false }: { opera: boolean; sugerido: number; ultimo?: { monto: number; dia: string }; pendientes?: PendienteVista[]; mover?: boolean }) {
   // El aviso se pide en cuanto responde el servidor: al abrirse la caja esta pantalla desaparece y ya no alcanzaría a mostrarlo.
   const [e, accion, abriendo] = useActionState<EstadoCaja, FormData>(async (antes, datos) => {
     const r = await abrirCaja(antes, datos);
@@ -92,13 +92,21 @@ export function CajaCerrada({ opera, sugerido, pendientes = [], mover = false }:
   }, {});
   const unEnvio = useUnEnvio(abriendo);
   const [fondo, setFondo] = useState(sugerido ? String(sugerido / 100) : "");
+  // Si se escribe otra cantidad de la que dejó el último corte, se pregunta antes de abrir (pasó que se abrió con $0 habiendo $240).
+  const [revisar, setRevisar] = useState(false);
+  const centavos = leerPesos(fondo);
+  const distinto = !!ultimo && centavos !== null && centavos !== ultimo.monto;
+  const enviar = (ev: React.FormEvent<HTMLFormElement>) => {
+    if (distinto && !revisar) { ev.preventDefault(); setRevisar(true); return; }
+    unEnvio(ev);
+  };
   const hay = pendientes.length > 0;
   return (
     <section className="caja-puerta subir">
       <span className="icono-caja"><Icono n="caja" /></span>
       <h1 className="titulo">La caja está cerrada</h1>
       {opera ? (
-        <form action={accion} onSubmit={unEnvio} className="pila" style={{ width: "min(360px, 100%)" }}>
+        <form action={accion} onSubmit={enviar} className="pila" style={{ width: "min(360px, 100%)" }}>
           {hay && (
             <div className="mov-pend">
               <span className="lab">Pasó mientras estaba cerrada</span>
@@ -106,10 +114,18 @@ export function CajaCerrada({ opera, sugerido, pendientes = [], mover = false }:
             </div>
           )}
           <p className="muted">{hay ? "Cuenta el efectivo que hay ahora en la caja. Lo de arriba se suma solo al abrirla." : "Escribe el efectivo con que se abre para dar cambio."}</p>
-          <input className="input grande" name="fondo" inputMode="decimal" placeholder="$0" value={fondo} onChange={(x) => setFondo(x.target.value)} required autoFocus aria-label="Fondo de apertura" style={{ textAlign: "center" }} />
-          <div className="billetes" style={{ justifyContent: "center" }}>{[0, 50, 100, 200, 500].map((v) => <button type="button" key={v} onClick={() => setFondo(String(v))}>{formatoDinero(v * 100)}</button>)}</div>
+          <input className="input grande" name="fondo" inputMode="decimal" placeholder="$0" value={fondo} onChange={(x) => { setFondo(x.target.value); setRevisar(false); }} required autoFocus aria-label="Fondo de apertura" style={{ textAlign: "center" }} />
+          <div className="billetes" style={{ justifyContent: "center" }}>{[0, 50, 100, 200, 500].map((v) => <button type="button" key={v} onClick={() => { setFondo(String(v)); setRevisar(false); }}>{formatoDinero(v * 100)}</button>)}</div>
           {e.error && <p className="aviso error">{e.error}</p>}
-          <button className="bt grande" disabled={abriendo}>{abriendo ? "Abriendo…" : "Abrir caja"}<Fl /></button>
+          {revisar && distinto && ultimo && centavos !== null ? (
+            <div className="aviso-fondo" role="alert">
+              <p><b>{ultimo.dia} el corte dejó {formatoDinero(ultimo.monto)} en la caja.</b><br />¿Seguro que hay {formatoDinero(centavos)}?</p>
+              <div className="aviso-fondo-b">
+                <button type="button" className="bt sec" onClick={() => { setFondo(String(ultimo.monto / 100)); setRevisar(false); }}>Usar {formatoDinero(ultimo.monto)}</button>
+                <button className="bt" disabled={abriendo}>{abriendo ? "Abriendo…" : `Sí, hay ${formatoDinero(centavos)}`}</button>
+              </div>
+            </div>
+          ) : <button className="bt grande" disabled={abriendo}>{abriendo ? "Abriendo…" : "Abrir caja"}<Fl /></button>}
           {mover && <button type="button" className="ac-link" style={{ justifySelf: "center" }} onClick={abrirMovimientoCaja}><Icono n="salida" />Movimientos</button>}
         </form>
       ) : <p className="muted">Pide que la abran para poder cobrar.</p>}

@@ -5,14 +5,14 @@ import { cobraEnLinea } from "@/lib/stripe";
 import { requerirSesion } from "@/lib/auth";
 import { cajaOAbrir, categoriasGasto, equipoQueAtiende, folioCorte, metodosActivos, movimientosDeTurno, serviciosActivos } from "@/lib/datos";
 import { db, schema } from "@/lib/db";
-import { desdeElDia, fechaLarga, fechaLocal, horaCorta } from "@/lib/fechas";
+import { desdeElDia, diaCortoDe, fechaLarga, fechaLocal, horaCorta, sumarDias } from "@/lib/fechas";
 import { BarraCaja, CajaCerrada, CajaModal, CajaPendiente, type Turno } from "./CajaModal";
 import { FormCobro } from "./FormCobro";
 import type { Promo } from "@/lib/promociones";
 import { ModoFoco } from "./ModoFoco";
 import { comisionesDeTurno, entregasDeCorte, propinasDeTurno } from "@/lib/comisionesCorte";
 import { datosDuena, leTocaAlNegocio } from "@/lib/duena";
-import { pendientesCaja, textoPendiente } from "@/lib/pendientesCaja";
+import { efectoPendientes, pendientesCaja, textoPendiente } from "@/lib/pendientesCaja";
 import { personasConPendiente } from "../equipo/datos";
 
 export const metadata = { title: "Cobro" };
@@ -95,6 +95,16 @@ export default async function Cobrar({ searchParams }: { searchParams: Promise<{
     ? await Promise.all([pendientesCaja(s.barberia.id, s.barberia.modeloCaja === "individual" ? s.usuario.id : null), datosDuena(s.barberia.id, zona)])
     : [[], undefined];
   const pendVista = pendCaja.map((x) => textoPendiente(x, zona));
+  // Lo que dejó el último corte en la caja (menos lo que se registró después con la caja cerrada): al abrir con otra cantidad se pregunta si es correcto.
+  const [ultimoCorte] = !turno && opera ? await db.select({ contado: schema.turnosCaja.efectivoContado, dia: schema.turnosCaja.fechaOperativa }).from(schema.turnosCaja)
+    .where(and(eq(schema.turnosCaja.barberiaId, s.barberia.id), eq(schema.turnosCaja.estado, "cerrado"),
+      s.barberia.modeloCaja === "individual" ? eq(schema.turnosCaja.responsableId, s.usuario.id) : isNull(schema.turnosCaja.responsableId)))
+    .orderBy(sql`${schema.turnosCaja.cerradoEn} desc nulls last`).limit(1) : [];
+  const hoyCaja = fechaLocal(new Date(), zona);
+  const ultimo = ultimoCorte?.contado != null ? {
+    monto: Math.max(0, ultimoCorte.contado - efectoPendientes(pendCaja)),
+    dia: ultimoCorte.dia === hoyCaja ? "Hoy" : ultimoCorte.dia === sumarDias(hoyCaja, -1) ? "Ayer" : `El ${diaCortoDe(ultimoCorte.dia, hoyCaja).toLowerCase()}`,
+  } : undefined;
   // Comisiones pendientes del equipo: en Movimientos se registra que ya se pagaron, de la caja o por transferencia.
   // Egreso con transferencia o tarjeta: se registra aquí mismo, desde Movimientos, sin salir de Cobro.
   const egreso = s.puede("gastos.registrar") ? {
@@ -110,7 +120,7 @@ export default async function Cobrar({ searchParams }: { searchParams: Promise<{
   return (
     <>
       <ModoFoco />
-      {!turno ? <CajaCerrada opera={opera} sugerido={s.barberia.fondoPredeterminado} pendientes={pendVista} mover={s.puede("caja.retiros")} />
+      {!turno ? <CajaCerrada opera={opera} sugerido={s.barberia.fondoPredeterminado} ultimo={ultimo} pendientes={pendVista} mover={s.puede("caja.retiros")} />
         : turno.deOtroDia && s.barberia.corteObligatorio ? <CajaPendiente dia={turno.dia} opera={opera} />
         : (
           <>

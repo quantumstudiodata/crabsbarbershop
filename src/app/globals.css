@@ -495,6 +495,11 @@ a.vivo-t:hover { transform: translateX(-3px); }
 .caja-puerta .icono-caja .ic { width: 32px; height: 32px; }
 .caja-puerta.alerta .icono-caja { background: linear-gradient(150deg, #d39a4e, #a8702b); }
 .caja-puerta.alerta .icono-caja::after { content: ""; position: absolute; inset: -6px; border-radius: 28px; border: 2px solid rgba(197,138,62,.5); animation: pulso 2s ease-out infinite; }
+.aviso-fondo { display: grid; gap: 12px; padding: 14px; border-radius: 16px; background: rgba(255,255,255,.72); box-shadow: inset 0 0 0 1.5px rgba(197,138,62,.55); text-align: center; animation: vacio-entra .3s cubic-bezier(.2,.8,.2,1) both; }
+.aviso-fondo p { margin: 0; font-size: 14px; line-height: 1.45; color: #2a333c; }
+.aviso-fondo p b { font-weight: 600; }
+.aviso-fondo-b { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.aviso-fondo-b .bt { justify-content: center; }
 @keyframes flota { 50% { transform: translateY(-6px); } }
 .resumen-c { display: grid; gap: 2px; padding: 14px 16px; border-radius: 16px; background: rgba(255,255,255,.7); border: 1px solid #fff; }
 .resumen-c > div { display: flex; justify-content: space-between; align-items: baseline; padding: 6px 0; font-size: 14px; }
