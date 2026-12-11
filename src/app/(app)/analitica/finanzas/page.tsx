@@ -1,4 +1,3 @@
-import { periodoDia } from "@/lib/periodo";
 import { and, asc, desc, eq, gte, ilike, inArray, isNotNull, isNull, like, lte, or, sql, type SQL } from "drizzle-orm";
 import { registrarGastosAutomaticos } from "@/lib/gastosAuto";
 import { alias } from "drizzle-orm/pg-core";
@@ -440,8 +439,10 @@ export default async function MovimientosPagina({ searchParams }: { searchParams
           const folio = folios.get(tc.id) ?? "";
           const dia = diaCortoDe(tc.fechaOperativa, hoy);
           if (!parte) return tc.cerradoEn && tc.cerradoEn.getTime() >= inicioCuenta - 60_000 ? [{ id: tc.id, dia, folio, monto: 0, pendiente: 0, nota: "Saldado, no quedó nada por depositar" }] : [];
-          const deps = parte.depositos.map((d) => `${formatoDinero(d.monto)} el ${cuando(d.creadoEn)}`);
-          const nota = parte.queda === 0 ? `Saldado, depositado ${parte.depositos.length === 1 ? `el ${cuando(parte.depositos[0].creadoEn)}` : deps.join(" y ")}`
+          // "hoy" va sin "el" (depositado hoy); las demás fechas llevan "el" (depositado el vie 4 dic).
+          const enCuando = (d: Date) => (cuando(d) === "hoy" ? "hoy" : `el ${cuando(d)}`);
+          const deps = parte.depositos.map((d) => `${formatoDinero(d.monto)} ${enCuando(d.creadoEn)}`);
+          const nota = parte.queda === 0 ? `Saldado, depositado ${parte.depositos.length === 1 ? enCuando(parte.depositos[0].creadoEn) : deps.join(" y ")}`
             : parte.queda < parte.monto ? `Pendiente ${formatoDinero(parte.queda)}, se depositaron ${deps.join(" y ")}` : "Pendiente";
           return [{ id: tc.id, dia, folio, monto: parte.monto, pendiente: parte.queda, nota }];
         });
@@ -562,9 +563,9 @@ export default async function MovimientosPagina({ searchParams }: { searchParams
     return { fecha: d, titulo: grupo?.parte && grupo.parte.desde > 0 ? `${nombre}, continúa` : nombre, total, items: delDia };
   }).filter((d) => d.items.length);
 
-  // Encabezado: el periodo elegido o el mes en curso (el día 1, el mes anterior).
-  // Sin filtro, el encabezado muestra el resultado de hoy; la lista de abajo sigue siendo el historial completo.
-  const p = f.periodo ?? periodoDia(hoy, hoy), anterior = false;
+  // Encabezado: el periodo elegido o el mes en curso (el día 1, el mes anterior, igual que en Ventas).
+  // La lista de abajo sigue siendo el historial completo.
+  const { p, anterior } = periodoEncabezado(f.periodo, hoy);
   const enP = (col: unknown) => sql`(${col} at time zone ${zona})::date between ${p.desde}::date and ${p.hasta}::date`;
   const [rp, pagosP, gastosP, reglas, generadas, cats, frecuentes] = await Promise.all([
     verTodo ? resumenPeriodo(bId, p.desde, p.hasta, zona) : null,
