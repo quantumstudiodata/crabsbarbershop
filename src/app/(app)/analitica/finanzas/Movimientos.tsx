@@ -107,7 +107,7 @@ function FilaMov({ m, abierto, alternar, cancelar }: { m: Movimiento; abierto: b
       <button type="button" className="hist-linea mov-fila" aria-expanded={abierto} onClick={alternar}>
         <span className="t">{m.hora}</span>
         <span className="mov-tp"><i />{m.pendiente ? "Pendiente" : ETIQUETA[m.tipo]}</span>
-        <span className="srv"><span>{m.titulo}</span><small className="mov-sub">{m.sub}</small></span>
+        <span className="srv"><span>{m.titulo}</span>{m.sub && <small className="mov-sub">{m.sub}</small>}</span>
         <span className={`num ${m.pendiente ? "muted" : ""}`}>{m.cancelado || m.pendiente ? formatoDinero(Math.abs(m.monto)) : firma(m.monto)}</span>
         <Icono n="abajo" />
       </button>
