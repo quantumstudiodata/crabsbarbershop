@@ -236,7 +236,7 @@ export async function guardarConfigCitas(d: {
   anticipacionMinHoras: string; anticipacionMaxDias: string; margenMin: string; pasoMin?: string; clienteCancela?: boolean; maxCitasCliente?: string;
   elegirBarbero: boolean; cualquierBarbero: boolean; variosServicios: boolean;
   pagoModo: ModoPago; pagoValor: string; cancelarHorasAntes: string; politicaCancelacion: string; politicaReembolso: string;
-  instagram?: string; facebook?: string; direccion?: string;
+  instagram?: string; facebook?: string; tiktok?: string; direccion?: string;
 }): Promise<Res> {
   const s = await requerirSesion("configuracion.citas");
   if (s.vista) return { error: "En la vista previa no se guardan cambios." };
@@ -260,7 +260,7 @@ export async function guardarConfigCitas(d: {
     elegirBarbero: !!d.elegirBarbero, cualquierBarbero: !!d.cualquierBarbero, variosServicios: !!d.variosServicios,
     pago: { modo: d.pagoModo, valor }, cancelarHorasAntes: cancelar,
     politicaCancelacion: String(d.politicaCancelacion ?? "").trim(), politicaReembolso: String(d.politicaReembolso ?? "").trim(),
-    ...(d.instagram !== undefined ? { instagram: d.instagram } : {}), ...(d.facebook !== undefined ? { facebook: d.facebook } : {}), ...(d.direccion !== undefined ? { direccion: d.direccion } : {}),
+    ...(d.instagram !== undefined ? { instagram: d.instagram } : {}), ...(d.facebook !== undefined ? { facebook: d.facebook } : {}), ...(d.direccion !== undefined ? { direccion: d.direccion } : {}), ...(d.tiktok !== undefined ? { tiktok: d.tiktok } : {}),
   });
   if (!config.elegirBarbero && !config.cualquierBarbero) return { error: "Deja al menos una forma de elegir quién atiende." };
   await db.update(schema.barberias).set({ usaCitas: !!d.usaCitas, slug, horario, diasCerrados: cerrados, citasConfig: config }).where(eq(schema.barberias.id, s.barberia.id));

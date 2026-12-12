@@ -23,7 +23,7 @@ export function resenasGoogle(slug: string): { resenas: ResenaGoogle[]; enlace: 
   return slug === "crabs" || slug === "crabs-barberia" ? { resenas: CRABS, enlace: ENLACE_CRABS } : null;
 }
 
-/** Dirección de Crabs mientras no la escriban en Ajustes, y su ficha de Google Maps. */
-export function ubicacionFija(slug: string): { direccion: string; mapa: string } {
-  return slug === "crabs" || slug === "crabs-barberia" ? { direccion: "Av. Primero de Mayo 801, Tampico, Tamaulipas", mapa: ENLACE_CRABS } : { direccion: "", mapa: "" };
+/** Dirección y TikTok de Crabs mientras no los escriban en Ajustes, y su ficha de Google Maps. */
+export function ubicacionFija(slug: string): { direccion: string; mapa: string; tiktok: string } {
+  return slug === "crabs" || slug === "crabs-barberia" ? { direccion: "Av. Primero de Mayo 801, Tampico, Tamaulipas", mapa: ENLACE_CRABS, tiktok: "crabs.barbershop" } : { direccion: "", mapa: "", tiktok: "" };
 }

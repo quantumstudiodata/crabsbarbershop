@@ -5,18 +5,18 @@ import { Icono } from "@/components/Icono";
 import { Cangrejo } from "./Cangrejo";
 import { aHora } from "@/lib/agenda";
 import { formatoDinero } from "@/lib/money";
-import { CartaModal, Redes } from "./Carta";
+import { CartaModal } from "./Carta";
 import type { ServicioPublico as Servicio } from "./datos";
 import type { ResenaGoogle } from "./resenasGoogle";
 import type { Foto } from "./galeria";
 import { Galeria } from "./Galeria";
-import { Flotantes, Ubicacion } from "./Ubicacion";
+import { Flotantes, Redes, Ubicacion } from "./Ubicacion";
 
 type Persona = { id: string; nombre: string; avatar: string };
 export type DatosInicio = {
   horario: Record<string, [string, string]>; cerrados: string[]; zona: string; whatsapp: string;
   resenas: { promedio: number; n: number; comentario: string } | null;
-  secciones: { nombre: string; descripcion: string }[]; populares: string[]; instagram: string; facebook: string;
+  secciones: { nombre: string; descripcion: string }[]; populares: string[]; instagram: string; facebook: string; tiktok: string;
   google: { resenas: ResenaGoogle[]; enlace: string } | null;
   fotos: Foto[];
   direccion: string; mapa: string;
@@ -89,11 +89,7 @@ export function Inicio(p: {
         )}
       </div>
 
-      {(p.datos.instagram || p.datos.facebook) && (
-        <div className="fx-ini-sec">
-          <Redes instagram={p.datos.instagram} facebook={p.datos.facebook} negocio={p.negocio} />
-        </div>
-      )}
+      <Redes instagram={p.datos.instagram} facebook={p.datos.facebook} tiktok={p.datos.tiktok} whatsapp={wa} />
 
       {p.datos.direccion && <Ubicacion negocio={p.negocio} direccion={p.datos.direccion} enlace={p.datos.mapa} />}
 

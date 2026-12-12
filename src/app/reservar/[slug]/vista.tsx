@@ -49,7 +49,7 @@ export async function VistaReservar({ slug, desde, servicio, abrirCarta = false 
       enLinea={cobraEnLinea(b) ? { llave: process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY!, cuenta: b.stripeCuenta! } : null}
       regreso={regreso}
       inicio={{ horario: b.horario, cerrados: b.diasCerrados ?? [], zona: b.zonaHoraria, whatsapp: b.whatsapp, resenas: cal?.n ? { promedio: cal.prom, n: cal.n, comentario: (buena?.c ?? "").slice(0, 160) } : null,
-        secciones: carta.secciones, populares: carta.populares, instagram: config.instagram, facebook: config.facebook, google: resenasGoogle(b.slug!), fotos: galeria(b.slug!),
+        secciones: carta.secciones, populares: carta.populares, instagram: config.instagram, facebook: config.facebook, tiktok: config.tiktok || ubicacionFija(b.slug!).tiktok, google: resenasGoogle(b.slug!), fotos: galeria(b.slug!),
         direccion: config.direccion || ubicacionFija(b.slug!).direccion, mapa: config.direccion ? "" : ubicacionFija(b.slug!).mapa }}
     />
     </>

@@ -12,20 +12,6 @@ type Props = {
   elegir: ((id: string) => void) | null; // null: no se puede reservar en línea, solo se ven los precios
 };
 
-const IG = <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5" /><circle cx="12" cy="12" r="4" /><circle cx="17.3" cy="6.7" r=".9" fill="currentColor" stroke="none" /></svg>;
-const FB = <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13.5 21v-7.5h2.6l.4-3h-3V8.6c0-.9.3-1.5 1.5-1.5h1.6V4.4c-.3 0-1.2-.1-2.3-.1-2.3 0-3.8 1.4-3.8 3.9v2.3H8v3h2.5V21z" /></svg>;
-
-/** Botones a Instagram y Facebook del negocio. Si no hay ninguno, no se muestra nada. */
-export function Redes({ instagram, facebook, negocio }: { instagram: string; facebook: string; negocio: string }) {
-  if (!instagram && !facebook) return null;
-  return (
-    <div className={`fx-redes ${instagram && facebook ? "" : "uno"}`}>
-      {instagram && <a href={`https://instagram.com/${instagram}`} target="_blank" rel="noreferrer">{IG}<span><b>Instagram</b><small>@{instagram}</small></span></a>}
-      {facebook && <a href={`https://facebook.com/${facebook}`} target="_blank" rel="noreferrer">{FB}<span><b>Facebook</b><small>{facebook.startsWith("profile.php") ? negocio : facebook}</small></span></a>}
-    </div>
-  );
-}
-
 /** Compartir la carta: en el celular abre el menú de compartir; en la computadora copia el enlace. */
 function useCompartir(negocio: string, slug: string) {
   const [copiado, setCopiado] = useState(false);

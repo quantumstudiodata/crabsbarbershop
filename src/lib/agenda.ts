@@ -30,6 +30,7 @@ export type ConfigCitas = {
   // Redes del negocio en la página de reservaciones: solo el nombre de usuario o de la página.
   instagram: string;
   facebook: string;
+  tiktok: string;
   // Dirección del negocio: sale con el mapa en la página de reservaciones.
   direccion: string;
 };
@@ -44,7 +45,7 @@ export const CONFIG_CITAS: ConfigCitas = {
   politicaCancelacion: "Puedes cambiar tu cita hasta 2 horas antes. Si llegas tarde, esperas tu turno o te atiende quien esté libre. Si no llegas, te contactamos para reagendar.",
   politicaReembolso: "", apartarMin: 10, maxCitasCliente: 3,
   usaHorarioPersona: true, usaRotacion: true, usaBloqueos: true, usaDescansoFijo: true, descansosFijos: [],
-  instagram: "", facebook: "", direccion: "",
+  instagram: "", facebook: "", tiktok: "", direccion: "",
 };
 
 export function leerConfig(raw: unknown): ConfigCitas {
@@ -78,6 +79,7 @@ export function leerConfig(raw: unknown): ConfigCitas {
       : [],
     instagram: usuarioRed(r.instagram),
     facebook: usuarioRed(r.facebook),
+    tiktok: usuarioRed(r.tiktok),
     direccion: typeof r.direccion === "string" ? r.direccion.replace(/\s+/g, " ").trim().slice(0, 160) : "",
   };
 }
@@ -85,7 +87,7 @@ export function leerConfig(raw: unknown): ConfigCitas {
 /** Deja solo el usuario de una red: acepta "@crabs", "instagram.com/crabs/" o el enlace completo. */
 export function usuarioRed(v: unknown): string {
   if (typeof v !== "string") return "";
-  const t = v.trim().replace(/^https?:\/\//i, "").replace(/^(www\.|m\.)?(instagram\.com|facebook\.com|fb\.com)\//i, "").replace(/^@/, "");
+  const t = v.trim().replace(/^https?:\/\//i, "").replace(/^(www\.|m\.)?(instagram\.com|facebook\.com|fb\.com|tiktok\.com)\//i, "").replace(/^@/, "");
   // Páginas de Facebook sin nombre: profile.php?id=123
   const perfil = /^profile\.php\?id=(\d{1,30})/i.exec(t);
   if (perfil) return `profile.php?id=${perfil[1]}`;
