@@ -30,6 +30,8 @@ export type ConfigCitas = {
   // Redes del negocio en la página de reservaciones: solo el nombre de usuario o de la página.
   instagram: string;
   facebook: string;
+  // Dirección del negocio: sale con el mapa en la página de reservaciones.
+  direccion: string;
 };
 
 export type DescansoFijo = { persona: string; dias: number[] };
@@ -42,7 +44,7 @@ export const CONFIG_CITAS: ConfigCitas = {
   politicaCancelacion: "Puedes cambiar tu cita hasta 2 horas antes. Si llegas tarde, esperas tu turno o te atiende quien esté libre. Si no llegas, te contactamos para reagendar.",
   politicaReembolso: "", apartarMin: 10, maxCitasCliente: 3,
   usaHorarioPersona: true, usaRotacion: true, usaBloqueos: true, usaDescansoFijo: true, descansosFijos: [],
-  instagram: "", facebook: "",
+  instagram: "", facebook: "", direccion: "",
 };
 
 export function leerConfig(raw: unknown): ConfigCitas {
@@ -76,6 +78,7 @@ export function leerConfig(raw: unknown): ConfigCitas {
       : [],
     instagram: usuarioRed(r.instagram),
     facebook: usuarioRed(r.facebook),
+    direccion: typeof r.direccion === "string" ? r.direccion.replace(/\s+/g, " ").trim().slice(0, 160) : "",
   };
 }
 

@@ -33,7 +33,7 @@ export function AjustesCitas(p: {
     elegirBarbero: c.elegirBarbero, cualquierBarbero: c.cualquierBarbero, variosServicios: c.variosServicios,
     pagoModo: c.pago.modo, pagoValor: c.pago.modo === "anticipo_pct" || c.pago.modo === "anticipo_fijo" ? String(c.pago.valor / 100) : "",
     cancelarHorasAntes: String(c.cancelarHorasAntes), clienteCancela: c.clienteCancela, politicaCancelacion: c.politicaCancelacion, politicaReembolso: c.politicaReembolso,
-    instagram: c.instagram, facebook: c.facebook,
+    instagram: c.instagram, facebook: c.facebook, direccion: c.direccion,
   });
   const [d, setD] = useState(base);
   const [sucio, setSucio] = useState(false);
@@ -75,6 +75,11 @@ export function AjustesCitas(p: {
                   <Copiar texto={`https://${p.origen}/reservar/${p.inicial.slug}`} conTexto />
                 </div>
               )}
+            </section>
+            <section className="glass ac-card">
+              <span className="lab">Dirección del negocio</span>
+              <input className="input" value={d.direccion} onChange={(e) => cambia({ direccion: e.target.value })} maxLength={160} placeholder="Calle, número, colonia y ciudad" aria-label="Dirección del negocio" />
+              <small className="ac-nota">Sale con un mapa y el botón Cómo llegar en tu página de reservaciones. Si la dejas vacía, no aparece.</small>
             </section>
             <section className="glass ac-card">
               <span className="lab">Redes sociales</span>

@@ -6256,3 +6256,29 @@ button.cp-pill:focus-visible { outline: 2px solid #2b3a47; outline-offset: 2px; 
 .fx-gv-fl { position: absolute; top: 50%; translate: 0 -50%; width: 44px; height: 44px; border: 0; border-radius: 50%; background: rgba(255,255,255,.12); color: #eef1f5; display: none; place-items: center; cursor: pointer; }
 .fx-gv-fl.izq { left: 18px; } .fx-gv-fl.der { right: 18px; }
 @media (hover: hover) and (pointer: fine) { .fx-gv-fl { display: grid; } }
+
+/* Reservas: ubicación con mapa en tonos grafito */
+.fx-ub { border-radius: 20px; overflow: hidden; background: #202329; box-shadow: inset 0 0 0 1px rgba(255,255,255,.08), 0 12px 30px -18px rgba(0,0,0,.85); }
+.fx-ub-mapa { position: relative; display: block; height: 190px; background: radial-gradient(60% 70% at 50% 45%, #2a2e34, #1b1e23); overflow: hidden; }
+.fx-ub-mapa iframe { position: absolute; inset: -60px 0; width: 100%; height: calc(100% + 120px); border: 0; pointer-events: none; filter: grayscale(1) invert(.9) contrast(.88) brightness(.95); }
+.fx-ub-mapa::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(32,35,41,0) 55%, #202329); pointer-events: none; }
+.fx-ub-pin { position: absolute; left: 50%; top: 50%; translate: -50% -100%; width: 44px; height: 44px; border-radius: 50% 50% 50% 4px; rotate: -45deg; background: #eef1f5; color: #121418; display: grid; place-items: center; box-shadow: 0 10px 24px -8px rgba(0,0,0,.8); z-index: 1; }
+.fx-ub-pin svg { width: 20px; height: 20px; rotate: 45deg; }
+.fx-ub-dir { display: grid; gap: 2px; padding: 4px 16px 12px; position: relative; }
+.fx-ub-dir b { font: 700 15px var(--f-body); color: #eef1f5; }
+.fx-ub-dir span { font-size: 13.5px; color: #98a2b0; }
+.fx-ub-bts { display: flex; gap: 8px; padding: 0 12px 12px; }
+.fx-ub-bts a { flex: 1; display: flex; align-items: center; justify-content: center; gap: 8px; height: 46px; border-radius: 14px; background: rgba(255,255,255,.07); color: #eef1f5; font: 600 14px var(--f-body); text-decoration: none; box-shadow: inset 0 0 0 1px rgba(255,255,255,.08); transition: transform .2s var(--ease); }
+.fx-ub-bts a.si { background: #eef1f5; color: #121418; box-shadow: none; }
+.fx-ub-bts a svg { width: 17px; height: 17px; }
+.fx-ub-bts a:active { transform: scale(.97); }
+@media (min-width: 960px) { .fx-ub-mapa { height: 220px; } }
+
+/* Reservas: botones flotantes de WhatsApp y Messenger */
+.fx-fl { position: fixed; right: 16px; bottom: calc(96px + env(safe-area-inset-bottom, 0px)); z-index: 30; display: grid; gap: 10px; animation: fx-sube .45s var(--ease) both; }
+.fx-fl a { width: 52px; height: 52px; border-radius: 50%; display: grid; place-items: center; background: #202329; color: #eef1f5; box-shadow: 0 0 0 1px rgba(255,255,255,.09), 0 14px 30px -12px rgba(0,0,0,.7); transition: transform .2s var(--ease); }
+.fx-fl a:active { transform: scale(.94); }
+.fx-fl svg { width: 22px; height: 22px; }
+@media (min-width: 960px) { .fx-fl { right: 28px; bottom: 28px; } }
+/* Que lo último de la página se pueda subir por encima de los botones flotantes. */
+@media (max-width: 959px) { .fx-raiz:has(.fx-fl) .fx-ini { padding-bottom: 84px; } .fx-fl a { width: 48px; height: 48px; } }

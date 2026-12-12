@@ -22,3 +22,8 @@ const ENLACE_CRABS = "https://www.google.com/maps?cid=8283368381559443058";
 export function resenasGoogle(slug: string): { resenas: ResenaGoogle[]; enlace: string } | null {
   return slug === "crabs" || slug === "crabs-barberia" ? { resenas: CRABS, enlace: ENLACE_CRABS } : null;
 }
+
+/** Dirección de Crabs mientras no la escriban en Ajustes, y su ficha de Google Maps. */
+export function ubicacionFija(slug: string): { direccion: string; mapa: string } {
+  return slug === "crabs" || slug === "crabs-barberia" ? { direccion: "Av. Primero de Mayo 801, Tampico, Tamaulipas", mapa: ENLACE_CRABS } : { direccion: "", mapa: "" };
+}

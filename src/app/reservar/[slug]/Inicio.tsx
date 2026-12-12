@@ -10,6 +10,7 @@ import type { ServicioPublico as Servicio } from "./datos";
 import type { ResenaGoogle } from "./resenasGoogle";
 import type { Foto } from "./galeria";
 import { Galeria } from "./Galeria";
+import { Flotantes, Ubicacion } from "./Ubicacion";
 
 type Persona = { id: string; nombre: string; avatar: string };
 export type DatosInicio = {
@@ -18,6 +19,7 @@ export type DatosInicio = {
   secciones: { nombre: string; descripcion: string }[]; populares: string[]; instagram: string; facebook: string;
   google: { resenas: ResenaGoogle[]; enlace: string } | null;
   fotos: Foto[];
+  direccion: string; mapa: string;
 };
 
 const DIAS_L = ["Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"];
@@ -119,12 +121,14 @@ export function Inicio(p: {
 
       {p.datos.google && p.datos.google.resenas.length > 0 && <ResenasGoogle {...p.datos.google} />}
 
+      {p.datos.direccion && <Ubicacion negocio={p.negocio} direccion={p.datos.direccion} enlace={p.datos.mapa} />}
+
       <div className="fx-ini-sec">
-        <span className="fx-lab">Horario y contacto</span>
+        <span className="fx-lab">Horario</span>
         <div className="fx-ini-info">{filas.map((f) => <div key={f.dias}><span>{f.dias}</span><b>{f.horas}</b></div>)}</div>
         <Redes instagram={p.datos.instagram} facebook={p.datos.facebook} negocio={p.negocio} />
-        {wa && <a className="fx-ini-wa" href={`https://wa.me/${wa.length === 10 ? `52${wa}` : wa}`} target="_blank" rel="noreferrer">Escríbenos por WhatsApp</a>}
       </div>
+      <Flotantes whatsapp={wa} facebook={p.datos.facebook} />
       {carta && (
         <CartaModal negocio={p.negocio} slug={p.slug} servicios={p.servicios} secciones={p.datos.secciones} populares={p.datos.populares}
           elegir={(id) => { cerrarCarta(); p.conServicio(id); }} cerrar={cerrarCarta} reservar={() => { cerrarCarta(); p.empezar(); }} />
