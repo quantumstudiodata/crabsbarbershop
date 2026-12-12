@@ -6047,6 +6047,25 @@ button.cp-pill:focus-visible { outline: 2px solid #2b3a47; outline-offset: 2px; 
 .cd-grp:first-child { margin-top: 2px; }
 .cd-fol { font: 500 11.5px var(--f-mono); color: var(--muted); margin-left: 4px; }
 .cd-am { color: var(--warn); }
+/* Corte: cómo se repartió (le toca, recibió, falta) y lo pendiente, un dato por renglón. */
+.cd-tb { --cd-cols: minmax(0, 1fr) 64px 70px 58px; display: grid; grid-template-columns: var(--cd-cols); column-gap: 6px; padding: 4px 0 2px; }
+.cd-hh { font: 500 9.5px var(--f-mono); letter-spacing: .1em; text-transform: uppercase; color: var(--faint); text-align: right; padding: 6px 0 2px; }
+.cd-fl { grid-column: 1 / -1; display: grid; grid-template-columns: var(--cd-cols); column-gap: 6px; row-gap: 3px; padding: 9px 0 10px; border-bottom: 1px solid rgba(43,58,71,.08); }
+.cd-fl:last-child { border-bottom: 0; }
+.cd-n { font-size: 14px; font-weight: 650; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.cd-x { text-align: right; font-weight: 650; font-size: 14px; white-space: nowrap; }
+.cd-x.cero { color: var(--faint); font-weight: 500; }
+.cd-li { grid-column: 1 / -1; display: grid; grid-template-columns: var(--cd-cols); column-gap: 6px; font-size: 12.5px; color: var(--muted); }
+.cd-li > span:first-child { grid-column: 1 / 3; }
+.cd-li b { font-weight: 500; text-align: right; color: var(--muted); white-space: nowrap; }
+.cd-li-t { display: block; }
+.cd-blk { padding: 4px 0 9px; border-bottom: 1px solid rgba(43,58,71,.08); display: grid; gap: 3px; }
+.cd-blk:last-child { border-bottom: 0; }
+.cd-blk .ct-r { padding-bottom: 2px; }
+.cd-li2 { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; font-size: 12.5px; color: var(--muted); }
+.cd-li2 small { display: block; font-size: 11.5px; color: var(--faint); }
+.cd-li2 b { font-weight: 500; white-space: nowrap; }
+@media (max-width: 360px) { .cd-tb { --cd-cols: minmax(0, 1fr) 56px 62px 52px; } }
 /* Corte: pregunta de cómo se le da a cada quien su propina con tarjeta. */
 .ct-prop { display: grid; gap: 6px; margin-top: 8px; font-size: 13px; color: var(--muted); }
 .ct-prop .pg-formas button { font-size: 13px; }

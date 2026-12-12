@@ -86,7 +86,7 @@ export async function entregarPendiente(_: { error?: string; ok?: number; mensaj
   if (monto > total) return { error: `Solo tiene ${formatoDinero(total)} pendientes.` };
   // Del dinero del negocio: hasta lo que esté pendiente de depositar, y ese pendiente baja lo mismo.
   const negocio = forma === "negocio" ? (await cuentaDuena(s.barberia.id)).saldo : 0;
-  if (forma === "negocio" && monto > negocio) return { error: negocio > 0 ? `Del dinero del negocio solo hay ${formatoDinero(negocio)} pendientes de depositar.` : "No hay dinero del negocio pendiente de depositar." };
+  if (forma === "negocio" && monto > negocio) return { error: negocio > 0 ? `Del dinero del fondo solo hay ${formatoDinero(negocio)} pendientes de depositar al negocio.` : "No hay dinero pendiente de depositar al negocio." };
   // Por transferencia se registra cuando sea y hasta lo que se debe: no toca la caja.
   // En efectivo sale de la caja abierta (sin tocar propinas); con la caja cerrada se guarda y se descuenta del fondo al abrirla.
   const caja = forma === "efectivo" ? await cajaDe(s) : null;
@@ -126,7 +126,7 @@ export async function entregarPendiente(_: { error?: string; ok?: number; mensaj
     }
     await registrar(tx, {
       barberiaId: s.barberia.id, usuarioId: s.usuario.id, tipo: "equipo",
-      accion: `${s.usuario.nombre} registró el pago de ${formatoDinero(monto)} a ${u.nombre} ${forma === "efectivo" ? (cerrada ? "en efectivo, con la caja cerrada (se descuenta al abrirla)" : "en efectivo, de la caja") : forma === "negocio" ? "con dinero del negocio (se descuenta de lo pendiente de depositar)" : "por transferencia"}`,
+      accion: `${s.usuario.nombre} registró el pago de ${formatoDinero(monto)} a ${u.nombre} ${forma === "efectivo" ? (cerrada ? "en efectivo, con la caja cerrada (se descuenta al abrirla)" : "en efectivo, de la caja") : forma === "negocio" ? "con dinero del fondo (se descuenta de lo pendiente de depositar al negocio)" : "por transferencia"}`,
       detalle: { comisiones: hechos.join(", "), quedaPendiente: total - monto || undefined, ...(forma === "negocio" ? { negocioPagoEquipo: { monto, nombre: u.nombre, quedaNegocio: negocio - monto } } : {}) },
     });
   }).catch((e) => { if (e instanceof Error && e.message === "cambio") return "cambio" as const; throw e; });

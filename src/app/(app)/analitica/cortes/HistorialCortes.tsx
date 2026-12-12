@@ -34,7 +34,7 @@ export type Corte = {
   correcciones?: { t: number; titulo: string; monto?: string; cambios?: { que: string; antes: string; ahora: string }[]; quien: string; cuando: string; motivo?: string }[];
   /** Lo que le tocó a cada quien de lo vendido en este turno y cómo le llegó. */
   reparto?: {
-    personas: { nombre: string; vendio: number; toca: number; caja: number; transf: number; pendiente: number; enTurno?: number; propEf?: number; propCaja?: number; propTransf?: number }[];
+    personas: { nombre: string; vendio: number; toca: number; caja: number; transf: number; pendiente: number; enTurno?: number; /** Lo que tomó del fondo (dinero para depositar al negocio). */ fondo?: number; propEf?: number; propCaja?: number; propTransf?: number }[];
     negocio: { vendio: number; toca: number; recibido: number; gastos: number; llevo: number; pendiente: number; depositado: number; deMas: number; propCaja?: number; enCaja?: number; conCuenta?: boolean; gastosTxt?: string };
   };
   /** Lo de la dueña en los cortes recientes (hasta este): pendiente o saldado y por qué. */
@@ -43,6 +43,8 @@ export type Corte = {
   historialEq?: { nombre: string; monto: number; dias?: string; saldado: boolean; nota: string }[];
   /** Lo que falta depositarle a la dueña de este corte y los anteriores. */
   faltaNeg?: number;
+  /** Lo que falta depositar, día por día, y lo que ya se bajó de esos días. */
+  negLineas?: { t: string; v: number }[];
   evidencias: { id: string; etiqueta: string; nombre: string; tipo: string }[];
   abrioId?: string;
   cobradores?: { id: string; nombre: string; avatar: string; efectivo: number }[];
@@ -228,87 +230,134 @@ function Detalle({ c, cerrar, ajustar }: { c: Corte | null; cerrar: () => void; 
   const propDeCaja = c.propinasEnt - c.propinasEfectivo;
   const caja = c.movimientos.filter((m) => !/^Propinas entregadas/.test(m.titulo));
   // La caja, renglón por renglón, con palabras: "Menos lo de Berenice", "Menos el gasto: garrafón".
-  const nombreDe = (m: Corte["movimientos"][number]) => m.titulo === "Pago al equipo" ? `Menos lo de ${m.detalle.replace(/^Comisión de /, "")}`
-    : m.titulo.startsWith("Negocio, ") ? "Menos el efectivo para depositar" : m.titulo === "Retiro de efectivo del negocio" ? "Menos el retiro de efectivo"
-    : m.titulo === "Gasto pagado con la caja" ? `Menos el gasto: ${m.detalle.toLowerCase()}` : m.titulo === "Pago anulado, el dinero regresó" ? "Más un pago anulado que regresó"
-    : m.titulo === "Dinero que se puso" ? `Más dinero que se puso: ${m.detalle.toLowerCase()}` : m.titulo === "Devolución" ? `Menos la devolución: ${m.detalle.toLowerCase()}` : `Menos ${m.detalle.toLowerCase()}`;
-  const subDe = (m: Corte["movimientos"][number]) => m.titulo === "Pago al equipo" ? "Comisión, de la caja" : m.titulo === "Gasto pagado con la caja" ? "Gasto pagado con la caja"
-    : m.titulo.startsWith("Negocio, ") ? "Lo del negocio, pendiente de depositar a su cuenta" : m.titulo === "Retiro de efectivo del negocio" ? m.detalle.replace(/^La dueña se llevó efectivo,?\s*/, "").replace(/^./, (x) => x.toUpperCase()) || "Efectivo que sacó" : "Movimientos";
-
-  // Cómo se le dio a cada quien: lo del equipo renglón por renglón y la cuenta de la dueña.
-  const rep = c.reparto && (c.reparto.personas.length > 0 || c.reparto.negocio.toca > 0) ? c.reparto : null;
-  const equipo: { t: string; sub: string; v: number; mu?: boolean }[] = [];
-  for (const p of rep?.personas ?? []) {
-    const fuera = (c.fueraCaja ?? []).filter((y) => y.nombre === p.nombre);
-    const atendido = (d?: string) => (d ? `de lo atendido ${d.includes(" al ") ? "del" : "el"} ${d}` : "");
-    if (p.caja) equipo.push({ t: p.nombre, sub: `Comisión, de la caja${p.vendio && p.caja > p.toca ? ". Incluye pagos pendientes de días anteriores" : !p.vendio ? ". Pagos pendientes de días anteriores" : ""}`, v: p.caja });
-    for (const y of fuera.filter((y) => y.como === "por transferencia")) equipo.push({ t: `${p.nombre}, por transferencia`, sub: `Comisión ${atendido(y.dias)}`.trim(), v: y.monto });
-    for (const y of fuera.filter((y) => y.como !== "por transferencia")) equipo.push({ t: `${p.nombre}, queda pendiente`, sub: `Comisión ${atendido(y.dias)}. Se le paga en el próximo corte`.replace("Comisión .", "Comisión."), v: y.monto, mu: true });
-    if (p.enTurno) equipo.push({ t: `${p.nombre}, durante el turno`, sub: "Comisión, de la caja", v: p.enTurno });
-    if (p.vendio && !p.caja && !fuera.length && !p.enTurno) equipo.push({ t: p.nombre, sub: "Su comisión de hoy se le paga en su fecha de pago", v: p.toca, mu: true });
-    if (p.propEf) equipo.push({ t: `${p.nombre}, propina`, sub: "Se la dejaron en efectivo y se le dio aparte", v: p.propEf });
-    if (p.propCaja) equipo.push({ t: `${p.nombre}, propina`, sub: "Se la dejaron con tarjeta; se le dio en efectivo de la caja", v: p.propCaja });
-    if (p.propTransf) equipo.push({ t: `${p.nombre}, propina`, sub: "Se la dejaron con tarjeta; se le manda por transferencia", v: p.propTransf });
+  // Lo que se apartó para el negocio se junta en un solo renglón.
+  const cajaRen: { s: string; t: string; sub?: string; v: number }[] = [];
+  for (const m of caja) {
+    const cerrada = m.cerrada ? "Con la caja cerrada" : undefined;
+    if (m.titulo.startsWith("Negocio, ")) {
+      const ya = cajaRen.find((x) => x.t === "Menos lo del negocio");
+      if (ya) { ya.v += Math.abs(m.monto); continue; }
+      cajaRen.push({ s: "-", t: "Menos lo del negocio", sub: "Para depositar", v: Math.abs(m.monto) });
+      continue;
+    }
+    const t = m.titulo === "Pago al equipo" ? `Menos lo de ${m.detalle.replace(/^Comisión de /, "")}` : m.titulo === "Retiro de efectivo del negocio" ? "Menos el efectivo que se sacó"
+      : m.titulo === "Gasto pagado con la caja" ? "Menos un gasto" : m.titulo === "Pago anulado, el dinero regresó" ? "Más un pago anulado que regresó"
+      : m.titulo === "Dinero que se puso" ? "Más dinero que se puso" : m.titulo === "Devolución" ? "Menos una devolución" : `Menos ${m.detalle.toLowerCase()}`;
+    const sub = m.titulo === "Gasto pagado con la caja" || m.titulo === "Dinero que se puso" || m.titulo === "Devolución" ? m.detalle.replace(/^./, (x) => x.toUpperCase())
+      : m.titulo === "Retiro de efectivo del negocio" ? m.detalle.replace(/^La dueña se llevó efectivo,?\s*/, "").replace(/^./, (x) => x.toUpperCase()) || undefined : undefined;
+    cajaRen.push({ s: m.monto < 0 ? "-" : "+", t, sub: [sub, cerrada].filter(Boolean).join(". ") || undefined, v: Math.abs(m.monto) });
   }
-  const duena: { t: string; sub?: string; v: number; am?: boolean }[] = [];
+
+  // Cómo se repartió: a cada quien cuánto le toca, cuánto recibió y cuánto falta, con un renglón por cada forma en que lo recibió.
+  const rep = c.reparto && (c.reparto.personas.length > 0 || c.reparto.negocio.toca > 0) ? c.reparto : null;
+  type Linea = { t: string; v?: number; col?: "rec" | "falta" };
+  const filas: { n: string; toca: number; rec: number; falta: number; lineas: Linea[] }[] = [];
+  const yaPagado: { t: string; sub: string; v: number }[] = [];
+  const saldadoEq = (nombre: string, dias?: string) => (c.historialEq ?? []).some((h) => h.saldado && h.nombre === nombre && (h.dias ?? "") === (dias ?? ""));
+  const delDia = (d?: string) => (d ? ` del ${d}` : "");
+  for (const p of rep?.personas ?? []) {
+    const pend = (c.fueraCaja ?? []).filter((y) => y.nombre === p.nombre && y.como === "para el próximo corte" && (!y.origen || y.origen === c.id));
+    const pendHoy = pend.filter((y) => !saldadoEq(y.nombre, y.dias)).reduce((a, y) => a + y.monto, 0);
+    const despues = pend.filter((y) => saldadoEq(y.nombre, y.dias)).reduce((a, y) => a + y.monto, 0);
+    const fuentes: [string, number][] = [["De la caja", p.caja], ["Por transferencia", p.transf], ["Durante el turno, de la caja", p.enTurno ?? 0], ["Del dinero del fondo", p.fondo ?? 0]];
+    const lineas: Linea[] = [];
+    if (p.vendio > 0) {
+      const falta = Math.min(p.toca, pendHoy), rec = p.toca - falta;
+      // Lo que se le dio de más que su parte de hoy son pagos pendientes de días anteriores.
+      let sobra = Math.max(0, fuentes.reduce((a, x) => a + x[1], 0) + despues - rec);
+      for (const [t, v] of fuentes) {
+        const viejo = Math.min(v, sobra); sobra -= viejo;
+        if (v - viejo > 0) lineas.push({ t, v: v - viejo });
+        if (viejo > 0) yaPagado.push({ t: p.nombre, sub: `Pendiente de días anteriores. ${t.replace("Del dinero del fondo", "Del fondo")}`, v: viejo });
+      }
+      if (despues) lineas.push({ t: "Se le pagó después", v: despues });
+      if (falta) lineas.push({ t: "Se le paga después", v: falta, col: "falta" });
+      // Si no quedó ningún registro de cómo se le dio una parte, no se da por recibida.
+      const explicado = lineas.reduce((a, l) => a + (l.col === "falta" ? 0 : l.v ?? 0), 0);
+      const sinRegistro = Math.max(0, rec - explicado);
+      // En cortes de antes de llevar la cuenta no se guardaba cómo se le daba a cada quien.
+      const antes = !rep?.negocio.conCuenta;
+      if (sinRegistro) lineas.push(antes ? { t: "Sin detalle, de antes de llevar la cuenta", v: sinRegistro } : { t: "No quedó registrado cómo se le dio", v: sinRegistro, col: "falta" });
+      const hueco = antes ? 0 : sinRegistro;
+      filas.push({ n: p.nombre, toca: p.toca, rec: rec - hueco, falta: falta + hueco, lineas });
+    } else {
+      for (const [t, v] of fuentes) if (v > 0) yaPagado.push({ t: p.nombre, sub: `Pendiente de días anteriores. ${t.replace("Del dinero del fondo", "Del fondo")}`, v });
+    }
+    if (p.propEf) (p.vendio > 0 ? lineas : []).push({ t: `Propina en efectivo, aparte: ${$(p.propEf)}` });
+    if (p.propCaja) (p.vendio > 0 ? lineas : []).push({ t: `Propina con tarjeta, se le dio de la caja: ${$(p.propCaja)}` });
+    if (p.propTransf) (p.vendio > 0 ? lineas : []).push({ t: `Propina con tarjeta, por transferencia: ${$(p.propTransf)}` });
+  }
+  for (const y of (c.fueraCaja ?? []).filter((y) => y.como === "para el próximo corte" && y.origen === c.id && saldadoEq(y.nombre, y.dias)))
+    if (!filas.some((f) => f.n === y.nombre)) yaPagado.push({ t: y.nombre, sub: `Comisión${delDia(y.dias)}. Se le pagó después`, v: y.monto });
   if (rep) {
     const n = rep.negocio, prop = n.propCaja ?? 0, enCaja = n.enCaja ?? 0;
-    if (n.recibido + prop) duena.push({ t: "Ya en la cuenta del negocio", sub: `Ventas con transferencia o tarjeta ${$(n.recibido)}${prop ? `, y ${$(prop)} de propinas con tarjeta, porque a quien se la dejaron se le pagó en efectivo de la caja` : ""}`, v: n.recibido + prop });
-    if (n.deMas > 0) duena.push({ t: "De eso, es del equipo", sub: "A la cuenta llegó más de lo que le toca al negocio: se le paga al equipo por transferencia o en el próximo corte", v: n.deMas });
-    if (n.gastos) duena.push({ t: "Menos los gastos", sub: `${n.gastosTxt ? `${n.gastosTxt.replace(/^./, (x) => x.toUpperCase())}, pagado` : "Pagados"} con la caja`, v: n.gastos });
-    if (n.llevo) duena.push({ t: "Retiros de efectivo", sub: "Efectivo que se sacó de la caja durante el día", v: n.llevo });
-    if (enCaja) duena.push({ t: "Efectivo para depositar", sub: "Sale de la caja y queda pendiente de depositar a la cuenta del negocio", v: enCaja, am: true });
     const debe = Math.max(0, n.pendiente - enCaja);
-    const pagoAtrasado = rep.personas.some((p) => p.caja > p.toca);
-    if (debe) duena.push({ t: "Falta por depositar, no hubo efectivo", sub: pagoAtrasado ? "El efectivo se usó para pagos pendientes del equipo" : "No alcanzó el efectivo de la caja", v: debe, am: true });
-    // Cortes de antes de que se llevara la cuenta de lo de la dueña: lo demás se queda sin desglose.
-    const resto = n.toca - (n.recibido + prop - n.deMas) - n.gastos - n.llevo - enCaja - debe;
-    if (!n.conCuenta && resto > 0) duena.push({ t: "Lo demás", sub: "Este corte es de antes de que se llevara la cuenta de los depósitos", v: resto });
+    const quedo = enCaja + debe;
+    // Lo que sigue sin depositarse de este corte (si ya se depositó, se dice).
+    const falta = Math.min(quedo, c.historialNeg?.find((x) => x.id === c.id)?.pendiente ?? quedo);
+    const banco = n.recibido + prop - n.deMas;
+    const lineas: Linea[] = [];
+    if (banco > 0) lineas.push({ t: "Ya en el banco", v: banco });
+    if (n.deMas > 0) {
+      const quienes = filas.filter((f) => f.lineas.some((l) => l.t === "Del dinero del fondo" || l.col === "falta")).map((f) => f.n);
+      lineas.push({ t: `Llegaron ${$(n.recibido + prop)}, pero ${$(n.deMas)} ${quienes.length === 1 ? `eran de ${quienes[0]}` : "eran del equipo"}` });
+    }
+    if (n.gastos) lineas.push({ t: "Gastos pagados con la caja", v: n.gastos });
+    if (n.llevo) lineas.push({ t: "Efectivo que se sacó de la caja", v: n.llevo });
+    if (quedo - falta > 0) lineas.push({ t: "Ya depositado", v: quedo - falta });
+    if (falta > 0) lineas.push({ t: debe && !enCaja ? "Por depositar, no hubo efectivo" : "Para depositar", v: falta, col: "falta" });
+    const resto = n.toca - banco - n.gastos - n.llevo - quedo;
+    if (!n.conCuenta && resto > 0) lineas.push({ t: "Lo demás, de antes de llevar la cuenta", v: resto });
+    filas.push({ n: "Negocio", toca: n.toca, rec: n.toca - falta, falta, lineas });
   }
+  const porPagar = (c.fueraCaja ?? []).filter((y) => y.como === "para el próximo corte" && !saldadoEq(y.nombre, y.dias));
+  const totPagar = porPagar.reduce((a, y) => a + y.monto, 0);
+  const Num = ({ v, am }: { v: number; am?: boolean }) => <span className={`cd-x num ${v === 0 ? "cero" : ""} ${am && v ? "cd-am" : ""}`}>{$(v)}</span>;
   return (
     <Modal abierto cerrar={cerrar} etiqueta={`Folio ${c.folio}`} titulo={`Corte de caja, ${estado}`}>
       <div className="pila-chica cd">
-        <p className="ct-ins">{c.dia}, {c.horario}.{c.cerro.nombre ? ` Cerró ${primer(c.cerro.nombre)}.` : ""}</p>
-        <span className="cd-t">Lo que se vendió</span>
+        <p className="ct-ins">{c.dia}, {c.horario}.{c.cerro.nombre ? <><br />Cerró {primer(c.cerro.nombre)}.</> : ""}</p>
+        <span className="cd-t">1. Lo que se vendió</span>
         <div className="ct-hoja">
-          {c.metodos.filter((m) => m.total > 0 || m.metodo === "Efectivo").map((m) => <Rg key={m.metodo} t={m.metodo === "Efectivo" ? "En efectivo" : m.metodo} sub={m.metodo === "Efectivo" ? "Entró a la caja" : "Llegó a la cuenta del negocio"} v={$(m.total)} />)}
+          {c.metodos.filter((m) => m.total > 0 || m.metodo === "Efectivo").map((m) => <Rg key={m.metodo} t={m.metodo === "Efectivo" ? "En efectivo" : m.metodo === "Transferencia" ? "Por transferencia" : m.metodo} sub={m.metodo === "Efectivo" ? "A la caja" : "Al banco"} v={$(m.total)} />)}
           <Rg t="Total vendido" v={$(c.total)} cls="tot" />
         </div>
         {rep && (
           <>
-            <span className="cd-t">A quién le toca</span>
+            <span className="cd-t">2. Cómo se repartió</span>
             <div className="ct-hoja">
-              {rep.personas.filter((p) => p.vendio > 0).map((p) => <Rg key={p.nombre} t={p.nombre} sub={`${Math.round((p.toca / p.vendio) * 100)}% de lo que vendió, ${$(p.vendio)}`} v={$(p.toca)} />)}
-              <Rg t="Negocio" sub="Lo que queda de lo vendido" v={$(rep.negocio.toca)} />
-            </div>
-            <span className="cd-t">Cómo recibió cada quien su parte</span>
-            <div className="ct-hoja">
-              {equipo.length > 0 && <span className="cd-grp">Equipo</span>}
-              {equipo.map((x, i) => <Rg key={`e${i}`} t={x.t} sub={x.sub} v={$(x.v)} cls={x.mu ? "mu" : ""} />)}
-              <span className="cd-grp">Negocio</span>
-              {duena.map((x, i) => <Rg key={`d${i}`} t={x.t} sub={x.sub} v={x.am ? <span className="cd-am">{$(x.v)}</span> : $(x.v)} />)}
-              <Rg t="Total del negocio" v={$(rep.negocio.toca)} cls="tot" />
+              <div className="cd-tb">
+                <span /><span className="cd-hh">Le toca</span><span className="cd-hh">Recibió</span><span className="cd-hh">Falta</span>
+                {filas.map((f) => (
+                  <div key={f.n} className="cd-fl">
+                    <b className="cd-n">{f.n}</b><span className="cd-x num">{$(f.toca)}</span><span className="cd-x num">{$(f.rec)}</span><Num v={f.falta} am />
+                    {f.lineas.map((l, i) => l.v === undefined
+                      ? <span key={i} className="cd-li cd-li-t">{l.t}</span>
+                      : <span key={i} className="cd-li"><span>{l.t}</span>{l.col === "falta" ? <><span /><b className="num">{$(l.v)}</b></> : <><b className="num">{$(l.v)}</b><span /></>}</span>)}
+                  </div>
+                ))}
+              </div>
             </div>
           </>
         )}
-        <span className="cd-t">La caja</span>
+        <span className="cd-t">{rep ? "3." : "2."} La caja</span>
         <div className="ct-hoja">
           {(() => {
             // Lo registrado con la caja cerrada ya estaba en lo que se contó al abrir: el fondo es lo de antes de esos movimientos.
             const antes = caja.filter((m) => m.cerrada).reduce((a, m) => a + m.monto, 0);
             const corregido = c.correccion?.fondoAntes !== undefined ? `Corregido, antes ${$(c.correccion.fondoAntes)}` : "";
-            return <Rg t="Fondo con el que abrió" sub={[antes ? `Al abrir se contaron ${$(c.fondo + antes)}, ya con lo que pasó con la caja cerrada` : "", corregido].filter(Boolean).join(". ") || undefined} v={$(c.fondo)} />;
+            return <Rg t="Abrió con" sub={[antes ? `Al abrir se contaron ${$(c.fondo + antes)}, ya con lo que pasó con la caja cerrada` : "", corregido].filter(Boolean).join(". ") || undefined} v={$(c.fondo)} />;
           })()}
           <Rg s="+" t="Más el efectivo vendido" v={$(c.ventasEfectivo)} />
-          {caja.map((m, i) => <Rg key={i} s={m.monto < 0 ? "-" : "+"} t={nombreDe(m)} sub={`${subDe(m)}${m.cerrada ? ", con la caja cerrada" : ""}, ${m.hora}`} v={$(Math.abs(m.monto))} />)}
+          {cajaRen.map((m, i) => <Rg key={i} s={m.s} t={m.t} sub={m.sub} v={$(m.v)} />)}
           {propDeCaja > 0 && <Rg s="-" t="Menos propinas con tarjeta" sub="Se dieron en efectivo de la caja" v={$(propDeCaja)} />}
-          <Rg s="=" t="Debía quedar" v={$(c.esperado)} cls="tot" />
+          <Rg t="Debía quedar" v={$(c.esperado)} cls="tot" />
           {(() => {
             // Dinero que apareció o faltó después de cerrar (lo de pagos y fondo ya está en las cuentas de arriba).
             const otro = (c.ajustado ?? 0) - (c.correccion?.dif ?? 0);
             return otro ? <Rg t={otro < 0 ? "Faltó después del corte" : "Apareció después del corte"} sub="Se registró después, ver Correcciones abajo" v={$(Math.abs(otro))} /> : null;
           })()}
-          <Rg t="Se contó" sub={dif === 0 ? "Cuadró" : estado.replace(/^./, (x) => x.toUpperCase())} v={$(c.contado)} />
+          <Rg t="Se contó" sub={dif === 0 ? "Cuadró" : estado.replace(/^./, (x) => x.toUpperCase())} v={$(c.contado)} cls="mu" />
         </div>
         {c.otrosEgresos.length > 0 && (
           <>
@@ -316,15 +365,29 @@ function Detalle({ c, cerrar, ajustar }: { c: Corte | null; cerrar: () => void; 
             <div className="ct-hoja">{c.otrosEgresos.map((g, i) => <Rg key={i} t={g.concepto} sub={`${g.metodo}, no sale de la caja`} v={$(g.monto)} />)}</div>
           </>
         )}
-        {((c.historialNeg?.length ?? 0) > 0 || (c.historialEq?.length ?? 0) > 0) && (
+        {rep && (
           <>
-            <span className="cd-t">Pendientes de los últimos días</span>
+            <span className="cd-t">4. Lo que queda pendiente</span>
             <div className="ct-hoja">
-              {(c.historialNeg?.length ?? 0) > 0 && <span className="cd-grp">Depósitos del negocio</span>}
-              {c.historialNeg?.map((x) => <Rg key={x.id} cls={x.pendiente ? "" : "mu"} t={<>{x.dia} <span className="cd-fol">{x.folio}</span></>} sub={x.nota} v={x.pendiente ? <span className="cd-am">{$(x.pendiente)}</span> : $(x.monto)} />)}
-              {(c.historialNeg?.length ?? 0) > 0 && <Rg t="Falta depositar" v={<span className="cd-am">{$(c.faltaNeg ?? 0)}</span>} cls="tot" />}
-              {(c.historialEq?.length ?? 0) > 0 && <span className="cd-grp">Pagos al equipo</span>}
-              {c.historialEq?.map((x, i) => <Rg key={`q${i}`} cls={x.saldado ? "mu" : ""} t={x.nombre} sub={`${x.dias ? `Comisión ${x.dias.includes(" al ") ? "del" : "del"} ${x.dias}. ` : ""}${x.nota}`} v={x.saldado ? $(x.monto) : <span className="cd-am">{$(x.monto)}</span>} />)}
+              {c.faltaNeg !== undefined && (
+                <div className="cd-blk">
+                  <Rg t="Por depositar al negocio" v={c.faltaNeg ? <span className="cd-am">{$(c.faltaNeg)}</span> : $(0)} cls={c.faltaNeg ? "" : "mu"} />
+                  {c.faltaNeg ? (c.negLineas ?? []).map((l, i) => <span key={i} className="cd-li2"><span>{l.t}</span><b className="num">{l.v < 0 ? "−" : ""}{$(Math.abs(l.v))}</b></span>)
+                    : <span className="cd-li2"><span>No hay nada pendiente</span></span>}
+                </div>
+              )}
+              <div className="cd-blk">
+                <Rg t="Por pagar al equipo" v={totPagar ? <span className="cd-am">{$(totPagar)}</span> : $(0)} cls={totPagar ? "" : "mu"} />
+                {totPagar ? porPagar.map((y, i) => <span key={i} className="cd-li2"><span>{y.nombre}, comisión{delDia(y.dias)}</span><b className="num">{$(y.monto)}</b></span>)
+                  : <span className="cd-li2"><span>Nadie tiene pendiente</span></span>}
+                {totPagar > 0 && <span className="cd-li2"><span>En el próximo corte o por transferencia</span></span>}
+              </div>
+              {yaPagado.length > 0 && (
+                <div className="cd-blk">
+                  <Rg t="Ya pagado" v={$(yaPagado.reduce((a, y) => a + y.v, 0))} cls="mu" />
+                  {yaPagado.map((y, i) => <span key={i} className="cd-li2"><span>{y.t}<small>{y.sub}</small></span><b className="num">{$(y.v)}</b></span>)}
+                </div>
+              )}
             </div>
           </>
         )}

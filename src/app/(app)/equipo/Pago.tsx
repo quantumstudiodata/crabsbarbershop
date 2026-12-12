@@ -160,7 +160,7 @@ function FormEntrega({ p, total, cajaAbierta, efectivo, negocio, cerrar }: { p: 
   const unEnvio = useUnEnvio(guardando);
   useEffect(() => { if (e?.ok) { avisarGuardado(e.mensaje); cerrar(); } }, [e?.ok, e?.mensaje, cerrar]);
   const ayuda = forma === "transferencia" ? "No toca la caja. Queda como pagado desde la cuenta."
-    : forma === "negocio" ? `Lo tomó del dinero que se tiene para depositar al negocio. No toca la caja y lo pendiente de depositar baja lo mismo (hoy ${formatoDinero(negocio)}).`
+    : forma === "negocio" ? `Lo tomó del fondo, del dinero que se tiene para depositar al negocio. No toca la caja y lo pendiente de depositar baja lo mismo (hoy ${formatoDinero(negocio)}).`
     : !cajaAbierta ? "La caja está cerrada: se guarda y se descuenta del fondo cuando alguien la abra."
     : deCaja < total ? `En la caja hay ${formatoDinero(deCaja)} que se pueden usar. Lo demás puede ir por transferencia.` : "Sale de la caja abierta.";
   return (
@@ -176,7 +176,7 @@ function FormEntrega({ p, total, cajaAbierta, efectivo, negocio, cerrar }: { p: 
           <div className="pg-formas" role="radiogroup" aria-label="Cómo se le pagó">
             <button type="button" role="radio" aria-checked={forma === "efectivo"} className={forma === "efectivo" ? "on" : ""} disabled={deCaja === 0} onClick={() => cambiar("efectivo")}>Efectivo de la caja</button>
             <button type="button" role="radio" aria-checked={forma === "transferencia"} className={forma === "transferencia" ? "on" : ""} onClick={() => cambiar("transferencia")}>Transferencia</button>
-            {negocio > 0 && <button type="button" role="radio" aria-checked={forma === "negocio"} className={forma === "negocio" ? "on" : ""} onClick={() => cambiar("negocio")}>Dinero del negocio</button>}
+            {negocio > 0 && <button type="button" role="radio" aria-checked={forma === "negocio"} className={forma === "negocio" ? "on" : ""} onClick={() => cambiar("negocio")}>Dinero del fondo</button>}
           </div>
         </div>
         <p className="ayuda-txt" style={{ margin: 0 }}>{ayuda}</p>

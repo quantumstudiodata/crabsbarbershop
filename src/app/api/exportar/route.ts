@@ -131,7 +131,7 @@ async function loDuena(bId: string, desde: string, hasta: string, zona: string):
       const d = dep.get(x.id);
       const cubre = d ? d.cubre.map((y) => `${folios.get(y.turnoId ?? "") ?? "corte"} (${diaCorte(y.turnoId)}) ${formatoDinero(y.monto)}`).join(", ") : "";
       // Lo que bajó lo pendiente sin depósito: lo que Titular dio por saldado y lo que se usó para pagarle a alguien del equipo.
-      const que = x.tipo === "saldado" ? "Dado por saldado (no llegó al banco)" : x.tipo === "pago_equipo" ? "Pago al equipo con dinero del negocio" : "Depósito al negocio";
+      const que = x.tipo === "saldado" ? "Dado por saldado (no llegó al banco)" : x.tipo === "pago_equipo" ? "Pago al equipo con dinero del fondo" : "Depósito al negocio";
       renglones.push({ orden: `${dia} ${horaCorta(x.creadoEn, zona)}`, fila: [dia, horaCorta(x.creadoEn, zona), x.anuladoEn ? `${que}, anulado, no cuenta` : que, "", "", pesos(x.anuladoEn ? 0 : x.monto),
         x.anuladoEn ? `Registró ${quien(x.usuarioId)}; anuló ${quien(x.anuladoPor)}. Era de ${formatoDinero(x.monto)}` : `Registró ${quien(x.usuarioId)}. Cubre: ${cubre}`] });
     }

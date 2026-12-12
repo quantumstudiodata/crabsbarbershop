@@ -4,6 +4,7 @@ import { cobradoresDe } from "@/lib/faltantes";
 import { ajustesDeTurnos, detalleCortes, metodosActivos, turnosCerrados } from "@/lib/datos";
 import { db, schema } from "@/lib/db";
 import { cuentaDuena } from "@/lib/duena";
+import { DINERO_NEGOCIO } from "@/lib/equipo";
 import { diasCortos, fechaCorta, fechaLarga, fechaLocal, horaCorta } from "@/lib/fechas";
 import { formatoDinero } from "@/lib/money";
 import type { Corte } from "./HistorialCortes";
@@ -68,7 +69,8 @@ export async function armarCortes(barberiaId: string, turnos: Turno[], o: { zona
     });
   };
   // Lo que vendió y le tocó a cada quien en cada turno, y lo que quedó pendiente para la dueña.
-  const [porPersona, acumulados, cuentaNeg, propinasP] = await Promise.all([
+  const desdeT = new Date(Math.min(...turnos.map((c) => c.abiertoEn.getTime())));
+  const [porPersona, acumulados, cuentaNeg, propinasP, delFondo] = await Promise.all([
     db.select({ turnoId: schema.ventas.turnoId, barberoId: schema.conceptos.barberoId, vendio: sql<number>`coalesce(sum(${schema.conceptos.precioCobrado}),0)::int`, toca: sql<number>`coalesce(sum(${schema.conceptos.comision}),0)::int` })
       .from(schema.conceptos).innerJoin(schema.ventas, eq(schema.ventas.id, schema.conceptos.ventaId))
       .where(and(eq(schema.ventas.barberiaId, barberiaId), inArray(schema.ventas.turnoId, ids), eq(schema.ventas.estado, "pagada")))
@@ -81,6 +83,10 @@ export async function armarCortes(barberiaId: string, turnos: Turno[], o: { zona
       .from(schema.propinas).innerJoin(schema.ventas, eq(schema.ventas.id, schema.propinas.ventaId))
       .where(and(eq(schema.ventas.barberiaId, barberiaId), inArray(schema.ventas.turnoId, ids), eq(schema.ventas.estado, "pagada")))
       .groupBy(schema.ventas.turnoId, schema.propinas.barberoId, schema.propinas.esEfectivo),
+    // Lo que alguien del equipo tomó del fondo (el dinero que se tiene para depositar al negocio) durante el turno.
+    db.select({ barberoId: schema.pagosComision.barberoId, monto: schema.pagosComision.monto, creadoEn: schema.pagosComision.creadoEn }).from(schema.pagosComision)
+      .where(and(eq(schema.pagosComision.barberiaId, barberiaId), eq(schema.pagosComision.tipo, "pago"), like(schema.pagosComision.nota, `${DINERO_NEGOCIO}:%`),
+        sql`${schema.pagosComision.monto} > 0`, gte(schema.pagosComision.creadoEn, desdeT))),
   ]);
   // Correcciones después del corte (pagos modificados o fondo corregido). Lo registrado no se borra; aquí se muestra lo último.
   const mods = await db.select({ creadoEn: schema.historial.creadoEn, detalle: schema.historial.detalle, usuario: schema.usuarios.nombre }).from(schema.historial)
@@ -164,8 +170,9 @@ export async function armarCortes(barberiaId: string, turnos: Turno[], o: { zona
           const propTar = deEsta.filter((y) => !y.efectivo).reduce((a, y) => a + y.monto, 0);
           const entregada = movs.filter((m) => m.tipo === "retiro" && esPropinaEntregada(m.concepto) && m.concepto.endsWith(` ${nombre}`)).reduce((a, m) => a + m.monto, 0);
           const propCaja = Math.min(propTar, Math.max(0, entregada - propEf));
-          return { nombre, vendio: x.vendio, toca: x.toca, caja, transf, pendiente, enTurno, propEf, propCaja, propTransf: Math.max(0, propTar - propCaja) };
-        }).filter((p) => p.vendio || p.caja || p.transf || p.pendiente || p.enTurno || p.propEf || p.propCaja || p.propTransf);
+          const fondo = c.cerradoEn ? delFondo.filter((y) => persona(y.barberoId).nombre.split(" ")[0] === nombre && y.creadoEn >= c.abiertoEn && y.creadoEn.getTime() <= c.cerradoEn!.getTime() + 5 * 60000).reduce((a, y) => a + y.monto, 0) : 0;
+          return { nombre, vendio: x.vendio, toca: x.toca, caja, transf, pendiente, enTurno, fondo, propEf, propCaja, propTransf: Math.max(0, propTar - propCaja) };
+        }).filter((p) => p.vendio || p.caja || p.transf || p.pendiente || p.enTurno || p.fondo || p.propEf || p.propCaja || p.propTransf);
         const total = metodos.reduce((a, x) => a + x.total, 0);
         const toca = Math.max(0, total - personas.reduce((a, x) => a + x.toca, 0));
         const recibido = total - efectivo;
