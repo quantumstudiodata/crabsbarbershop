@@ -299,8 +299,11 @@ function Detalle({ c, cerrar, ajustar }: { c: Corte | null; cerrar: () => void; 
     const lineas: Linea[] = [];
     if (banco > 0) lineas.push({ t: "Ya en el banco", v: banco });
     if (n.deMas > 0) {
-      const quienes = filas.filter((f) => f.lineas.some((l) => l.t === "Del dinero del fondo" || l.col === "falta")).map((f) => f.n);
-      lineas.push({ t: `Llegaron ${$(n.recibido + prop)}, pero ${$(n.deMas)} ${quienes.length === 1 ? `eran de ${quienes[0]}` : "eran del equipo"}` });
+      // Se dice el nombre solo si lo que le faltó a esa persona (o se le dio del fondo) es justo lo que llegó de más.
+      const suyo = (f: (typeof filas)[number]) => f.lineas.filter((l) => l.t === "Del dinero del fondo" || l.col === "falta").reduce((a, l) => a + (l.v ?? 0), 0);
+      const quienes = filas.filter((f) => suyo(f) > 0);
+      const nombre = quienes.length === 1 && suyo(quienes[0]) === n.deMas ? quienes[0].n : null;
+      lineas.push({ t: `Llegaron ${$(n.recibido + prop)}, pero ${$(n.deMas)} ${nombre ? `eran de ${nombre}` : "eran del equipo"}` });
     }
     if (n.gastos) lineas.push({ t: "Gastos pagados con la caja", v: n.gastos });
     if (n.llevo) lineas.push({ t: "Efectivo que se sacó de la caja", v: n.llevo });
