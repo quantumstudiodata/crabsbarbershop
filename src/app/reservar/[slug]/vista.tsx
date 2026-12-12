@@ -26,12 +26,15 @@ export async function VistaReservar({ slug, desde, servicio, abrirCarta = false 
       </main>
     );
   }
-  const [carta, equipo, [cal], [buena]] = await Promise.all([
+  const [carta, equipo, [cal], [buena], propias] = await Promise.all([
     cargarCarta(b),
     equipoAgenda(b.id),
     // Para el inicio: calificación de los clientes y una reseña reciente buena, sin el nombre de quien la escribió.
     db.select({ n: sql<number>`count(*)::int`, prom: sql<number>`coalesce(avg(${schema.resenas.calificacion}), 0)::float` }).from(schema.resenas).where(eq(schema.resenas.barberiaId, b.id)),
     db.select({ c: schema.resenas.comentario }).from(schema.resenas).where(and(eq(schema.resenas.barberiaId, b.id), gte(schema.resenas.calificacion, 4), ne(schema.resenas.comentario, ""))).orderBy(desc(schema.resenas.creadoEn)).limit(1),
+    // Reseñas dejadas en esta página que el negocio ya publicó.
+    db.select({ id: schema.resenasPagina.id, nombre: schema.resenasPagina.nombre, texto: schema.resenasPagina.comentario }).from(schema.resenasPagina)
+      .where(and(eq(schema.resenasPagina.barberiaId, b.id), eq(schema.resenasPagina.estado, "publicada"))).orderBy(desc(schema.resenasPagina.creadoEn)).limit(30),
   ]);
   const elegido = carta.servicios.some((s) => s.id === servicio) ? servicio : undefined;
   // Para que Apple Pay y Google Pay aparezcan en el formulario de pago.
@@ -49,7 +52,7 @@ export async function VistaReservar({ slug, desde, servicio, abrirCarta = false 
       enLinea={cobraEnLinea(b) ? { llave: process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY!, cuenta: b.stripeCuenta! } : null}
       regreso={regreso}
       inicio={{ horario: b.horario, cerrados: b.diasCerrados ?? [], zona: b.zonaHoraria, whatsapp: b.whatsapp, resenas: cal?.n ? { promedio: cal.prom, n: cal.n, comentario: (buena?.c ?? "").slice(0, 160) } : null,
-        secciones: carta.secciones, populares: carta.populares, instagram: config.instagram, facebook: config.facebook, tiktok: config.tiktok || ubicacionFija(b.slug!).tiktok, google: resenasGoogle(b.slug!), fotos: galeria(b.slug!),
+        secciones: carta.secciones, populares: carta.populares, instagram: config.instagram, facebook: config.facebook, tiktok: config.tiktok || ubicacionFija(b.slug!).tiktok, google: resenasGoogle(b.slug!), propias, fotos: galeria(b.slug!),
         direccion: config.direccion || ubicacionFija(b.slug!).direccion, mapa: config.direccion ? "" : ubicacionFija(b.slug!).mapa }}
     />
     </>

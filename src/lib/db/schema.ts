@@ -906,6 +906,26 @@ export const resenas = pgTable(
   (t) => [uniqueIndex("resenas_venta_uq").on(t.ventaId), index("resenas_barberia_idx").on(t.barberiaId, t.creadoEn)],
 );
 
+// Reseñas que deja cualquier persona desde la página de reservaciones (sin venta ni cita).
+// Entran como "pendiente" y salen en la página cuando alguien del negocio las publica.
+export const resenasPagina = pgTable(
+  "resenas_pagina",
+  {
+    id: id(),
+    barberiaId: barberiaId(),
+    nombre: text("nombre").notNull(),
+    comentario: text("comentario").notNull(),
+    // pendiente | publicada | oculta
+    estado: text("estado").notNull().default("pendiente"),
+    // Huella del origen (no la dirección IP) para frenar envíos repetidos.
+    origen: text("origen").notNull().default(""),
+    revisadaPor: uuid("revisada_por").references(() => usuarios.id),
+    revisadaEn: timestamp("revisada_en", { withTimezone: true }),
+    creadoEn: creadoEn(),
+  },
+  (t) => [index("resenas_pagina_barberia_idx").on(t.barberiaId, t.estado, t.creadoEn)],
+);
+
 // Pagos en línea con Stripe: anticipos de citas y cobros con QR. Nunca se guardan datos de tarjetas:
 // solo el identificador del intento de pago de Stripe, el monto y la marca y terminación que Stripe reporta.
 // Un pago cuenta únicamente cuando llega el aviso verificado de Stripe (webhook).

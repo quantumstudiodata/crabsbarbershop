@@ -54,6 +54,23 @@ export async function responderResena(form: FormData) {
   volver(regreso, { aviso: "guardado" });
 }
 
+/** Publica u oculta una reseña que dejaron en la página de reservaciones. Nada se borra: oculta deja de verse en la página. */
+export async function revisarResenaPagina(form: FormData) {
+  const s = await requerirSesion("resenas.responder");
+  const regreso = "/clientes/resenas";
+  if (s.vista) volver(regreso, { error: "En la vista previa no se guardan cambios." });
+  const id = texto(form, "id", 40);
+  const estado = texto(form, "estado", 20);
+  if (estado !== "publicada" && estado !== "oculta") volver(regreso, { error: "Elige publicar u ocultar." });
+  const r = await db.update(schema.resenasPagina).set({ estado, revisadaPor: s.usuario.id, revisadaEn: new Date() })
+    .where(and(eq(schema.resenasPagina.id, id), eq(schema.resenasPagina.barberiaId, s.barberia.id))).returning({ nombre: schema.resenasPagina.nombre });
+  if (!r.length) volver(regreso, { error: "No se encontró esa reseña." });
+  await registrar(db, { barberiaId: s.barberia.id, usuarioId: s.usuario.id, tipo: "ajuste", accion: `${s.usuario.nombre} ${estado === "publicada" ? "publicó" : "ocultó"} la reseña de ${r[0].nombre} en la página de reservaciones` });
+  revalidatePath("/clientes/resenas");
+  revalidatePath("/reservar/[slug]", "page");
+  volver(regreso, { aviso: "guardado" });
+}
+
 /**
  * Con pagos automáticos: marca como pagada una comisión pendiente de entregar sin esperar al corte.
  * Por transferencia no toca la caja; en efectivo sale de la caja abierta y queda como salida del turno.

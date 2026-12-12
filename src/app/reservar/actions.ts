@@ -2,7 +2,7 @@
 
 import { and, eq, gt, inArray, sql } from "drizzle-orm";
 import { headers } from "next/headers";
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { instante, leerConfig, montoAPagar } from "@/lib/agenda";
 import { pagosLinea } from "@/lib/db/schema";
 import { cobraEnLinea, crearIntento, MINIMO_STRIPE } from "@/lib/stripe";
@@ -199,5 +199,30 @@ export async function subirComprobante(token: string, datos: string, nombre: str
     .onConflictDoUpdate({ target: schema.comprobantesCita.citaId, set: { nombre: n, datos, creadoEn: new Date() } });
   await db.update(schema.citas).set({ transferenciaComprobanteEn: new Date() }).where(eq(schema.citas.id, x.c.id));
   await encolarAviso(db, { barberiaId: x.b.id, citaId: x.c.id, tipo: "comprobante", para: "negocio", mensaje: `${x.c.clienteNombre} subió su comprobante de transferencia de la cita ${x.c.folio}.` });
+  return {};
+}
+
+/**
+ * Reseña desde la página de reservaciones: nombre y comentario (con emojis). Entra como pendiente
+ * y sale en la página cuando alguien del negocio la publica. Se guarda solo una huella del origen,
+ * no la dirección IP, para no aceptar más de 3 al día desde el mismo lugar.
+ */
+export async function dejarResena(slug: string, nombre: string, comentario: string): Promise<{ error?: string }> {
+  const n = await negocio(slug);
+  if (!n) return { error: "Esta página no está recibiendo reseñas por ahora." };
+  const nom = String(nombre ?? "").replace(/\s+/g, " ").trim().slice(0, 40);
+  const com = String(comentario ?? "").replace(/[ \t]+/g, " ").replace(/\n{3,}/g, "\n\n").trim();
+  if (nom.length < 2) return { error: "Escribe tu nombre." };
+  if (com.length < 3) return { error: "Escribe tu comentario." };
+  if (com.length > 500) return { error: "El comentario es muy largo: hasta 500 letras." };
+  const h = await headers();
+  const ip = (h.get("x-forwarded-for") ?? "").split(",")[0].trim() || h.get("x-real-ip") || "";
+  const origen = createHash("sha256").update(`resena:${n.b.id}:${ip}`).digest("hex").slice(0, 32);
+  const desde = new Date(Date.now() - 24 * 3600_000);
+  const previas = await db.select({ comentario: schema.resenasPagina.comentario }).from(schema.resenasPagina)
+    .where(and(eq(schema.resenasPagina.barberiaId, n.b.id), eq(schema.resenasPagina.origen, origen), gt(schema.resenasPagina.creadoEn, desde)));
+  if (previas.some((x) => x.comentario === com)) return {};
+  if (ip && previas.length >= 3) return { error: "Ya recibimos tus reseñas de hoy. Gracias." };
+  await db.insert(schema.resenasPagina).values({ barberiaId: n.b.id, nombre: nom, comentario: com, origen });
   return {};
 }
