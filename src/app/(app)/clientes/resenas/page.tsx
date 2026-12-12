@@ -49,7 +49,7 @@ export default async function Resenas({ searchParams }: { searchParams: Promise<
   const puede = se.puede("resenas.responder");
   // Reseñas dejadas en la página de reservaciones: primero las que esperan revisión.
   const dePagina = puede ? await db.select({ id: schema.resenasPagina.id, nombre: schema.resenasPagina.nombre, comentario: schema.resenasPagina.comentario, calificacion: schema.resenasPagina.calificacion, estado: schema.resenasPagina.estado, creadoEn: schema.resenasPagina.creadoEn })
-    .from(schema.resenasPagina).where(eq(schema.resenasPagina.barberiaId, se.barberia.id)).orderBy(desc(schema.resenasPagina.creadoEn)).limit(60) : [];
+    .from(schema.resenasPagina).where(eq(schema.resenasPagina.barberiaId, se.barberia.id)).orderBy(desc(schema.resenasPagina.creadoEn)).limit(60).catch((e) => { console.error("resenas_pagina", e); return []; }) : [];
   const ordenPag = { pendiente: 0, publicada: 1, oculta: 2 } as Record<string, number>;
   dePagina.sort((a, b) => (ordenPag[a.estado] ?? 3) - (ordenPag[b.estado] ?? 3));
   const porRevisar = dePagina.filter((r) => r.estado === "pendiente").length;

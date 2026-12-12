@@ -34,7 +34,9 @@ export async function VistaReservar({ slug, desde, servicio, abrirCarta = false 
     db.select({ c: schema.resenas.comentario }).from(schema.resenas).where(and(eq(schema.resenas.barberiaId, b.id), gte(schema.resenas.calificacion, 4), ne(schema.resenas.comentario, ""))).orderBy(desc(schema.resenas.creadoEn)).limit(1),
     // Reseñas dejadas en esta página que el negocio ya publicó.
     db.select({ id: schema.resenasPagina.id, nombre: schema.resenasPagina.nombre, texto: schema.resenasPagina.comentario, estrellas: schema.resenasPagina.calificacion, creadoEn: schema.resenasPagina.creadoEn }).from(schema.resenasPagina)
-      .where(and(eq(schema.resenasPagina.barberiaId, b.id), eq(schema.resenasPagina.estado, "publicada"))).orderBy(desc(schema.resenasPagina.creadoEn)).limit(30),
+      .where(and(eq(schema.resenasPagina.barberiaId, b.id), eq(schema.resenasPagina.estado, "publicada"))).orderBy(desc(schema.resenasPagina.creadoEn)).limit(30)
+      // Si la base todavía no tiene la tabla al día, la página carga igual, sin estas reseñas.
+      .catch((e) => { console.error("resenas_pagina", e); return []; }),
   ]);
   const elegido = carta.servicios.some((s) => s.id === servicio) ? servicio : undefined;
   // Para que Apple Pay y Google Pay aparezcan en el formulario de pago.
