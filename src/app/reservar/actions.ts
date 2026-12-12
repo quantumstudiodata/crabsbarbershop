@@ -207,11 +207,13 @@ export async function subirComprobante(token: string, datos: string, nombre: str
  * y sale en la página cuando alguien del negocio la publica. Se guarda solo una huella del origen,
  * no la dirección IP, para no aceptar más de 3 al día desde el mismo lugar.
  */
-export async function dejarResena(slug: string, nombre: string, comentario: string): Promise<{ error?: string }> {
+export async function dejarResena(slug: string, nombre: string, comentario: string, estrellas: number): Promise<{ error?: string }> {
   const n = await negocio(slug);
   if (!n) return { error: "Esta página no está recibiendo reseñas por ahora." };
   const nom = String(nombre ?? "").replace(/\s+/g, " ").trim().slice(0, 40);
   const com = String(comentario ?? "").replace(/[ \t]+/g, " ").replace(/\n{3,}/g, "\n\n").trim();
+  const cal = Math.round(Number(estrellas));
+  if (!(cal >= 1 && cal <= 5)) return { error: "Elige cuántas estrellas le das." };
   if (nom.length < 2) return { error: "Escribe tu nombre." };
   if (com.length < 3) return { error: "Escribe tu comentario." };
   if (com.length > 500) return { error: "El comentario es muy largo: hasta 500 letras." };
@@ -223,6 +225,6 @@ export async function dejarResena(slug: string, nombre: string, comentario: stri
     .where(and(eq(schema.resenasPagina.barberiaId, n.b.id), eq(schema.resenasPagina.origen, origen), gt(schema.resenasPagina.creadoEn, desde)));
   if (previas.some((x) => x.comentario === com)) return {};
   if (ip && previas.length >= 3) return { error: "Ya recibimos tus reseñas de hoy. Gracias." };
-  await db.insert(schema.resenasPagina).values({ barberiaId: n.b.id, nombre: nom, comentario: com, origen });
+  await db.insert(schema.resenasPagina).values({ barberiaId: n.b.id, nombre: nom, comentario: com, calificacion: cal, origen });
   return {};
 }

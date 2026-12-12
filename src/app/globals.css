@@ -6321,6 +6321,16 @@ button.cp-pill:focus-visible { outline: 2px solid #2b3a47; outline-offset: 2px; 
 
 /* Reseñas de la página de reservaciones en la app: los emojis pixel van sobre un fondo oscuro para que se vean */
 .rp-txt { margin: 0; }
-.rp-txt .px-emo { background: #202329; border-radius: 3px; padding: 1px; box-sizing: content-box; }
+.rp-nom { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .rp-bts { display: flex; gap: 6px; }
 .rp-bts .rp-pub { background: var(--tinta, #121418); color: #fff; }
+/* Reseñas de la página: emojis chicos en el texto, fecha bajo el nombre y estrellas para elegir. */
+.fx-raiz .fx-rs-it blockquote .px-emo { width: 12px; height: 12px; vertical-align: -1px; margin: 0 1px; }
+.fx-raiz .fx-rs-it figcaption b small { display: block; margin-top: 1px; font-size: 11.5px; font-weight: 500; color: #7f8994; }
+.fx-rv-txt .px-emo { width: 18px; height: 18px; vertical-align: -3px; }
+.fx-rv-est { display: flex; align-items: center; gap: 4px; }
+.fx-rv-est button { width: 42px; height: 42px; padding: 0; border: 0; background: none; display: grid; place-items: center; cursor: pointer; transition: transform .15s var(--ease); }
+.fx-rv-est button:active { transform: scale(.88); }
+.fx-rv-est svg { width: 32px; height: 32px; fill: rgba(255,255,255,.12); transition: fill .15s; }
+.fx-rv-est button.si svg { fill: #eef1f5; }
+.fx-rv-que { margin-left: 6px; font-size: 13.5px; font-weight: 600; color: #b3bcc6; }

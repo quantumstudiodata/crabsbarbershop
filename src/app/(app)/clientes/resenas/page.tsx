@@ -48,7 +48,7 @@ export default async function Resenas({ searchParams }: { searchParams: Promise<
   };
   const puede = se.puede("resenas.responder");
   // Reseñas dejadas en la página de reservaciones: primero las que esperan revisión.
-  const dePagina = puede ? await db.select({ id: schema.resenasPagina.id, nombre: schema.resenasPagina.nombre, comentario: schema.resenasPagina.comentario, estado: schema.resenasPagina.estado, creadoEn: schema.resenasPagina.creadoEn })
+  const dePagina = puede ? await db.select({ id: schema.resenasPagina.id, nombre: schema.resenasPagina.nombre, comentario: schema.resenasPagina.comentario, calificacion: schema.resenasPagina.calificacion, estado: schema.resenasPagina.estado, creadoEn: schema.resenasPagina.creadoEn })
     .from(schema.resenasPagina).where(eq(schema.resenasPagina.barberiaId, se.barberia.id)).orderBy(desc(schema.resenasPagina.creadoEn)).limit(60) : [];
   const ordenPag = { pendiente: 0, publicada: 1, oculta: 2 } as Record<string, number>;
   dePagina.sort((a, b) => (ordenPag[a.estado] ?? 3) - (ordenPag[b.estado] ?? 3));
@@ -78,7 +78,7 @@ export default async function Resenas({ searchParams }: { searchParams: Promise<
               <div className="glass eq-card">
                 {dePagina.map((r) => (
                   <article key={r.id} className="eq-res">
-                    <div className="eq-res-h"><b>{r.nombre}</b><small>{dia(r.creadoEn)}</small></div>
+                    <div className="eq-res-h"><span className="rp-nom"><b>{r.nombre}</b><Estrellas n={r.calificacion} /></span><small>{dia(r.creadoEn)}</small></div>
                     <p className="rp-txt"><TextoPixel texto={r.comentario} /></p>
                     <div className="eq-res-f">
                       <small className={`eq-est ${r.estado === "pendiente" ? "parcial" : ""}`}>{r.estado === "pendiente" ? "Por revisar" : r.estado === "publicada" ? "Publicada en la página" : "Oculta"}</small>

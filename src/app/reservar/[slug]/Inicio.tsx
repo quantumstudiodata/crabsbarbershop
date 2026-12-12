@@ -10,7 +10,7 @@ import type { ServicioPublico as Servicio } from "./datos";
 import type { ResenaGoogle } from "./resenasGoogle";
 import type { Foto } from "./galeria";
 import { Galeria } from "./Galeria";
-import { DejarResena, TextoPixel } from "./Resena";
+import { DejarResena, ESTRELLA, TextoPixel } from "./Resena";
 import { Flotantes, Redes, Ubicacion } from "./Ubicacion";
 
 type Persona = { id: string; nombre: string; avatar: string };
@@ -19,7 +19,7 @@ export type DatosInicio = {
   resenas: { promedio: number; n: number; comentario: string } | null;
   secciones: { nombre: string; descripcion: string }[]; populares: string[]; instagram: string; facebook: string; tiktok: string;
   google: { resenas: ResenaGoogle[]; enlace: string } | null;
-  propias: { id: string; nombre: string; texto: string }[];
+  propias: { id: string; nombre: string; texto: string; estrellas: number; fecha: string }[];
   fotos: Foto[];
   direccion: string; mapa: string;
 };
@@ -140,15 +140,14 @@ export function Inicio(p: {
   );
 }
 
-const ESTRELLA = "M12 3.5l2.6 5.3 5.9.9-4.2 4.1 1 5.8L12 16.9l-5.3 2.7 1-5.8-4.2-4.1 5.9-.9z";
 
 /** Reseñas: las que dejaron en esta página (ya publicadas) y las de Google. Se ven 3 y el resto con "Ver más". */
-function Resenas({ google, propias, slug }: { google: { resenas: ResenaGoogle[]; enlace: string } | null; propias: { id: string; nombre: string; texto: string }[]; slug: string }) {
+function Resenas({ google, propias, slug }: { google: { resenas: ResenaGoogle[]; enlace: string } | null; propias: { id: string; nombre: string; texto: string; estrellas: number; fecha: string }[]; slug: string }) {
   const [todas, setTodas] = useState(false);
   const [dejar, setDejar] = useState(false);
   const xs = [
-    ...propias.map((r) => ({ k: r.id, nombre: r.nombre, texto: r.texto, estrellas: 0 })),
-    ...(google?.resenas ?? []).map((r) => ({ k: `g-${r.nombre}`, nombre: r.nombre, texto: r.texto, estrellas: r.estrellas })),
+    ...propias.map((r) => ({ k: r.id, nombre: r.nombre, texto: r.texto, estrellas: r.estrellas, fecha: r.fecha })),
+    ...(google?.resenas ?? []).map((r) => ({ k: `g-${r.nombre}`, nombre: r.nombre, texto: r.texto, estrellas: r.estrellas, fecha: "" })),
   ];
   const vistas = todas ? xs : xs.slice(0, 3);
   return (
@@ -159,7 +158,7 @@ function Resenas({ google, propias, slug }: { google: { resenas: ResenaGoogle[];
           {vistas.map((r) => (
             <figure key={r.k} className="fx-rs-it">
               <figcaption>
-                <i aria-hidden="true">{r.nombre.charAt(0).toUpperCase()}</i><b>{r.nombre}</b>
+                <i aria-hidden="true">{r.nombre.charAt(0).toUpperCase()}</i><b>{r.nombre}{r.fecha && <small>{r.fecha}</small>}</b>
                 {r.estrellas > 0 && (
                   <span className="fx-rs-est" role="img" aria-label={`${r.estrellas} de 5 estrellas`}>
                     {[0, 1, 2, 3, 4].map((k) => <svg key={k} viewBox="0 0 24 24" className={k < r.estrellas ? "" : "no"} aria-hidden="true"><path d={ESTRELLA} /></svg>)}

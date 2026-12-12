@@ -915,6 +915,8 @@ export const resenasPagina = pgTable(
     barberiaId: barberiaId(),
     nombre: text("nombre").notNull(),
     comentario: text("comentario").notNull(),
+    // Estrellas que dio el cliente, de 1 a 5.
+    calificacion: integer("calificacion").notNull().default(5),
     // pendiente | publicada | oculta
     estado: text("estado").notNull().default("pendiente"),
     // Huella del origen (no la dirección IP) para frenar envíos repetidos.

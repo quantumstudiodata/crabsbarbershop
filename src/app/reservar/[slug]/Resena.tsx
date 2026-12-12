@@ -6,6 +6,9 @@ import { Icono } from "@/components/Icono";
 import { dejarResena } from "../actions";
 import { EMOJIS, type EmojiPixel, partes } from "./emojisPixel";
 
+export const ESTRELLA = "M12 3.5l2.6 5.3 5.9.9-4.2 4.1 1 5.8L12 16.9l-5.3 2.7 1-5.8-4.2-4.1 5.9-.9z";
+const QUE = ["", "Mala", "Regular", "Buena", "Muy buena", "Excelente"];
+
 /** Texto de una reseña con los emojis dibujados en pixeles. */
 export function TextoPixel({ texto }: { texto: string }) {
   return <>{partes(texto).map((x, i) => ("e" in x ? <img key={i} className="px-emo" src={x.e.src} alt={x.e.ch} draggable={false} /> : <span key={i}>{x.t}</span>))}</>;
@@ -28,6 +31,7 @@ export function DejarResena({ slug, cerrar }: { slug: string; cerrar: () => void
   const cuadro = useRef<HTMLDivElement>(null);
   const rango = useRef<Range | null>(null);
   const [nombre, setNombre] = useState("");
+  const [estrellas, setEstrellas] = useState(0);
   const [largo, setLargo] = useState(0);
   const [vacio, setVacio] = useState(true);
   const [error, setError] = useState("");
@@ -89,12 +93,13 @@ export function DejarResena({ slug, cerrar }: { slug: string; cerrar: () => void
   };
   const enviar = async () => {
     const t = texto().trim();
+    if (!estrellas) return setError("Elige cuántas estrellas le das.");
     if (nombre.trim().length < 2) return setError("Escribe tu nombre.");
     if (t.length < 3) return setError("Escribe tu comentario.");
     if ([...t].length > MAX) return setError(`El comentario es muy largo: hasta ${MAX} letras.`);
     setEnviando(true);
     try {
-      const r = await dejarResena(slug, nombre, t);
+      const r = await dejarResena(slug, nombre, t, estrellas);
       if (r.error) setError(r.error); else setListo(true);
     } catch { setError("No se pudo enviar. Revisa tu conexión e intenta otra vez."); }
     setEnviando(false);
@@ -117,6 +122,15 @@ export function DejarResena({ slug, cerrar }: { slug: string; cerrar: () => void
           <div className="fx-rv-cuerpo">
             <h2>Deja tu reseña</h2>
             <p className="fx-rv-sub">Cuéntanos cómo te fue.</p>
+            <span className="fx-rv-lab" id="rv-est">Tu calificación</span>
+            <div className="fx-rv-est" role="radiogroup" aria-labelledby="rv-est">
+              {[1, 2, 3, 4, 5].map((k) => (
+                <button type="button" key={k} role="radio" aria-checked={estrellas === k} aria-label={`${k} de 5 estrellas`} className={k <= estrellas ? "si" : ""} onClick={() => { setEstrellas(k); setError(""); }}>
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d={ESTRELLA} /></svg>
+                </button>
+              ))}
+              <span className="fx-rv-que">{QUE[estrellas]}</span>
+            </div>
             <label className="fx-rv-lab" htmlFor="rv-nombre">Tu nombre</label>
             <input id="rv-nombre" className="fx-rv-in" value={nombre} onChange={(e) => { setNombre(e.target.value); setError(""); }} maxLength={40} autoComplete="given-name" placeholder="Cómo quieres que aparezca" />
             <span className="fx-rv-lab" id="rv-com">Tu comentario</span>
