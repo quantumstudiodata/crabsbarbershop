@@ -8,6 +8,8 @@ import { formatoDinero } from "@/lib/money";
 import { CartaModal, Redes } from "./Carta";
 import type { ServicioPublico as Servicio } from "./datos";
 import type { ResenaGoogle } from "./resenasGoogle";
+import type { Foto } from "./galeria";
+import { Galeria } from "./Galeria";
 
 type Persona = { id: string; nombre: string; avatar: string };
 export type DatosInicio = {
@@ -15,6 +17,7 @@ export type DatosInicio = {
   resenas: { promedio: number; n: number; comentario: string } | null;
   secciones: { nombre: string; descripcion: string }[]; populares: string[]; instagram: string; facebook: string;
   google: { resenas: ResenaGoogle[]; enlace: string } | null;
+  fotos: Foto[];
 };
 
 const DIAS_L = ["Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"];
@@ -111,6 +114,8 @@ export function Inicio(p: {
           <div className="fx-ini-hrs">{p.libres.xs.slice(0, 12).map((m) => <button type="button" key={m} onClick={() => p.conHora(p.libres!.fecha, m)}>{aHora(m)}</button>)}</div>
         </div>
       )}
+
+      {p.datos.fotos.length > 0 && <Galeria fotos={p.datos.fotos} />}
 
       {p.datos.google && p.datos.google.resenas.length > 0 && <ResenasGoogle {...p.datos.google} />}
 

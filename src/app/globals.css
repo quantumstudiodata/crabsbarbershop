@@ -5403,6 +5403,12 @@ html:has(.fx) { background: url(/grunge.png?v=4) 0 0 / 640px 640px repeat, url("
 .fx-raiz .fx .fx-pago button.on { background: #2a2e34 !important; }
 .fx-raiz .fx :is(.fx-hrs button, .fx-ini-hrs button):not(.on) { background: #1d2024 !important; }
 .fx-raiz .fx .fx-ini-prox, .fx-raiz .fx .fx-ini-est { background: rgba(255,255,255,.07); }
+/* Reservas: "Agenda tu cita" con letra grande para que resalte (opción B) */
+.fx-raiz .fx .fx-ini-hero.fx-ini-hero { background: radial-gradient(120% 80% at 50% 0%, rgba(238,241,245,.13), rgba(238,241,245,0) 60%), #1b1e23 !important; box-shadow: inset 0 0 0 1px rgba(238,241,245,.14), 0 30px 70px -30px rgba(0,0,0,.9) !important; padding-top: 26px; padding-bottom: 20px; }
+.fx-ini-hero .fx-ini-sal { text-transform: uppercase; letter-spacing: .18em; font-size: 11.5px; color: #9aa4ad; }
+.fx-ini-hero h1 { font-family: var(--font-display), var(--f-body); text-transform: uppercase; font-size: 58px; line-height: .9; font-weight: 800; margin: 6px 0 14px; letter-spacing: .005em; }
+.fx-ini-hero .fx-ini-cta { height: 62px; font-size: 18px; border-radius: 18px; box-shadow: 0 14px 34px -12px rgba(238,241,245,.35); }
+.fx-ini-hero .fx-ini-cta span { width: 40px; height: 40px; border-radius: 13px; }
 
 .fx-raiz .fx .fx-prog { background: rgba(12,13,15,.9) !important; }
 
@@ -6231,3 +6237,22 @@ button.cp-pill:focus-visible { outline: 2px solid #2b3a47; outline-offset: 2px; 
 .fx-raiz .fx-rs-it blockquote { margin: 0; color: #b3bcc6; font-size: 14px; line-height: 1.5; }
 .fx-raiz .fx-rs-acc { display: flex; gap: 8px; }
 .fx-raiz .fx-rs-acc > * { flex: 1; display: flex; align-items: center; justify-content: center; padding: 12px; border: 0; border-radius: 14px; font: 600 13.5px var(--f-body); color: #eef1f5; background: rgba(255,255,255,.07); box-shadow: inset 0 0 0 1px rgba(255,255,255,.1); text-decoration: none; cursor: pointer; text-align: center; }
+
+/* Reservas: fotos de trabajos (tira que se desliza y visor en grande) */
+.fx-gl { display: flex; gap: 8px; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; margin: 0 -20px; padding: 0 20px; scroll-padding: 0 20px; }
+.fx-gl::-webkit-scrollbar { display: none; }
+.fx-gl-it { flex: none; width: 42%; max-width: 190px; aspect-ratio: 4 / 5; padding: 0; border: 0; border-radius: 16px; overflow: hidden; background: #202329; scroll-snap-align: start; cursor: pointer; box-shadow: inset 0 0 0 1px rgba(255,255,255,.08); transition: transform .2s var(--ease); }
+.fx-gl-it:active { transform: scale(.97); }
+.fx-gl-it img { width: 100%; height: 100%; object-fit: cover; display: block; }
+@media (min-width: 960px) { .fx-gl { margin: 0; padding: 0; scroll-padding: 0; } .fx-gl-it { width: 160px; } }
+.fx-gv { position: fixed; inset: 0; z-index: 90; background: #08090b; display: grid; grid-template-rows: auto 1fr; animation: fx-sube .25s var(--ease) both; }
+.fx-gv-top { display: flex; justify-content: space-between; align-items: center; padding: max(12px, env(safe-area-inset-top)) 14px 10px 20px; font: 500 13px var(--f-body); color: #98a2b0; font-variant-numeric: tabular-nums; }
+.fx-gv-x { width: 40px; height: 40px; border: 0; border-radius: 13px; background: rgba(255,255,255,.1); color: #eef1f5; display: grid; place-items: center; cursor: pointer; }
+.fx-gv-x .ic, .fx-gv-fl .ic { width: 18px; height: 18px; }
+.fx-gv-tira { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior: contain; min-height: 0; }
+.fx-gv-tira::-webkit-scrollbar { display: none; }
+.fx-gv-it { flex: none; width: 100%; height: 100%; scroll-snap-align: center; display: grid; place-items: center; padding: 0 12px max(16px, env(safe-area-inset-bottom)); }
+.fx-gv-it img { max-width: min(100%, 1000px); max-height: calc(100dvh - 90px); width: auto; height: auto; object-fit: contain; border-radius: 14px; }
+.fx-gv-fl { position: absolute; top: 50%; translate: 0 -50%; width: 44px; height: 44px; border: 0; border-radius: 50%; background: rgba(255,255,255,.12); color: #eef1f5; display: none; place-items: center; cursor: pointer; }
+.fx-gv-fl.izq { left: 18px; } .fx-gv-fl.der { right: 18px; }
+@media (hover: hover) and (pointer: fine) { .fx-gv-fl { display: grid; } }
