@@ -6,6 +6,7 @@ import { equipoAgenda } from "@/lib/citas";
 import { db, schema } from "@/lib/db";
 import { fechaLocal } from "@/lib/fechas";
 import { cargarCarta, cargarNegocio as cargar } from "./datos";
+import { PixelMeta } from "./Pixel";
 import { Reservar } from "./Reservar";
 import { resenasGoogle } from "./resenasGoogle";
 
@@ -35,6 +36,8 @@ export async function VistaReservar({ slug, desde, servicio, abrirCarta = false 
   // Para que Apple Pay y Google Pay aparezcan en el formulario de pago.
   if (cobraEnLinea(b)) await registrarDominioPago(b.stripeCuenta!);
   return (
+    <>
+    <PixelMeta slug={b.slug!} />
     <Reservar
       slug={b.slug!} negocio={b.nombre} hoy={fechaLocal(new Date(), b.zonaHoraria)}
       servicios={carta.servicios} servicioInicial={elegido} abrirCarta={abrirCarta && !elegido}
@@ -47,5 +50,6 @@ export async function VistaReservar({ slug, desde, servicio, abrirCarta = false 
       inicio={{ horario: b.horario, cerrados: b.diasCerrados ?? [], zona: b.zonaHoraria, whatsapp: b.whatsapp, resenas: cal?.n ? { promedio: cal.prom, n: cal.n, comentario: (buena?.c ?? "").slice(0, 160) } : null,
         secciones: carta.secciones, populares: carta.populares, instagram: config.instagram, facebook: config.facebook, google: resenasGoogle(b.slug!) }}
     />
+    </>
   );
 }

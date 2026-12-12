@@ -9,6 +9,7 @@ import { cargoEnLinea } from "@/lib/cargo";
 import { formatoDinero } from "@/lib/money";
 import { Cangrejo } from "./Cangrejo";
 import { Inicio, type DatosInicio } from "./Inicio";
+import { avisarCita } from "./Pixel";
 import { PagoTarjeta } from "./PagoReserva";
 import { cotizar, diasPublicos, horariosPublicos, reservar } from "../actions";
 
@@ -174,6 +175,7 @@ export function Reservar(p: {
   const confirmar = () => iniciar(async () => {
     const r = await reservar(p.slug, { servicioIds: svc, persona, fecha: fecha!, minuto: minuto!, nombre, telefono: tel, notas, sitio, transferencia: forma === "transferencia" });
     if (r.error) { setError(r.error); if (r.error.includes("ocup")) { setMinuto(null); ir(3); } return; }
+    avisarCita();
     router.push(`/reservar/${p.slug}/cita/${r.token}`);
   });
 
@@ -393,7 +395,7 @@ export function Reservar(p: {
           <PagoTarjeta slug={p.slug} enLinea={p.enLinea} monto={conCargo} forma={forma === "anticipo" ? "anticipo" : "total"} apartarMin={p.pago.apartarMin}
             datos={{ servicioIds: svc, persona, fecha, minuto, nombre, telefono: tel, notas, sitio }}
             barra={barra} atras={() => ir(4)}
-            alConfirmar={(token) => router.push(`/reservar/${p.slug}/cita/${token}`)}
+            alConfirmar={(token) => { avisarCita(); router.push(`/reservar/${p.slug}/cita/${token}`); }}
             alOcupado={() => { setMinuto(null); ir(3); }} />
         ) : (
           <footer className="fx-barra">
