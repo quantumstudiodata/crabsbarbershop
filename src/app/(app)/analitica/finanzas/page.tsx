@@ -341,7 +341,7 @@ export default async function MovimientosPagina({ searchParams }: { searchParams
     return { k: "mov" as const, dia: fechaLocal(p.creadoEn, zona), t: p.creadoEn.getTime(), ...extra, m: {
       id: `p${p.id}`, tipo: (renta ? "renta" : "pago") as "renta" | "pago", titulo: renta ? `Renta de silla de ${nombre.split(" ")[0]}` : `Pago a ${nombre.split(" ")[0]}`,
       pendiente,
-      sub: pendiente ? subPend : (p.nota.split(":")[0] || (renta ? "Ingreso" : "Pago al equipo")).replace(/^Efectivo de caja$/, "En efectivo, de la caja").replace(/^Transferencia$/, "Por transferencia").replace(new RegExp(`^${DINERO_NEGOCIO}$`), ""),
+      sub: pendiente ? subPend : (p.nota.split(":")[0] || (renta ? "Ingreso" : "Pago al equipo")).replace(/^Efectivo de caja$/, "En efectivo, de la caja").replace(/^Transferencia$/, "Por transferencia").replace(new RegExp(`^${DINERO_NEGOCIO}$`), "Con dinero de la caja"),
       monto: renta ? p.monto : -p.monto, hora: horaCorta(p.creadoEn, zona), cancelado: p.monto === 0,
       detalle: [["Hora", horaCorta(p.creadoEn, zona)] as [string, string], ...(pendiente ? [["Estado", origen ? `Pendiente de entregar. Quedó así en el corte ${folioOrigen} del ${fechaLarga(origen.fechaOperativa).replace(/^./, (x) => x.toLowerCase())}` : "Pendiente de entregar en el próximo corte"] as [string, string]] : []), ...(p.nota ? [["Nota", p.nota] as [string, string]] : [])],
     } };
