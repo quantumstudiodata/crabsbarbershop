@@ -31,7 +31,7 @@ Lee esto completo antes de trabajar. Resume los gustos de la usuaria, el negocio
 
 ### Base de datos y SQL
 
-- Cambios de esquema: generar `crabs_actualizar_00XX.sql` **idempotente** en la raíz del repo (con su migración de drizzle y el hash en `__drizzle_migrations`), mandarlo a la usuaria y **esperar "listo sql"** antes de subir código que dependa de él. Último aplicado: **0035** (`movimientos_pendientes`). 0033 fue `negocio_duena`.
+- Cambios de esquema: generar `crabs_actualizar_00XX.sql` **idempotente** en la raíz del repo (con su migración de drizzle y el hash en `__drizzle_migrations`), mandarlo a la usuaria y **esperar "listo sql"** antes de subir código que dependa de él. Último aplicado: **0036** (`resenas_pagina` con `calificacion`, migraciones drizzle 0034 y 0035). 0035 fue `movimientos_pendientes`.
 - Configuración que no necesita columnas nuevas va en JSON (`citasConfig`, etc.).
 - **Nunca leer la base de producción.** Nunca borrar o reiniciar negocios reales.
 - Archivos que no se suben ni se comparten: `crabs_preparar_base.sql`, `crabs_vercel_DATABASE_URL.txt`, `/home/pgtest/deploy/secreto.json`. `crabs_*` y `capturas-guia/` están en `.git/info/exclude`.
@@ -154,6 +154,12 @@ Lee esto completo antes de trabajar. Resume los gustos de la usuaria, el negocio
 - Datos públicos en `src/app/reservar/[slug]/datos.ts` (`cargarCarta`), componente `Carta.tsx`.
 - **Reseñas de Google** (3 dic): fijas en el código, `src/app/reservar/[slug]/resenasGoogle.ts` (solo slugs `crabs`, el real, y `crabs-barberia`, el de prueba). Solo las de 5 estrellas, nombre + inicial, sin fotos ni fechas, sin emojis. Se ven 3 y "Ver N reseñas más"; "Ver todas en Google" abre la ficha. No se actualizan solas ni se editan desde Ajustes (ella lo pidió así).
 - **Pendiente**: fotos de trabajos. Necesita SQL (recomendado: Storage de Supabase, no base64 en la base). Esperando que diga si se hace.
+
+## Cambios del 12 dic 2026 (página de reservas)
+
+- Orden del inicio: encabezado, redes, ubicación, horario, servicios, horarios libres, fotos y reseñas.
+- Redes en una fila (Instagram, Facebook, TikTok, WhatsApp, Messenger), en `Ubicacion.tsx`; TikTok en Ajustes (`citasConfig.tiktok`), fijo `crabs.barbershop` para los slugs de Crabs.
+- **Deja tu reseña**: ventana con estrellas (obligatorias), nombre, comentario y 12 emojis pixel blanco y negro (`emojisPixel.ts`, `Resena.tsx`); se guardan como emoji Unicode. Tabla `resenas_pagina`. Entran **por revisar** (ella lo confirmó) y se publican u ocultan en Clientes > Reseñas. En la página salen con estrellas y fecha, antes que las de Google; emojis de 12 px.
 
 ## Último cambio (30 nov 2026)
 
