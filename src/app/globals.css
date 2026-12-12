@@ -556,7 +556,6 @@ a.vivo-t:hover { transform: translateX(-3px); }
 .hist-det { display: flex; flex-wrap: wrap; gap: 10px 26px; padding: 10px 14px 14px 78px; font-size: 13px; background: rgba(255,255,255,.45); border-bottom: 1px solid var(--line); animation: subir .25s ease both; }
 .hist-det small { display: block; color: var(--muted); font-size: 11px; }
 .hist-det .anular { flex-basis: 100%; }
-.dp-saldar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding-top: 12px; border-top: 1px solid var(--line); font-size: 13px; color: var(--muted); }
 .hist-det .dp-acc { display: flex; flex-wrap: wrap; gap: 8px; }
 @media (max-width: 640px) { .hist-linea { grid-template-columns: 44px minmax(0, 1fr) 74px 14px; } .hist-linea .folio { display: none; } .hist-det { padding-left: 14px; } }
 .rank { width: 22px; height: 22px; border-radius: 50%; display: inline-grid; place-items: center; background: var(--accent-soft); color: var(--accent); font: 600 11px var(--f-body); }
