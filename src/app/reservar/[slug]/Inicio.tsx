@@ -89,6 +89,19 @@ export function Inicio(p: {
         )}
       </div>
 
+      {(p.datos.instagram || p.datos.facebook) && (
+        <div className="fx-ini-sec">
+          <Redes instagram={p.datos.instagram} facebook={p.datos.facebook} negocio={p.negocio} />
+        </div>
+      )}
+
+      {p.datos.direccion && <Ubicacion negocio={p.negocio} direccion={p.datos.direccion} enlace={p.datos.mapa} />}
+
+      <div className="fx-ini-sec">
+        <span className="fx-lab">Horario</span>
+        <div className="fx-ini-info">{filas.map((f) => <div key={f.dias}><span>{f.dias}</span><b>{f.horas}</b></div>)}</div>
+      </div>
+
       {p.servicios.length > 0 && (() => {
         // Lo más pedido según lo cobrado; si todavía no hay suficientes ventas, los primeros de la carta.
         const pop = p.datos.populares.length > 0;
@@ -120,14 +133,6 @@ export function Inicio(p: {
       {p.datos.fotos.length > 0 && <Galeria fotos={p.datos.fotos} />}
 
       {p.datos.google && p.datos.google.resenas.length > 0 && <ResenasGoogle {...p.datos.google} />}
-
-      {p.datos.direccion && <Ubicacion negocio={p.negocio} direccion={p.datos.direccion} enlace={p.datos.mapa} />}
-
-      <div className="fx-ini-sec">
-        <span className="fx-lab">Horario</span>
-        <div className="fx-ini-info">{filas.map((f) => <div key={f.dias}><span>{f.dias}</span><b>{f.horas}</b></div>)}</div>
-        <Redes instagram={p.datos.instagram} facebook={p.datos.facebook} negocio={p.negocio} />
-      </div>
       <Flotantes whatsapp={wa} facebook={p.datos.facebook} />
       {carta && (
         <CartaModal negocio={p.negocio} slug={p.slug} servicios={p.servicios} secciones={p.datos.secciones} populares={p.datos.populares}
