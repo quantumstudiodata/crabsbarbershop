@@ -44,7 +44,7 @@ export type Corte = {
   /** Lo que falta depositarle a la dueña de este corte y los anteriores. */
   faltaNeg?: number;
   /** Lo que falta depositar, día por día, y lo que ya se bajó de esos días. */
-  negLineas?: { t: string; v: number }[];
+  negLineas?: { t: string; s?: string; v: number }[];
   evidencias: { id: string; etiqueta: string; nombre: string; tipo: string }[];
   abrioId?: string;
   cobradores?: { id: string; nombre: string; avatar: string; efectivo: number }[];
@@ -375,7 +375,7 @@ function Detalle({ c, cerrar, ajustar }: { c: Corte | null; cerrar: () => void; 
               {c.faltaNeg !== undefined && (
                 <div className="cd-blk">
                   <Rg t="Por depositar al negocio" v={c.faltaNeg ? <span className="cd-am">{$(c.faltaNeg)}</span> : $(0)} cls={c.faltaNeg ? "" : "mu"} />
-                  {c.faltaNeg ? (c.negLineas ?? []).map((l, i) => <span key={i} className="cd-li2"><span>{l.t}</span><b className="num">{l.v < 0 ? "−" : ""}{$(Math.abs(l.v))}</b></span>)
+                  {c.faltaNeg ? (c.negLineas ?? []).map((l, i) => <span key={i} className="cd-li2"><span>{l.t}{l.s && <small>{l.s}</small>}</span><b className="num">{l.v < 0 ? "−" : ""}{$(Math.abs(l.v))}</b></span>)
                     : <span className="cd-li2"><span>No hay nada pendiente</span></span>}
                 </div>
               )}

@@ -465,9 +465,10 @@ export default async function MovimientosPagina({ searchParams }: { searchParams
         c.negLineas = [
           ...vivas.map((x) => { const tc = corteDe(x.turnoId); return { t: diaCortoDe(tc ? tc.fechaOperativa : fechaLocal(x.creadoEn, zona), hoy), v: x.monto }; }),
           ...[...bajas.values()].sort((a, b) => a.creadoEn.getTime() - b.creadoEn.getTime()).map((b) => {
-            const el = cuando(b.creadoEn) === "hoy" ? "hoy" : `el ${cuando(b.creadoEn)}`;
+            // El día va abajo, en chico, para que el renglón no se corte.
+            const dia = cuando(b.creadoEn).replace(/^./, (x) => x.toUpperCase());
             const n = b.tipo === "pago_equipo" ? quienFondo(b.creadoEn) : "";
-            return { t: b.tipo === "deposito" ? `Menos lo depositado ${el}` : b.tipo === "pago_equipo" ? `Menos lo que tomó ${n || "el equipo"} del fondo ${el}` : `Menos lo dado por saldado ${el}`, v: -b.monto };
+            return { t: b.tipo === "deposito" ? "Menos lo depositado" : b.tipo === "pago_equipo" ? `Menos lo que tomó ${n || "el equipo"} del fondo` : "Menos lo dado por saldado", s: dia, v: -b.monto };
           }),
         ];
       }
