@@ -12,6 +12,7 @@ import { faltantesEnRevision } from "@/lib/faltantes";
 import { formatoDinero } from "@/lib/money";
 import { fechaCorta } from "@/lib/fechas";
 import { MesEquipo } from "./Partes";
+import { cuentaDuena } from "@/lib/duena";
 import { EntregarPendientes, RegistrarPago } from "./Pago";
 import { cuentasEnCurso, mesElegido, pendientesPorEntregar, personasEquipo, sesionEquipo } from "./datos";
 import { Ayuda } from "@/components/Ayuda";
@@ -90,7 +91,7 @@ export default async function Equipo({ searchParams }: { searchParams: Promise<{
           </div>
         )}
         {puedePagar && !auto && <RegistrarPago filas={cuentas.filter((c) => c.saldo > 0).map((c) => c.fila)} regreso={`/equipo${q}`} clase="eq2-pri eqa-bt" abrir={q0.pagar === "1"} />}
-        {puedePagar && auto && <EntregarPendientes personas={pendEntrega} cajaAbierta={!!cajaPropia} efectivo={cajaPropia ? efectivoUsable(await movimientosDeTurno(se.barberia.id, cajaPropia.id, cajaPropia.fondoInicial)) : 0} clase="eq2-pri eqa-bt" />}
+        {puedePagar && auto && <EntregarPendientes personas={pendEntrega} cajaAbierta={!!cajaPropia} efectivo={cajaPropia ? efectivoUsable(await movimientosDeTurno(se.barberia.id, cajaPropia.id, cajaPropia.fondoInicial)) : 0} negocio={(await cuentaDuena(se.barberia.id)).saldo} clase="eq2-pri eqa-bt" />}
         {auto && !(puedePagar && pendEntrega.length) && <Link href="/equipo/pagos" className="eq2-pri eqa-bt">Historial de comisiones</Link>}
         <nav className="eqa-links" aria-label="Más de Equipo">
           {puedePagar && !auto && <Link href="/equipo/pagos">Historial de pagos</Link>}

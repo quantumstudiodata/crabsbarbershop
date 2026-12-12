@@ -7,7 +7,7 @@ import { Modal } from "@/components/ui";
 import type { MovimientosTurno } from "@/lib/caja";
 import { formatoDinero, leerPesos } from "@/lib/money";
 import { esLlevoDuena } from "@/lib/caja";
-import { abrirCaja, cerrarCaja, quitarPendiente, registrarDeposito, registrarGasto, registrarMovimiento, type EstadoCaja, type ResumenCorte } from "../caja/actions";
+import { abrirCaja, cerrarCaja, darPorSaldado, quitarPendiente, registrarDeposito, registrarGasto, registrarMovimiento, type EstadoCaja, type ResumenCorte } from "../caja/actions";
 import { avisarGuardado, useUnEnvio } from "@/components/Envio";
 import { PagoEquipo, type PendientePersona } from "../equipo/Pago";
 import { Nuevo as NuevoEgreso, type OpcionesEgreso } from "../analitica/gastos/Egresos";
@@ -178,10 +178,13 @@ export function CajaModal({ inicial, turno, limiteDiferencia, categorias, eviden
   const [eMov, accMov, guardandoMov] = useActionState<EstadoCaja, FormData>(registrarMovimiento, {});
   const [eGasto, accGasto, guardandoGasto] = useActionState<EstadoCaja, FormData>(registrarGasto, {});
   const [eDep, accDep, guardandoDep] = useActionState<EstadoCaja, FormData>(registrarDeposito, {});
+  const [eSal, accSal, guardandoSal] = useActionState<EstadoCaja, FormData>(darPorSaldado, {});
+  // Titular: dentro de "Deposité al negocio" puede dar por saldado lo pendiente (sin depósito), con su motivo.
+  const [saldar, setSaldar] = useState(false);
   const [eCerrar, accCerrar, cerrando] = useActionState<EstadoCaja, FormData>(cerrarCaja, {});
   const [eQuitar, accQuitar, quitando] = useActionState<EstadoCaja, FormData>(quitarPendiente, {});
   // Un doble toque no manda el formulario dos veces.
-  const unMov = useUnEnvio(guardandoMov), unGasto = useUnEnvio(guardandoGasto), unDep = useUnEnvio(guardandoDep), unQuitar = useUnEnvio(quitando);
+  const unMov = useUnEnvio(guardandoMov), unGasto = useUnEnvio(guardandoGasto), unDep = useUnEnvio(guardandoDep), unSal = useUnEnvio(guardandoSal), unQuitar = useUnEnvio(quitando);
   const [concepto, setConcepto] = useState("");
   const [categoria, setCategoria] = useState("");
   const [gasto, setGasto] = useState("");
@@ -208,10 +211,11 @@ export function CajaModal({ inicial, turno, limiteDiferencia, categorias, eviden
   useEffect(() => { if (eMov.ok) { setVista(null); setConcepto(""); avisarGuardado(eMov.mensaje); } }, [eMov.n, eMov.ok, eMov.mensaje]);
   useEffect(() => { if (eGasto.ok) { setVista(null); setGasto(""); setCategoria(""); avisarGuardado(eGasto.mensaje); } }, [eGasto.n, eGasto.ok, eGasto.mensaje]);
   useEffect(() => { if (eDep.ok) { setVista(null); avisarGuardado(eDep.mensaje); } }, [eDep.n, eDep.ok, eDep.mensaje]);
+  useEffect(() => { if (eSal.ok) { setVista(null); setSaldar(false); avisarGuardado(eSal.mensaje); } }, [eSal.n, eSal.ok, eSal.mensaje]);
   useEffect(() => { if (eQuitar.ok) avisarGuardado(eQuitar.mensaje); }, [eQuitar.n, eQuitar.ok, eQuitar.mensaje]);
   useEffect(() => { if (eCerrar.ok && eCerrar.resumen) { setResumen(eCerrar.resumen); setVista(null); setContado(""); } }, [eCerrar.n, eCerrar.ok, eCerrar.resumen]);
 
-  const cerrar = () => { setVista(null); setGasto(""); setCategoria(""); setPersona(null); };
+  const cerrar = () => { setVista(null); setGasto(""); setCategoria(""); setPersona(null); setSaldar(false); };
   const hayEquipo = (equipo?.personas.length ?? 0) > 0;
   if (resumen) return <Resumen r={resumen} cerrar={() => setResumen(null)} />;
   if (!vista) return null;
@@ -306,15 +310,16 @@ export function CajaModal({ inicial, turno, limiteDiferencia, categorias, eviden
       <Modal abierto cerrar={cerrar} etiqueta="Pago al equipo" titulo={una ? una.nombre : "¿A quién le pagaste?"}>
         <div className="pila">
           {(!una || equipo.personas.length === 1) && atras}
-          <PagoEquipo personas={equipo.personas} cajaAbierta={equipo.abierta} efectivo={equipo.efectivo} cerrar={cerrar} elegida={persona} elegir={setPersona} />
+          <PagoEquipo personas={equipo.personas} cajaAbierta={equipo.abierta} efectivo={equipo.efectivo} negocio={duena?.saldo ?? 0} cerrar={cerrar} elegida={persona} elegir={setPersona} />
         </div>
       </Modal>
     );
   }
   if (vistaReal === "deposito" && duena && duena.saldo > 0) {
     return (
-      <Modal abierto cerrar={cerrar} etiqueta="Movimientos" titulo="Deposité al negocio">
-        <Deposito duena={duena} accion={accDep} unEnvio={unDep} guardando={guardandoDep} error={eDep.error} atras={atras} />
+      <Modal abierto cerrar={cerrar} etiqueta="Movimientos" titulo={saldar ? "Dar por saldado" : "Deposité al negocio"}>
+        {saldar ? <Saldar duena={duena} accion={accSal} unEnvio={unSal} guardando={guardandoSal} error={eSal.error} regresar={() => setSaldar(false)} />
+          : <Deposito duena={duena} accion={accDep} unEnvio={unDep} guardando={guardandoDep} error={eDep.error} atras={atras} saldar={titular ? () => setSaldar(true) : undefined} />}
       </Modal>
     );
   }
@@ -623,15 +628,52 @@ function CortePasos({ turno, accion, cerrando, error, contado, setContado, limit
  * Depósito a la dueña de lo acumulado del negocio. Se ve qué cortes cubre, de lo más viejo a lo más nuevo;
  * si se deposita menos, lo demás sigue pendiente. El comprobante es opcional.
  */
-function Deposito({ duena, accion, unEnvio, guardando, error, atras }: { duena: NonNullable<Turno["duena"]>; accion: (d: FormData) => void; unEnvio: (e: React.FormEvent) => void; guardando: boolean; error?: string; atras: React.ReactNode }) {
+/** Lo que cubre un monto de lo pendiente del negocio, de lo más viejo a lo más nuevo, y lo que queda. */
+function LoQueCubre({ duena, centavos, quedaTxt = "Queda por depositar" }: { duena: NonNullable<Turno["duena"]>; centavos: number; quedaTxt?: string }) {
+  let resta = centavos;
+  const cubre = duena.partes.map((p) => { const usa = Math.max(0, Math.min(p.monto, resta)); resta -= usa; return { ...p, usa }; });
+  return (
+    <div className="campo"><span>Lo que cubre, de lo más viejo a lo más nuevo</span>
+      <div className="ct-hoja dp-cubre">
+        {cubre.map((p, i) => <div key={i} className={`ct-r ${p.usa === 0 ? "mu" : ""}`}><span className="ct-t">{p.texto}{p.usa > 0 && p.usa < p.monto ? <small>{formatoDinero(p.usa)} de {formatoDinero(p.monto)}</small> : null}</span><span className="ct-v num">{formatoDinero(p.usa || p.monto)}</span></div>)}
+        <div className="ct-r mu"><span className="ct-t">{quedaTxt}</span><span className="ct-v num">{formatoDinero(Math.max(0, duena.saldo - centavos))}</span></div>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Titular da por saldado lo pendiente sin que llegue dinero al banco (por ejemplo, decide perdonar lo que faltó).
+ * Queda registrado con el monto, quién y el motivo; baja lo pendiente igual que un depósito.
+ */
+function Saldar({ duena, accion, unEnvio, guardando, error, regresar }: { duena: NonNullable<Turno["duena"]>; accion: (d: FormData) => void; unEnvio: (e: React.FormEvent) => void; guardando: boolean; error?: string; regresar: () => void }) {
+  const [monto, setMonto] = useState("");
+  const centavos = Math.round((Number(monto.replace(/[$,\s]/g, "")) || 0) * 100);
+  return (
+    <form action={accion} onSubmit={unEnvio} className="pila">
+      <button type="button" className="eq2-atras" onClick={regresar}><Icono n="izquierda" />Regresar al depósito</button>
+      <p className="ayuda-txt" style={{ margin: 0 }}>Lo pendiente de depositar baja sin que llegue dinero al banco. Queda registrado con el motivo, quién lo hizo y a qué hora.</p>
+      <label className="campo"><span>¿Cuánto se da por saldado?</span>
+        <input className="input grande" name="monto" inputMode="decimal" placeholder="$0" value={monto} onChange={(e) => setMonto(e.target.value)} required autoFocus aria-label="Monto que se da por saldado" />
+      </label>
+      <div className="billetes"><button type="button" onClick={() => setMonto(String(duena.saldo / 100))}>Todo lo pendiente, {formatoDinero(duena.saldo)}</button></div>
+      <LoQueCubre duena={duena} centavos={centavos} quedaTxt="Queda por depositar" />
+      {centavos > duena.saldo && <p className="aviso error">Solo hay {formatoDinero(duena.saldo)} pendientes de depositar.</p>}
+      <label className="campo"><span>Motivo</span>
+        <input className="input" name="motivo" required maxLength={200} placeholder="Ejemplo: se perdona lo que faltó del 3 y 4 dic" aria-label="Motivo" />
+      </label>
+      {error && <p className="aviso error">{error}</p>}
+      <div className="acciones"><button className="bt" disabled={guardando || centavos <= 0 || centavos > duena.saldo}>{guardando ? "Guardando…" : "Dar por saldado"}<Fl /></button></div>
+    </form>
+  );
+}
+
+function Deposito({ duena, accion, unEnvio, guardando, error, atras, saldar }: { duena: NonNullable<Turno["duena"]>; accion: (d: FormData) => void; unEnvio: (e: React.FormEvent) => void; guardando: boolean; error?: string; atras: React.ReactNode; /** Solo Titular: dar por saldado sin depósito. */ saldar?: () => void }) {
   // Empieza vacío: siempre se escribe lo que de verdad se depositó (pasó que se guardó todo lo pendiente cuando se depositó menos).
   const [monto, setMonto] = useState("");
   const [archivo, setArchivo] = useState<{ datos: string; nombre: string } | null>(null);
   const [leyendo, setLeyendo] = useState(false);
   const centavos = Math.round((Number(monto.replace(/[$,\s]/g, "")) || 0) * 100);
-  let resta = centavos;
-  const cubre = duena.partes.map((p) => { const usa = Math.max(0, Math.min(p.monto, resta)); resta -= usa; return { ...p, usa }; });
-  const queda = Math.max(0, duena.saldo - centavos);
   const elegir = async (f?: File) => {
     if (!f) return;
     setLeyendo(true);
@@ -644,12 +686,7 @@ function Deposito({ duena, accion, unEnvio, guardando, error, atras }: { duena: 
         <input className="input grande" name="monto" inputMode="decimal" placeholder="$0" value={monto} onChange={(e) => setMonto(e.target.value)} required autoFocus aria-label="Monto del depósito" />
       </label>
       <div className="billetes"><button type="button" onClick={() => setMonto(String(duena.saldo / 100))}>Todo lo pendiente, {formatoDinero(duena.saldo)}</button></div>
-      <div className="campo"><span>Lo que cubre, de lo más viejo a lo más nuevo</span>
-        <div className="ct-hoja dp-cubre">
-          {cubre.map((p, i) => <div key={i} className={`ct-r ${p.usa === 0 ? "mu" : ""}`}><span className="ct-t">{p.texto}{p.usa > 0 && p.usa < p.monto ? <small>{formatoDinero(p.usa)} de {formatoDinero(p.monto)}</small> : null}</span><span className="ct-v num">{formatoDinero(p.usa || p.monto)}</span></div>)}
-          <div className="ct-r mu"><span className="ct-t">Queda por depositar</span><span className="ct-v num">{formatoDinero(queda)}</span></div>
-        </div>
-      </div>
+      <LoQueCubre duena={duena} centavos={centavos} />
       {centavos > duena.saldo && <p className="aviso error">Solo hay {formatoDinero(duena.saldo)} pendientes de depositar.</p>}
       <div className="campo"><span>Comprobante del depósito (opcional)</span>
         <div className="dp-arch">
@@ -663,6 +700,7 @@ function Deposito({ duena, accion, unEnvio, guardando, error, atras }: { duena: 
       <input type="hidden" name="comprobanteNombre" value={archivo?.nombre ?? ""} />
       {error && <p className="aviso error">{error}</p>}
       <div className="acciones"><button className="bt" disabled={guardando || leyendo || centavos <= 0 || centavos > duena.saldo}>{guardando ? "Guardando…" : "Guardar depósito"}<Fl /></button></div>
+      {saldar && <div className="dp-saldar"><span>¿No se va a depositar todo y se perdona?</span><button type="button" className="bt sec chico" onClick={saldar}>Dar por saldado</button></div>}
     </form>
   );
 }

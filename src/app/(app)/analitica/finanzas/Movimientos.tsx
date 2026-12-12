@@ -14,7 +14,7 @@ import { avisarGuardado, useUnEnvio } from "@/components/Envio";
 
 export type Movimiento = {
   id: string; tipo: "egreso" | "pago" | "renta" | "caja" | "propina" | "gasto" | "deposito"; titulo: string; sub: string; monto: number; hora: string; cancelado?: boolean; /** Liquidado pero sin entregar todavía. */ pendiente?: boolean;
-  detalle: [string, string][]; comprobante?: { id: string; nombre: string; url?: string }; egreso?: FilaEgreso; /** Depósito a la dueña que se puede anular. */ deposito?: string;
+  detalle: [string, string][]; comprobante?: { id: string; nombre: string; url?: string }; egreso?: FilaEgreso; /** Depósito a la dueña que se puede anular. */ deposito?: string; /** Lo que Titular dio por saldado: solo se puede anular. */ saldado?: string;
 };
 /** Todo lo que pasó en el negocio, en un solo historial: ventas, cortes de caja y movimientos de dinero. */
 /** `corte`: el corte de caja al que pertenece (propinas y pagos que se entregaron al cerrar); se muestra justo debajo de ese corte. */
@@ -101,7 +101,7 @@ function FilaMov({ m, abierto, alternar, cancelar }: { m: Movimiento; abierto: b
   const [corregir, setCorregir] = useState(false);
   return (
     <>
-    {anular && m.deposito && <AnularDeposito id={m.deposito} monto={Math.abs(m.monto)} cerrar={() => setAnular(false)} />}
+    {anular && (m.deposito || m.saldado) && <AnularDeposito id={(m.deposito || m.saldado)!} saldado={!!m.saldado} monto={Math.abs(m.monto)} cerrar={() => setAnular(false)} />}
     {corregir && m.deposito && <CorregirDeposito id={m.deposito} monto={Math.abs(m.monto)} cerrar={() => setCorregir(false)} />}
     <div className={`hist-fila mov-h ${m.tipo} ${TONO[m.tipo]} ${m.pendiente ? "pendiente" : ""} ${m.cancelado ? "cancelada" : ""} ${abierto ? "abierta" : ""}`}>
       <button type="button" className="hist-linea mov-fila" aria-expanded={abierto} onClick={alternar}>
@@ -120,6 +120,7 @@ function FilaMov({ m, abierto, alternar, cancelar }: { m: Movimiento; abierto: b
             <button type="button" className="bt sec chico" onClick={() => setCorregir(true)}><Icono n="editar" />Corregir el monto</button>
             <button type="button" className="bt sec solo chico" onClick={() => setAnular(true)}>Anular depósito</button>
           </span>}
+          {m.saldado && !m.cancelado && <span className="anular"><button type="button" className="bt sec solo chico" onClick={() => setAnular(true)}>Anular</button></span>}
         </div>
       )}
     </div>
@@ -147,18 +148,18 @@ function CorregirDeposito({ id, monto, cerrar }: { id: string; monto: number; ce
 }
 
 /** Anular un depósito a la dueña mal registrado: pide el motivo y lo pendiente vuelve a subir. */
-function AnularDeposito({ id, monto, cerrar }: { id: string; monto: number; cerrar: () => void }) {
+function AnularDeposito({ id, monto, saldado = false, cerrar }: { id: string; monto: number; saldado?: boolean; cerrar: () => void }) {
   const [e, accion, guardando] = useActionState<EstadoCaja, FormData>(anularDeposito, {});
   const unEnvio = useUnEnvio(guardando);
   useEffect(() => { if (e.ok) { avisarGuardado(e.mensaje); cerrar(); } }, [e.ok, e.n, e.mensaje, cerrar]);
   return (
-    <Modal abierto cerrar={cerrar} etiqueta="Depósito al negocio" titulo={`Anular depósito de ${formatoDinero(monto)}`}>
+    <Modal abierto cerrar={cerrar} etiqueta={saldado ? "Dado por saldado" : "Depósito al negocio"} titulo={saldado ? `Anular lo saldado, ${formatoDinero(monto)}` : `Anular depósito de ${formatoDinero(monto)}`}>
       <form action={accion} onSubmit={unEnvio} className="pila">
         <input type="hidden" name="id" value={id} />
-        <p className="ayuda-txt" style={{ margin: 0 }}>Úsalo si el depósito no se hizo o se registró mal. Lo pendiente de depositar al negocio vuelve a subir.</p>
+        <p className="ayuda-txt" style={{ margin: 0 }}>{saldado ? "Lo pendiente de depositar al negocio vuelve a subir." : "Úsalo si el depósito no se hizo o se registró mal. Lo pendiente de depositar al negocio vuelve a subir."}</p>
         <label className="campo"><span>¿Por qué se anula?</span><input className="input" name="motivo" maxLength={200} required placeholder="Ejemplo: se registró dos veces" /></label>
         {e.error && <p className="aviso error">{e.error}</p>}
-        <div className="acciones"><button className="bt" disabled={guardando}>{guardando ? "Anulando…" : "Anular depósito"}</button></div>
+        <div className="acciones"><button className="bt" disabled={guardando}>{guardando ? "Anulando…" : saldado ? "Anular" : "Anular depósito"}</button></div>
       </form>
     </Modal>
   );

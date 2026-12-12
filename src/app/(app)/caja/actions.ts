@@ -169,25 +169,60 @@ export async function registrarDeposito(_: EstadoCaja, form: FormData): Promise<
   return listo(saldo - monto > 0 ? `Depósito de ${formatoDinero(monto)} guardado. Quedan ${formatoDinero(saldo - monto)} pendientes de depositar.` : `Depósito de ${formatoDinero(monto)} guardado. Ya no hay nada pendiente de depositar.`);
 }
 
-/** Anula un depósito a la dueña que se registró por error. Lo puede hacer cualquiera del equipo, con el motivo. Lo pendiente vuelve a subir. */
+/**
+ * Titular da por saldada una parte de lo pendiente de depositar (por ejemplo, un faltante que decide perdonar).
+ * No se borra nada: queda un registro con el monto, quién lo hizo y el motivo. Cubre primero lo más viejo, como un depósito.
+ */
+export async function darPorSaldado(_: EstadoCaja, form: FormData): Promise<EstadoCaja> {
+  const s = await requerirSesion();
+  if (s.usuario.rol !== "duena") return { error: "Solo Titular puede dar por saldado lo pendiente." };
+  if (s.vista) return { error: "En la vista previa no se guardan cambios." };
+  const monto = leerPesos(texto(form, "monto"));
+  const motivo = texto(form, "motivo", 200).trim();
+  if (!monto) return { error: "Escribe cuánto se da por saldado." };
+  if (!motivo) return { error: "Escribe el motivo." };
+  const [ya] = await db.select({ id: schema.negocioDuena.id }).from(schema.negocioDuena).where(and(eq(schema.negocioDuena.barberiaId, s.barberia.id), eq(schema.negocioDuena.tipo, "saldado"),
+    eq(schema.negocioDuena.monto, monto), eq(schema.negocioDuena.usuarioId, s.usuario.id), isNull(schema.negocioDuena.anuladoEn), sql`${schema.negocioDuena.creadoEn} > now() - interval '30 seconds'`)).limit(1);
+  if (ya) return listo(`Se dieron por saldados ${formatoDinero(monto)}.`);
+  const { saldo } = await cuentaDuena(s.barberia.id);
+  if (saldo <= 0) return { error: "No hay nada pendiente de depositar al negocio." };
+  if (monto > saldo) return { error: `Solo hay ${formatoDinero(saldo)} pendientes de depositar. Revisa el monto.` };
+  await db.transaction(async (tx) => {
+    const [n] = await tx.insert(schema.negocioDuena).values({ barberiaId: s.barberia.id, tipo: "saldado", monto, usuarioId: s.usuario.id }).returning({ id: schema.negocioDuena.id });
+    await registrar(tx, { barberiaId: s.barberia.id, usuarioId: s.usuario.id, tipo: "caja",
+      accion: `${s.usuario.nombre} dio por saldados ${formatoDinero(monto)} de lo pendiente de depositar al negocio`, detalle: { negocioSaldado: { id: n.id, monto, motivo }, quedan: saldo - monto } });
+  });
+  revalidatePath("/", "layout");
+  return listo(saldo - monto > 0 ? `Se dieron por saldados ${formatoDinero(monto)}. Quedan ${formatoDinero(saldo - monto)} pendientes de depositar.` : `Se dieron por saldados ${formatoDinero(monto)}. Ya no hay nada pendiente de depositar.`);
+}
+
+/**
+ * Anula un depósito a la dueña que se registró por error. Lo puede hacer cualquiera del equipo, con el motivo. Lo pendiente vuelve a subir.
+ * También anula un "Dado por saldado" (solo Titular, que es quien lo puede hacer).
+ */
 export async function anularDeposito(_: EstadoCaja, form: FormData): Promise<EstadoCaja> {
   const s = await requerirSesion();
   const id = texto(form, "id", 40);
   const motivo = texto(form, "motivo", 200).trim();
   if (!/^[0-9a-f-]{36}$/.test(id)) return { error: "No se encontró el depósito." };
   if (!motivo) return { error: "Escribe por qué se anula." };
+  const [r] = await db.select({ tipo: schema.negocioDuena.tipo }).from(schema.negocioDuena).where(and(eq(schema.negocioDuena.id, id), eq(schema.negocioDuena.barberiaId, s.barberia.id))).limit(1);
+  if (!r || (r.tipo !== "deposito" && r.tipo !== "saldado")) return { error: "No se encontró el depósito." };
+  const saldado = r.tipo === "saldado";
+  if (saldado && s.usuario.rol !== "duena") return { error: "Solo Titular puede anular lo que se dio por saldado." };
   const ok = await db.transaction(async (tx) => {
     const [d] = await tx.update(schema.negocioDuena).set({ anuladoEn: new Date(), anuladoPor: s.usuario.id })
-      .where(and(eq(schema.negocioDuena.id, id), eq(schema.negocioDuena.barberiaId, s.barberia.id), eq(schema.negocioDuena.tipo, "deposito"), isNull(schema.negocioDuena.anuladoEn)))
+      .where(and(eq(schema.negocioDuena.id, id), eq(schema.negocioDuena.barberiaId, s.barberia.id), eq(schema.negocioDuena.tipo, r.tipo), isNull(schema.negocioDuena.anuladoEn)))
       .returning({ monto: schema.negocioDuena.monto });
     if (!d) return false;
     await registrar(tx, { barberiaId: s.barberia.id, usuarioId: s.usuario.id, tipo: "caja",
-      accion: `${s.usuario.nombre} anuló un depósito al negocio de ${formatoDinero(d.monto)}`, detalle: { depositoAnulado: id, monto: d.monto, motivo } });
+      accion: saldado ? `${s.usuario.nombre} anuló lo que se dio por saldado al negocio (${formatoDinero(d.monto)})` : `${s.usuario.nombre} anuló un depósito al negocio de ${formatoDinero(d.monto)}`,
+      detalle: { depositoAnulado: id, monto: d.monto, motivo } });
     return true;
   });
-  if (!ok) return { error: "Ese depósito ya estaba anulado." };
+  if (!ok) return { error: saldado ? "Eso ya estaba anulado." : "Ese depósito ya estaba anulado." };
   revalidatePath("/", "layout");
-  return listo("Depósito anulado. Lo pendiente de depositar volvió a subir.");
+  return listo(`${saldado ? "Anulado" : "Depósito anulado"}. Lo pendiente de depositar volvió a subir.`);
 }
 
 /**

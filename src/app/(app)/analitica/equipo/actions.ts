@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { requerirSesion } from "@/lib/auth";
 import { cajaDe } from "@/lib/datos";
 import { db, schema } from "@/lib/db";
+import { DINERO_NEGOCIO } from "@/lib/equipo";
 import { esFechaValida } from "@/lib/fechas";
 import { registrar } from "@/lib/historial";
 import { formatoDinero, leerPesos } from "@/lib/money";
@@ -89,11 +90,18 @@ export async function anularPagoEquipo(id: string, motivo: string): Promise<{ ok
     if (!mov && p.tipo === "pago") await tx.update(schema.movimientosPendientes).set({ canceladoEn: new Date(), canceladoPor: s.usuario.id })
       .where(and(eq(schema.movimientosPendientes.barberiaId, s.barberia.id), eq(schema.movimientosPendientes.monto, p.monto), like(schema.movimientosPendientes.concepto, "Pago de comisiones a %"),
         sql`${schema.movimientosPendientes.creadoEn} = (select creado_en from pagos_comision where id = ${p.id})`, isNull(schema.movimientosPendientes.aplicadoTurnoId), isNull(schema.movimientosPendientes.canceladoEn)));
+    // Si se pagó con el dinero del negocio, ese registro se anula también y lo pendiente de depositar vuelve a subir.
+    if (p.nota.startsWith(`${DINERO_NEGOCIO}:`)) {
+      const [n] = await tx.select({ id: schema.negocioDuena.id }).from(schema.negocioDuena).where(and(eq(schema.negocioDuena.barberiaId, s.barberia.id), eq(schema.negocioDuena.tipo, "pago_equipo"),
+        eq(schema.negocioDuena.monto, p.monto), eq(schema.negocioDuena.creadoEn, p.creadoEn), isNull(schema.negocioDuena.anuladoEn))).limit(1);
+      if (n) await tx.update(schema.negocioDuena).set({ anuladoEn: new Date(), anuladoPor: s.usuario.id }).where(eq(schema.negocioDuena.id, n.id));
+    }
     if (mov && mov.estado === "abierto") await tx.insert(schema.movimientosCaja).values({ barberiaId: s.barberia.id, turnoId: mov.turnoId, tipo: "entrada", monto: p.monto, concepto: `Pago anulado a ${(u?.nombre ?? "una persona").split(" ")[0]}`, usuarioId: s.usuario.id });
     await registrar(tx, {
       barberiaId: s.barberia.id, usuarioId: s.usuario.id, tipo: "equipo",
       accion: `${s.usuario.nombre} anuló ${p.tipo === "renta" ? "el cobro de renta" : "el pago"} de ${formatoDinero(p.monto)} de ${u?.nombre ?? "una persona"}`,
-      detalle: { motivo: m, nota: p.nota, caja: mov ? (mov.estado === "abierto" ? "El efectivo regresó a la caja abierta" : "Salió de una caja que ya se cerró: ese corte no cambia") : undefined },
+      detalle: { motivo: m, nota: p.nota, caja: mov ? (mov.estado === "abierto" ? "El efectivo regresó a la caja abierta" : "Salió de una caja que ya se cerró: ese corte no cambia")
+        : p.nota.startsWith(`${DINERO_NEGOCIO}:`) ? "Lo pendiente de depositar al negocio volvió a subir" : undefined },
     });
   });
   revalidatePath("/equipo", "layout");

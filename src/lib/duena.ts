@@ -30,8 +30,14 @@ export async function leTocaAlNegocio(barberiaId: string, turnoId: string, d: { 
   return Math.max(0, (ventas[0]?.total ?? 0) - equipo - d.otrosCobros - d.m.gastosDeCaja - llevo - deCaja);
 }
 
-export type ParteDuena = { id: string; turnoId: string | null; monto: number; queda: number; creadoEn: Date; depositos: { id: string; monto: number; creadoEn: Date }[] };
-export type DepositoDuena = { id: string; monto: number; creadoEn: Date; usuarioId: string | null; comprobanteNombre: string | null; cubre: { parteId: string; turnoId: string | null; monto: number }[] };
+/**
+ * Lo que baja lo pendiente de depositar: "deposito" (llegó al banco), "pago_equipo" (con ese dinero se le pagó una comisión pendiente
+ * a alguien del equipo) y "saldado" (Titular lo dio por saldado, con su motivo en el historial).
+ */
+export const BAJAS_NEGOCIO = ["deposito", "pago_equipo", "saldado"] as const;
+export type TipoBaja = (typeof BAJAS_NEGOCIO)[number];
+export type ParteDuena = { id: string; turnoId: string | null; monto: number; queda: number; creadoEn: Date; depositos: { id: string; monto: number; creadoEn: Date; tipo: TipoBaja }[] };
+export type DepositoDuena = { id: string; tipo: TipoBaja; monto: number; creadoEn: Date; usuarioId: string | null; comprobanteNombre: string | null; cubre: { parteId: string; turnoId: string | null; monto: number }[] };
 
 /**
  * Lo que se le debe a la dueña: lo acumulado en cada corte menos lo depositado. Cada depósito cubre primero lo más viejo,
@@ -43,18 +49,18 @@ export async function cuentaDuena(barberiaId: string) {
     .from(s.negocioDuena).where(eq(s.negocioDuena.barberiaId, barberiaId))
     .orderBy(asc(s.negocioDuena.creadoEn));
   // Los depósitos anulados no cuentan, pero se siguen viendo en Movimientos.
-  const anulados = filas.filter((x) => x.tipo === "deposito" && x.anuladoEn);
+  const anulados = filas.filter((x) => (x.tipo === "deposito" || x.tipo === "saldado") && x.anuladoEn);
   const partes: ParteDuena[] = filas.filter((x) => x.tipo === "acumulado" && !x.anuladoEn && x.monto > 0).map((x) => ({ id: x.id, turnoId: x.turnoId, monto: x.monto, queda: x.monto, creadoEn: x.creadoEn, depositos: [] }));
   const depositos: DepositoDuena[] = [];
-  for (const d of filas.filter((x) => x.tipo === "deposito" && !x.anuladoEn)) {
-    const dep: DepositoDuena = { id: d.id, monto: d.monto, creadoEn: d.creadoEn, usuarioId: d.usuarioId, comprobanteNombre: d.comprobanteNombre, cubre: [] };
+  for (const d of filas.filter((x) => (BAJAS_NEGOCIO as readonly string[]).includes(x.tipo) && !x.anuladoEn)) {
+    const dep: DepositoDuena = { id: d.id, tipo: d.tipo as TipoBaja, monto: d.monto, creadoEn: d.creadoEn, usuarioId: d.usuarioId, comprobanteNombre: d.comprobanteNombre, cubre: [] };
     let falta = d.monto;
     for (const p of partes) {
       if (falta <= 0) break;
       if (p.queda <= 0) continue;
       const usa = Math.min(p.queda, falta);
       p.queda -= usa; falta -= usa;
-      p.depositos.push({ id: d.id, monto: usa, creadoEn: d.creadoEn });
+      p.depositos.push({ id: d.id, monto: usa, creadoEn: d.creadoEn, tipo: dep.tipo });
       dep.cubre.push({ parteId: p.id, turnoId: p.turnoId, monto: usa });
     }
     depositos.push(dep);

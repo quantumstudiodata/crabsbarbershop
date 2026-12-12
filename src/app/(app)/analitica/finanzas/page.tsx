@@ -1,6 +1,7 @@
 import { and, asc, desc, eq, gte, ilike, inArray, isNotNull, isNull, like, lte, or, sql, type SQL } from "drizzle-orm";
 import { registrarGastosAutomaticos } from "@/lib/gastosAuto";
 import { alias } from "drizzle-orm/pg-core";
+import { DINERO_NEGOCIO } from "@/lib/equipo";
 import { redirect } from "next/navigation";
 import { BarraFiltros } from "@/components/BarraFiltros";
 import { BotonCajon } from "@/components/Cajon";
@@ -137,7 +138,7 @@ export default async function MovimientosPagina({ searchParams }: { searchParams
   for (const x of [...diasG, ...diasP, ...diasM, ...diasT]) sumar(x.d, x.n);
   // Los depósitos a la dueña son renglones propios de Movimientos (también los anulados).
   if (verCaja && ver("caja") && !f.buscar) for (const x of await db.select(porFila(local(t.negocioDuena.creadoEn))).from(t.negocioDuena)
-    .where(and(eq(t.negocioDuena.barberiaId, bId), eq(t.negocioDuena.tipo, "deposito"), ...enFechas(t.negocioDuena.creadoEn))).groupBy(sql`1`)) sumar(x.d, x.n);
+    .where(and(eq(t.negocioDuena.barberiaId, bId), inArray(t.negocioDuena.tipo, ["deposito", "saldado"]), ...enFechas(t.negocioDuena.creadoEn))).groupBy(sql`1`)) sumar(x.d, x.n);
   const todosDias = [...porDia.keys()].sort().reverse();
   const totalFilas = [...porDia.values()].reduce((a, n) => a + n, 0);
   // Páginas por días completos: cada página lleva al menos 2 días, y se le suman más días mientras quepan en 10 filas (15 en el teléfono).
@@ -301,6 +302,8 @@ export default async function MovimientosPagina({ searchParams }: { searchParams
   const corteDePago = new Map<string, string | undefined>();
   const buscarCorteDePago = (p: (typeof pagos)[number]["p"], nombre: string) => {
     if (p.tipo !== "pago") return undefined;
+    // Pagado con el dinero del negocio: no salió de ninguna caja ni de ningún corte.
+    if (p.nota.startsWith(`${DINERO_NEGOCIO}:`)) return undefined;
     const primero = nombre.split(" ")[0], desde = fechaLocal(p.creadoEn, zona);
     if (/^Efectivo de caja/.test(p.nota)) {
       const m = salidasPago.find((x) => !usadas.has(x.id) && x.monto === p.monto && x.concepto.endsWith(` ${primero}`) && x.dia >= desde);
@@ -338,7 +341,7 @@ export default async function MovimientosPagina({ searchParams }: { searchParams
     return { k: "mov" as const, dia: fechaLocal(p.creadoEn, zona), t: p.creadoEn.getTime(), ...extra, m: {
       id: `p${p.id}`, tipo: (renta ? "renta" : "pago") as "renta" | "pago", titulo: renta ? `Renta de silla de ${nombre.split(" ")[0]}` : `Pago a ${nombre.split(" ")[0]}`,
       pendiente,
-      sub: pendiente ? subPend : (p.nota.split(":")[0] || (renta ? "Ingreso" : "Pago al equipo")).replace(/^Efectivo de caja$/, "En efectivo, de la caja").replace(/^Transferencia$/, "Por transferencia"),
+      sub: pendiente ? subPend : (p.nota.split(":")[0] || (renta ? "Ingreso" : "Pago al equipo")).replace(/^Efectivo de caja$/, "En efectivo, de la caja").replace(/^Transferencia$/, "Por transferencia").replace(new RegExp(`^${DINERO_NEGOCIO}$`), "Con dinero del negocio, bajó lo pendiente de depositar"),
       monto: renta ? p.monto : -p.monto, hora: horaCorta(p.creadoEn, zona), cancelado: p.monto === 0,
       detalle: [["Hora", horaCorta(p.creadoEn, zona)] as [string, string], ...(pendiente ? [["Estado", origen ? `Pendiente de entregar. Quedó así en el corte ${folioOrigen} del ${fechaLarga(origen.fechaOperativa).replace(/^./, (x) => x.toLowerCase())}` : "Pendiente de entregar en el próximo corte"] as [string, string]] : []), ...(p.nota ? [["Nota", p.nota] as [string, string]] : [])],
     } };
@@ -441,9 +444,12 @@ export default async function MovimientosPagina({ searchParams }: { searchParams
           if (!parte) return tc.cerradoEn && tc.cerradoEn.getTime() >= inicioCuenta - 60_000 ? [{ id: tc.id, dia, folio, monto: 0, pendiente: 0, nota: "Saldado, no quedó nada por depositar" }] : [];
           // "hoy" va sin "el" (depositado hoy); las demás fechas llevan "el" (depositado el vie 4 dic).
           const enCuando = (d: Date) => (cuando(d) === "hoy" ? "hoy" : `el ${cuando(d)}`);
-          const deps = parte.depositos.map((d) => `${formatoDinero(d.monto)} ${enCuando(d.creadoEn)}`);
-          const nota = parte.queda === 0 ? `Saldado, depositado ${parte.depositos.length === 1 ? enCuando(parte.depositos[0].creadoEn) : deps.join(" y ")}`
-            : parte.queda < parte.monto ? `Pendiente ${formatoDinero(parte.queda)}, se depositaron ${deps.join(" y ")}` : "Pendiente";
+          // Lo que lo bajó: depósitos, pagos al equipo con ese dinero o lo que Titular dio por saldado.
+          const VERBO = { deposito: "depositado", pago_equipo: "pagado al equipo", saldado: "dado por saldado" } as const;
+          const soloDep = parte.depositos.every((d) => d.tipo === "deposito");
+          const deps = parte.depositos.map((d) => `${formatoDinero(d.monto)} ${soloDep ? "" : `${VERBO[d.tipo]} `}${enCuando(d.creadoEn)}`);
+          const nota = parte.queda === 0 ? (soloDep ? `Saldado, depositado ${parte.depositos.length === 1 ? enCuando(parte.depositos[0].creadoEn) : deps.join(" y ")}` : `Saldado: ${deps.join(" y ")}`)
+            : parte.queda < parte.monto ? (soloDep ? `Pendiente ${formatoDinero(parte.queda)}, se depositaron ${deps.join(" y ")}` : `Pendiente ${formatoDinero(parte.queda)}: ${deps.join(" y ")}`) : "Pendiente";
           return [{ id: tc.id, dia, folio, monto: parte.monto, pendiente: parte.queda, nota }];
         });
         c.faltaNeg = duena.partes.filter((x) => { const k = cortesAsc.findIndex((y) => y.id === x.turnoId); return k >= 0 ? k <= iC : true; }).reduce((a, x) => a + x.queda, 0);
@@ -465,7 +471,13 @@ export default async function MovimientosPagina({ searchParams }: { searchParams
   const corregidos = new Set(corrDep.map((x) => x.original));
   const raizDe = (id: string): string => { const c = corrDep.find((x) => x.nuevo === id); return c ? raizDe(c.original) : id; };
   // Cada depósito a la dueña es un renglón propio con los cortes que cubre.
+  // Lo que Titular dio por saldado, con su motivo (se guarda en el historial).
+  const saldados = verCaja && ver("caja") && duena && [...duena.depositos, ...duena.anulados].some((d) => d.tipo === "saldado")
+    ? new Map((await db.select({ detalle: t.historial.detalle }).from(t.historial).where(and(eq(t.historial.barberiaId, bId), sql`${t.historial.detalle} ? 'negocioSaldado'`)))
+      .map((x) => { const n = (x.detalle as { negocioSaldado: { id: string; motivo: string } }).negocioSaldado; return [n.id, n.motivo] as const; })) : new Map<string, string>();
   if (verCaja && ver("caja") && duena) for (const d of duena.depositos) {
+    // Un pago al equipo con el dinero del negocio ya sale como "Pago a…"; aquí no se repite.
+    if (d.tipo === "pago_equipo") continue;
     const dia = fechaLocal(d.creadoEn, zona);
     if (!dias.includes(dia) || f.buscar) continue;
     const cub = d.cubre.map((x) => ({ ...x, t: corteDe(x.turnoId) }));
@@ -478,6 +490,18 @@ export default async function MovimientosPagina({ searchParams }: { searchParams
     const quedan = duena.partes.filter((p) => p.creadoEn.getTime() <= hastaDep)
       .map((p) => ({ t: corteDe(p.turnoId), monto: p.monto - p.depositos.filter((x) => x.creadoEn.getTime() <= hastaDep).reduce((a, x) => a + x.monto, 0) }))
       .filter((x) => x.monto > 0);
+    if (d.tipo === "saldado") {
+      const motivo = saldados.get(d.id) ?? "";
+      items.push({ k: "mov", dia, t: d.creadoEn.getTime(), m: {
+        id: `d${d.id}`, tipo: "deposito", titulo: "Dado por saldado", hora: horaCorta(d.creadoEn, zona), sub: motivo || sub, monto: -d.monto,
+        detalle: [...[...cub].reverse().map((x) => [x.t ? etiquetaCorte(x.t) : "Corte", formatoDinero(x.monto)] as [string, string]),
+          ["Pendiente", formatoDinero(quedan.reduce((a, x) => a + x.monto, 0))],
+          ...(motivo ? [["Motivo", motivo] as [string, string]] : []),
+          ["Lo hizo", `${quien}${quien ? ", " : ""}${horaCorta(d.creadoEn, zona)}. No llegó dinero al banco`]],
+        saldado: d.id,
+      } });
+      continue;
+    }
     const corr = corrDep.find((x) => x.nuevo === d.id);
     const raiz = corr ? duena.anulados.find((x) => x.id === raizDe(d.id)) : undefined;
     const corrigio = corr ? gente.find((g) => g.id === corr.usuarioId)?.nombre.split(" ")[0] ?? "" : "";
@@ -502,7 +526,7 @@ export default async function MovimientosPagina({ searchParams }: { searchParams
     const quien = gente.find((g) => g.id === d.usuarioId)?.nombre.split(" ")[0] ?? "";
     const anulo = gente.find((g) => g.id === d.anuladoPor)?.nombre.split(" ")[0] ?? "";
     items.push({ k: "mov", dia, t: d.creadoEn.getTime(), m: {
-      id: `d${d.id}`, tipo: "deposito", titulo: "Depósito al negocio", hora: horaCorta(d.creadoEn, zona), sub: `Anulado${anulo ? ` por ${anulo}` : ""}. No cuenta`, monto: -d.monto, cancelado: true,
+      id: `d${d.id}`, tipo: "deposito", titulo: d.tipo === "saldado" ? "Dado por saldado" : "Depósito al negocio", hora: horaCorta(d.creadoEn, zona), sub: `Anulado${anulo ? ` por ${anulo}` : ""}. No cuenta`, monto: -d.monto, cancelado: true,
       detalle: [["Registró", `${quien}${quien ? ", " : ""}${horaCorta(d.creadoEn, zona)}`], ["Anuló", `${anulo}${anulo && d.anuladoEn ? ", " : ""}${d.anuladoEn ? horaCorta(d.anuladoEn, zona) : ""}`]],
       comprobante: d.comprobanteNombre ? { id: d.id, nombre: d.comprobanteNombre, url: `/api/deposito/${d.id}` } : undefined,
     } });

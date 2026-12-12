@@ -16,6 +16,7 @@ import { fechaCorta, fechaLarga, fechaLocal } from "@/lib/fechas";
 import { NOMBRE_ROL, type Rol } from "@/lib/permisos";
 import { MesEquipo } from "../Partes";
 import { cuentasEnCurso, mesElegido, sesionEquipo } from "../datos";
+import { cuentaDuena } from "@/lib/duena";
 import { EntregarPendientes, RegistrarPago } from "../Pago";
 import { pendientesPorEntregar } from "../datos";
 import { cajaDe, movimientosDeTurno } from "@/lib/datos";
@@ -98,7 +99,7 @@ export default async function Ficha({ params, searchParams }: { params: Promise<
   // Con pagos automáticos, lo pendiente de entregar se puede marcar como pagado sin esperar al corte.
   const [pendPropios, cajaPropia] = auto && puedePagar && esperaCorte ? await Promise.all([pendientesPorEntregar(se.barberia.id), cajaDe(se)]) : [null, null];
   const pagar = enCurso && enCurso.fila.puedePagar && !auto ? <RegistrarPago filas={[enCurso.fila]} regreso={`/equipo/${u.id}${q}`} texto={renta ? "Registrar cobro" : "Registrar pago"} clase="eq2-pri eqa-bt" />
-    : pendPropios?.get(u.id) ? <EntregarPendientes personas={[{ id: u.id, nombre: u.nombre, avatar: u.avatar, partes: pendPropios.get(u.id)! }]} cajaAbierta={!!cajaPropia} efectivo={cajaPropia ? efectivoUsable(await movimientosDeTurno(se.barberia.id, cajaPropia.id, cajaPropia.fondoInicial)) : 0} clase="eq2-pri eqa-bt" /> : null;
+    : pendPropios?.get(u.id) ? <EntregarPendientes personas={[{ id: u.id, nombre: u.nombre, avatar: u.avatar, partes: pendPropios.get(u.id)! }]} cajaAbierta={!!cajaPropia} efectivo={cajaPropia ? efectivoUsable(await movimientosDeTurno(se.barberia.id, cajaPropia.id, cajaPropia.fondoInicial)) : 0} negocio={(await cuentaDuena(se.barberia.id)).saldo} clase="eq2-pri eqa-bt" /> : null;
   const info = (
     <dl className="fa-dl">
       <dt>Horario</dt><dd>{h.horas || "Sin horario"}</dd>

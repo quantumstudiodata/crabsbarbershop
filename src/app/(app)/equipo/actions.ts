@@ -7,6 +7,8 @@ import { cajaDe, movimientosDeTurno } from "@/lib/datos";
 import { db, schema } from "@/lib/db";
 import { POR_ENTREGAR } from "@/lib/pagosAuto";
 import { efectivoUsable } from "@/lib/caja";
+import { cuentaDuena } from "@/lib/duena";
+import { DINERO_NEGOCIO } from "@/lib/equipo";
 import { registrar } from "@/lib/historial";
 import { formatoDinero, leerPesos } from "@/lib/money";
 import { texto, volver } from "@/lib/volver";
@@ -63,7 +65,9 @@ export async function entregarPendiente(_: { error?: string; ok?: number; mensaj
   if (!s.puede("equipo.pagar") && !s.puede("caja.retiros") && !s.puede("caja.operar")) return { error: "No tienes permiso para registrar pagos al equipo." };
   if (s.vista) return { error: "En la vista previa no se guardan cambios." };
   const barberoId = texto(form, "barberoId", 40);
-  const forma = texto(form, "forma") === "efectivo" ? "efectivo" : "transferencia";
+  // efectivo (de la caja), transferencia (desde la cuenta) o negocio (lo tomó del dinero pendiente de depositar al negocio).
+  const formaTxt = texto(form, "forma");
+  const forma = formaTxt === "efectivo" ? "efectivo" : formaTxt === "negocio" ? "negocio" : "transferencia";
   const monto = leerPesos(texto(form, "monto"));
   if (!monto || monto <= 0) return { error: "Escribe el monto." };
   const [u] = await db.select({ id: schema.usuarios.id, nombre: schema.usuarios.nombre }).from(schema.usuarios)
@@ -80,6 +84,9 @@ export async function entregarPendiente(_: { error?: string; ok?: number; mensaj
   const total = filas.reduce((a, x) => a + x.monto, 0);
   if (!total) return { error: "Ya no tiene pagos pendientes." };
   if (monto > total) return { error: `Solo tiene ${formatoDinero(total)} pendientes.` };
+  // Del dinero del negocio: hasta lo que esté pendiente de depositar, y ese pendiente baja lo mismo.
+  const negocio = forma === "negocio" ? (await cuentaDuena(s.barberia.id)).saldo : 0;
+  if (forma === "negocio" && monto > negocio) return { error: negocio > 0 ? `Del dinero del negocio solo hay ${formatoDinero(negocio)} pendientes de depositar.` : "No hay dinero del negocio pendiente de depositar." };
   // Por transferencia se registra cuando sea y hasta lo que se debe: no toca la caja.
   // En efectivo sale de la caja abierta (sin tocar propinas); con la caja cerrada se guarda y se descuenta del fondo al abrirla.
   const caja = forma === "efectivo" ? await cajaDe(s) : null;
@@ -99,7 +106,7 @@ export async function entregarPendiente(_: { error?: string; ok?: number; mensaj
       const usa = Math.min(f.monto, falta);
       falta -= usa;
       const de = f.nota.slice(POR_ENTREGAR.length + 2);
-      const nota = `${forma === "efectivo" ? "Efectivo de caja" : "Transferencia"}: ${de}`.slice(0, 200);
+      const nota = `${forma === "efectivo" ? "Efectivo de caja" : forma === "negocio" ? DINERO_NEGOCIO : "Transferencia"}: ${de}`.slice(0, 200);
       // Se cambia solo si sigue pendiente (por si dos personas lo registran a la vez).
       const r = usa === f.monto
         ? await tx.update(schema.pagosComision).set({ nota, usuarioId: s.usuario.id, creadoEn: ahora })
@@ -108,6 +115,8 @@ export async function entregarPendiente(_: { error?: string; ok?: number; mensaj
           .where(and(eq(schema.pagosComision.id, f.id), like(schema.pagosComision.nota, `${POR_ENTREGAR}:%`), eq(schema.pagosComision.monto, f.monto))).returning({ id: schema.pagosComision.id });
       if (!r.length) throw new Error("cambio");
       if (usa < f.monto) await tx.insert(schema.pagosComision).values({ barberiaId: s.barberia.id, barberoId: u.id, tipo: "pago", monto: usa, semana: f.semana, nota, usuarioId: s.usuario.id, creadoEn: ahora });
+      // Con el dinero del negocio: lo pendiente de depositar baja lo mismo. Uno por pago, con la misma hora, para poder anularlo junto con el pago.
+      if (forma === "negocio") await tx.insert(schema.negocioDuena).values({ barberiaId: s.barberia.id, tipo: "pago_equipo", monto: usa, usuarioId: s.usuario.id, creadoEn: ahora });
       // Una salida por pago, con el mismo monto: así Movimientos encuentra cada pago en su turno.
       if (turno) await tx.insert(schema.movimientosCaja).values({ barberiaId: s.barberia.id, turnoId: turno.id, tipo: "retiro", monto: usa, concepto: `Pago de comisiones a ${nombre}`, usuarioId: s.usuario.id, creadoEn: ahora });
       // Con la caja cerrada, la salida queda pendiente y se descuenta del fondo cuando alguien abra la caja.
@@ -117,11 +126,11 @@ export async function entregarPendiente(_: { error?: string; ok?: number; mensaj
     }
     await registrar(tx, {
       barberiaId: s.barberia.id, usuarioId: s.usuario.id, tipo: "equipo",
-      accion: `${s.usuario.nombre} registró el pago de ${formatoDinero(monto)} a ${u.nombre} ${forma === "efectivo" ? (cerrada ? "en efectivo, con la caja cerrada (se descuenta al abrirla)" : "en efectivo, de la caja") : "por transferencia"}`,
-      detalle: { comisiones: hechos.join(", "), quedaPendiente: total - monto || undefined },
+      accion: `${s.usuario.nombre} registró el pago de ${formatoDinero(monto)} a ${u.nombre} ${forma === "efectivo" ? (cerrada ? "en efectivo, con la caja cerrada (se descuenta al abrirla)" : "en efectivo, de la caja") : forma === "negocio" ? "con dinero del negocio (se descuenta de lo pendiente de depositar)" : "por transferencia"}`,
+      detalle: { comisiones: hechos.join(", "), quedaPendiente: total - monto || undefined, ...(forma === "negocio" ? { negocioPagoEquipo: { monto, nombre: u.nombre, quedaNegocio: negocio - monto } } : {}) },
     });
   }).catch((e) => { if (e instanceof Error && e.message === "cambio") return "cambio" as const; throw e; });
   if (res === "cambio") return { error: "Ese pago ya cambió. Vuelve a abrir la ventana." };
   revalidatePath("/", "layout");
-  return { ok: Date.now(), mensaje: `Pago de ${formatoDinero(monto)} a ${nombre} guardado${cerrada ? ". Se descuenta de la caja al abrirla" : ""}${total - monto > 0 ? `. Quedan ${formatoDinero(total - monto)} pendientes` : ""}.` };
+  return { ok: Date.now(), mensaje: `Pago de ${formatoDinero(monto)} a ${nombre} guardado${cerrada ? ". Se descuenta de la caja al abrirla" : ""}${forma === "negocio" ? `. Pendiente de depositar al negocio: ${formatoDinero(negocio - monto)}` : ""}${total - monto > 0 ? `. Quedan ${formatoDinero(total - monto)} pendientes` : ""}.` };
 }
