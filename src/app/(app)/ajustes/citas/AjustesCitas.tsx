@@ -8,7 +8,7 @@ import { Fl, Icono } from "@/components/Icono";
 import { Interruptor, Modal, Selector } from "@/components/ui";
 import type { ConfigCitas as Config, Horario, ModoPago } from "@/lib/agenda";
 import { formatoDinero } from "@/lib/money";
-import { guardarConfigCitas, guardarDescansosFijos, guardarInterruptorHorarios, quitarBloqueo, type Res } from "../../citas/actions";
+import { guardarConfigCitas, guardarDescansosFijos, guardarInterruptorHorarios, probarAvisos, quitarBloqueo, type Res } from "../../citas/actions";
 import { EditarHorario, EditarRotacion, EditorSemana, NuevoBloqueo, type Bloqueo, type Persona, type Rot } from "../../citas/PantallaCitas";
 
 const DIAS = ["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"];
@@ -23,6 +23,8 @@ type Tab = "horarios" | "reservaciones";
 export function AjustesCitas(p: {
   tab: Tab; negocio: string; origen: string; puedeConfig: boolean; puedeHorarios: boolean; cobraEnLinea: boolean;
   inicial: { usaCitas: boolean; slug: string; horario: Horario; cerrados: string[]; config: Config };
+  /** Avisos de reservaciones nuevas: si ya hay clave de CallMeBot guardada (no se muestra) y si el servidor puede mandar correos. */
+  avisos: { claveGuardada: boolean; correoListo: boolean; whatsappNegocio: string };
   equipo: Persona[]; rotacion: Rot | null; bloqueos: Bloqueo[]; hoy: string; servicios: { nombre: string; precio: number }[]; quien: [string, string][];
 }) {
   const router = useRouter();
@@ -34,6 +36,7 @@ export function AjustesCitas(p: {
     pagoModo: c.pago.modo, pagoValor: c.pago.modo === "anticipo_pct" || c.pago.modo === "anticipo_fijo" ? String(c.pago.valor / 100) : "",
     cancelarHorasAntes: String(c.cancelarHorasAntes), clienteCancela: c.clienteCancela, politicaCancelacion: c.politicaCancelacion, politicaReembolso: c.politicaReembolso,
     instagram: c.instagram, facebook: c.facebook, tiktok: c.tiktok, direccion: c.direccion,
+    avisoWhatsapp: c.avisos.whatsapp, avisoClave: "", avisoCorreo: c.avisos.correo,
   });
   const [d, setD] = useState(base);
   const [sucio, setSucio] = useState(false);
@@ -88,6 +91,7 @@ export function AjustesCitas(p: {
               <span className="con-prefijo"><em>tiktok.com/@</em><input className="input" value={d.tiktok} onChange={(e) => cambia({ tiktok: e.target.value.trim() })} maxLength={120} placeholder="usuario" aria-label="Usuario de TikTok" /></span>
               <small className="ac-nota">Salen como botones en tu página de reservaciones, junto con WhatsApp y Messenger. Si dejas uno vacío, no aparece. Puedes pegar el enlace completo.</small>
             </section>
+            <Avisos d={d} cambia={cambia} sucio={sucio} {...p.avisos} />
             <section className="glass ac-card">
               <span className="lab">Cuándo se puede reservar</span>
               <Num etiqueta="Con al menos" valor={d.anticipacionMinHoras} unidad="horas de anticipación" onChange={(v) => cambia({ anticipacionMinHoras: v })} />
@@ -321,5 +325,43 @@ function EditarDescansoFijo({ actual, opciones, lista: todos, cerrar, avisar }: 
         </div>
       </div>
     </Modal>
+  );
+}
+
+/** Avisos de reservaciones nuevas al WhatsApp (por CallMeBot) y al correo del negocio. Solo avisan: no se contesta desde ahí. */
+function Avisos({ d, cambia, sucio, claveGuardada, correoListo, whatsappNegocio }: {
+  d: { avisoWhatsapp: string; avisoClave: string; avisoCorreo: string }; cambia: (x: Partial<{ avisoWhatsapp: string; avisoClave: string; avisoCorreo: string }>) => void;
+  sucio: boolean; claveGuardada: boolean; correoListo: boolean; whatsappNegocio: string;
+}) {
+  const [res, setRes] = useState<Res>({});
+  const [probando, iniciar] = useTransition();
+  const [pasos, setPasos] = useState(false);
+  const listo = (!!d.avisoWhatsapp && (claveGuardada || !!d.avisoClave)) || (!!d.avisoCorreo && correoListo);
+  return (
+    <section className="glass ac-card">
+      <span className="lab">Avisos de reservaciones nuevas</span>
+      <small className="ac-nota">Cuando un cliente reserva en tu página, te llega un aviso con su nombre, el servicio, quién lo atiende y la hora. Solo es aviso: no se contesta desde ahí.</small>
+      <label className="campo"><span>WhatsApp que recibe los avisos</span>
+        <input className="input" inputMode="numeric" value={d.avisoWhatsapp} onChange={(e) => cambia({ avisoWhatsapp: e.target.value.replace(/\D/g, "").slice(0, 13) })} placeholder={whatsappNegocio ? `Ejemplo: ${whatsappNegocio}` : "10 dígitos"} /></label>
+      <label className="campo"><span>Clave de CallMeBot</span>
+        <input className="input" value={d.avisoClave} onChange={(e) => cambia({ avisoClave: e.target.value.trim() })} placeholder={claveGuardada ? "Guardada. Escribe otra solo para cambiarla" : "La que te manda CallMeBot"} autoComplete="off" spellCheck={false} /></label>
+      <button type="button" className="bt sec chico" style={{ alignSelf: "flex-start", justifySelf: "start", width: "auto" }} onClick={() => setPasos(!pasos)} aria-expanded={pasos}><Icono n="ayuda" />Cómo conseguir la clave</button>
+      {pasos && (
+        <ol className="ac-ejemplo" style={{ paddingLeft: 28 }}>
+          <li>Entra a callmebot.com, sección WhatsApp.</li>
+          <li>Desde el WhatsApp que recibirá los avisos, agrega el número que aparece ahí y mándale el mensaje que indica la página.</li>
+          <li>En unos minutos te contesta con tu clave (apikey). Pégala aquí y guarda.</li>
+        </ol>
+      )}
+      <label className="campo"><span>Correo que recibe los avisos</span>
+        <input className="input" type="email" value={d.avisoCorreo} onChange={(e) => cambia({ avisoCorreo: e.target.value.trim() })} placeholder="correo@ejemplo.com" autoComplete="off" /></label>
+      {!correoListo && d.avisoCorreo && <small className="ac-nota">El correo empieza a llegar cuando se conecte el servicio de correos de la plataforma.</small>}
+      <div className="fila" style={{ gap: 10, flexWrap: "wrap", alignItems: "center" }}>
+        <button type="button" className="bt sec chico" disabled={probando || sucio || !listo} onClick={() => iniciar(async () => setRes(await probarAvisos()))}><Icono n="enviar" />{probando ? "Enviando…" : "Mandar aviso de prueba"}</button>
+        {sucio && listo && <small className="ac-nota">Guarda los cambios para probar.</small>}
+        {res.error && <small className="ac-err">{res.error}</small>}
+        {res.mensaje && <small className="ac-nota"><Icono n="palomita" />{res.mensaje}</small>}
+      </div>
+    </section>
   );
 }

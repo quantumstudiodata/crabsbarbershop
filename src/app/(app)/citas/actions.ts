@@ -6,7 +6,8 @@ import { reembolsarCita } from "@/lib/pagos";
 import { revalidatePath } from "next/cache";
 import { darPorRecibida } from "@/lib/transferencias";
 import { requerirSesion } from "@/lib/auth";
-import { aMin, instante, leerConfig, type Horario, type ModoPago } from "@/lib/agenda";
+import { aMin, instante, leerAvisos, leerConfig, type Horario, type ModoPago } from "@/lib/agenda";
+import { mandarCorreo, mandarWhatsApp } from "@/lib/avisosNegocio";
 import { crearCita, disponibilidadDia, encolarAviso, equipoAgenda, serviciosDeCita, telefonoValido, textoCita } from "@/lib/citas";
 import { db, schema } from "@/lib/db";
 import { registrar } from "@/lib/historial";
@@ -237,6 +238,7 @@ export async function guardarConfigCitas(d: {
   elegirBarbero: boolean; cualquierBarbero: boolean; variosServicios: boolean;
   pagoModo: ModoPago; pagoValor: string; cancelarHorasAntes: string; politicaCancelacion: string; politicaReembolso: string;
   instagram?: string; facebook?: string; tiktok?: string; direccion?: string;
+  avisoWhatsapp?: string; avisoClave?: string; avisoCorreo?: string;
 }): Promise<Res> {
   const s = await requerirSesion("configuracion.citas");
   if (s.vista) return { error: "En la vista previa no se guardan cambios." };
@@ -253,6 +255,13 @@ export async function guardarConfigCitas(d: {
   let valor = 0;
   if (d.pagoModo === "anticipo_pct") { const v = n(d.pagoValor, 1, 100); if (v === null) return { error: "El porcentaje de anticipo va de 1 a 100." }; valor = Math.round(v * 100); }
   if (d.pagoModo === "anticipo_fijo") { const v = leerPesos(d.pagoValor); if (!v || v <= 0) return { error: "Escribe la cantidad del anticipo." }; valor = v; }
+  // Avisos de reservaciones nuevas. La clave de CallMeBot no se muestra: si no se escribe otra, se queda la guardada.
+  const antes = leerConfig(s.barberia.citasConfig).avisos;
+  const pedidos = { whatsapp: String(d.avisoWhatsapp ?? antes.whatsapp).trim(), clave: String(d.avisoClave ?? "").trim() || antes.clave, correo: String(d.avisoCorreo ?? antes.correo).trim() };
+  const avisos = leerAvisos(pedidos);
+  if (pedidos.whatsapp && !avisos.whatsapp) return { error: "El WhatsApp de los avisos va a 10 dígitos." };
+  if (d.avisoClave?.trim() && !avisos.clave) return { error: "Revisa la clave de CallMeBot: son letras y números, sin espacios." };
+  if (pedidos.correo && !avisos.correo) return { error: "Revisa el correo de los avisos." };
   const config = leerConfig({
     ...leerConfig(s.barberia.citasConfig), enLinea: !!d.enLinea,
     anticipacionMinMin: Math.round(antMin * 60), anticipacionMaxDias: antMax, margenMin: margen, pasoMin: paso, clienteCancela: !!d.clienteCancela,
@@ -261,6 +270,7 @@ export async function guardarConfigCitas(d: {
     pago: { modo: d.pagoModo, valor }, cancelarHorasAntes: cancelar,
     politicaCancelacion: String(d.politicaCancelacion ?? "").trim(), politicaReembolso: String(d.politicaReembolso ?? "").trim(),
     ...(d.instagram !== undefined ? { instagram: d.instagram } : {}), ...(d.facebook !== undefined ? { facebook: d.facebook } : {}), ...(d.direccion !== undefined ? { direccion: d.direccion } : {}), ...(d.tiktok !== undefined ? { tiktok: d.tiktok } : {}),
+    avisos,
   });
   if (!config.elegirBarbero && !config.cualquierBarbero) return { error: "Deja al menos una forma de elegir quién atiende." };
   await db.update(schema.barberias).set({ usaCitas: !!d.usaCitas, slug, horario, diasCerrados: cerrados, citasConfig: config }).where(eq(schema.barberias.id, s.barberia.id));
@@ -312,4 +322,19 @@ export async function verComprobante(citaId: string): Promise<{ error?: string; 
   const [c] = await db.select({ datos: schema.comprobantesCita.datos, nombre: schema.comprobantesCita.nombre }).from(schema.comprobantesCita)
     .where(and(eq(schema.comprobantesCita.citaId, citaId), eq(schema.comprobantesCita.barberiaId, s.barberia.id))).limit(1);
   return c ? { datos: c.datos, nombre: c.nombre } : { error: "El cliente todavía no sube su comprobante." };
+}
+
+/** Manda un aviso de prueba al WhatsApp y al correo configurados, para saber si quedó bien. */
+export async function probarAvisos(): Promise<Res> {
+  const s = await requerirSesion("configuracion.citas");
+  if (s.vista) return { error: "En la vista previa no se mandan avisos." };
+  const a = leerConfig(s.barberia.citasConfig).avisos;
+  const conWa = !!(a.whatsapp && a.clave), conCorreo = !!(a.correo && process.env.RESEND_API_KEY);
+  if (!conWa && !conCorreo) return { error: "Primero guarda el WhatsApp con su clave o el correo." };
+  const texto = `Prueba de avisos de ${s.barberia.nombre}. Así te llegará cada reservación nueva de tu página.`;
+  const [wa, correo] = await Promise.all([conWa ? mandarWhatsApp(a, texto) : false, conCorreo ? mandarCorreo(a, "Prueba de avisos de reservaciones", texto) : false]);
+  const partes = [conWa ? (wa ? "WhatsApp enviado" : "el WhatsApp no salió (revisa el número y la clave)") : "", conCorreo ? (correo ? "correo enviado" : "el correo no salió") : ""].filter(Boolean);
+  const txt = partes.join(" y ");
+  const frase = txt.charAt(0).toUpperCase() + txt.slice(1) + ".";
+  return (conWa && !wa) || (conCorreo && !correo) ? { error: frase } : { mensaje: frase };
 }

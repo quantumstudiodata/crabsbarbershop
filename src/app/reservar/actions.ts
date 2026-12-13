@@ -8,6 +8,7 @@ import { pagosLinea } from "@/lib/db/schema";
 import { cobraEnLinea, crearIntento, MINIMO_STRIPE } from "@/lib/stripe";
 import { cargoEnLinea } from "@/lib/cargo";
 import { reembolsarCita } from "@/lib/pagos";
+import { avisarAlNegocio } from "@/lib/avisosNegocio";
 import { avisosDeConfirmacion, crearCita, diasConLugar, disponibilidadDia, encolarAviso, equipoAgenda, serviciosDeCita, telefonoValido, textoCita } from "@/lib/citas";
 import { db, schema } from "@/lib/db";
 import { fechaLocal, sumarDias } from "@/lib/fechas";
@@ -82,6 +83,8 @@ export async function reservar(slug: string, d: DatosReserva, apartar = false): 
     const monto = n.config.pago.modo === "completo" || n.config.pago.modo === "opcional" ? r.cita.total : montoAPagar(r.cita.total, n.config.pago).minimo;
     await db.update(schema.citas).set({ transferenciaMonto: monto, estadoPago: "transferencia" }).where(eq(schema.citas.id, r.cita.id));
   }
+  // Aviso al WhatsApp y al correo del negocio. Con pago en línea, el aviso sale cuando el pago entra.
+  if (!apartar) avisarAlNegocio(n.b.id);
   return { token: r.cita.token, citaId: r.cita.id };
 }
 

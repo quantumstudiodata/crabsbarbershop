@@ -3,6 +3,7 @@ import { cache } from "react";
 import { randomBytes } from "node:crypto";
 import { and, eq, ne, gt, lt, inArray, sql } from "drizzle-orm";
 import type Stripe from "stripe";
+import { avisarAlNegocio } from "./avisosNegocio";
 import { avisosDeConfirmacion, ESTADOS_ACTIVOS } from "./citas";
 import { db, schema } from "./db";
 import { pagosLinea } from "./db/schema";
@@ -235,6 +236,7 @@ export async function confirmarPago(pi: Stripe.PaymentIntent, cuenta: string) {
     return { reembolsado: true };
   }
   if (r) await ventasDeCitasPagadas(b.id).catch((err) => console.error("venta_cita_linea", err));
+  if (r) avisarAlNegocio(b.id);
   return r ? { cita: r.c.folio } : { omitido: "repetido" };
 }
 

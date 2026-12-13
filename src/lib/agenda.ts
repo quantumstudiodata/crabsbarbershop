@@ -33,7 +33,11 @@ export type ConfigCitas = {
   tiktok: string;
   // Dirección del negocio: sale con el mapa en la página de reservaciones.
   direccion: string;
+  // Avisos al negocio cuando un cliente reserva en línea: WhatsApp (por CallMeBot, gratis) y correo.
+  avisos: AvisosNegocio;
 };
+
+export type AvisosNegocio = { whatsapp: string; clave: string; correo: string };
 
 export type DescansoFijo = { persona: string; dias: number[] };
 
@@ -46,6 +50,7 @@ export const CONFIG_CITAS: ConfigCitas = {
   politicaReembolso: "", apartarMin: 10, maxCitasCliente: 3,
   usaHorarioPersona: true, usaRotacion: true, usaBloqueos: true, usaDescansoFijo: true, descansosFijos: [],
   instagram: "", facebook: "", tiktok: "", direccion: "",
+  avisos: { whatsapp: "", clave: "", correo: "" },
 };
 
 export function leerConfig(raw: unknown): ConfigCitas {
@@ -81,6 +86,20 @@ export function leerConfig(raw: unknown): ConfigCitas {
     facebook: usuarioRed(r.facebook),
     tiktok: usuarioRed(r.tiktok),
     direccion: typeof r.direccion === "string" ? r.direccion.replace(/\s+/g, " ").trim().slice(0, 160) : "",
+    avisos: leerAvisos(r.avisos),
+  };
+}
+
+/** Los avisos de reservaciones nuevas: teléfono a 10 dígitos (o con lada de país), clave de CallMeBot y correo. */
+export function leerAvisos(v: unknown): AvisosNegocio {
+  const r = (v ?? {}) as Partial<AvisosNegocio>;
+  const tel = typeof r.whatsapp === "string" ? r.whatsapp.replace(/\D/g, "") : "";
+  const clave = typeof r.clave === "string" ? r.clave.trim() : "";
+  const correo = typeof r.correo === "string" ? r.correo.trim().toLowerCase() : "";
+  return {
+    whatsapp: tel.length >= 10 && tel.length <= 13 ? tel : "",
+    clave: /^[A-Za-z0-9_-]{4,40}$/.test(clave) ? clave : "",
+    correo: /^[^\s@]{1,64}@[^\s@]{1,100}\.[a-z]{2,}$/.test(correo) ? correo.slice(0, 160) : "",
   };
 }
 
