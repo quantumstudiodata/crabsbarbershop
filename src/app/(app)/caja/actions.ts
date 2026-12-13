@@ -5,7 +5,7 @@ import { and, eq, gt, isNull, like, sql } from "drizzle-orm";
 import { POR_ENTREGAR, liquidarAutomaticos } from "@/lib/pagosAuto";
 import { revalidatePath } from "next/cache";
 import { requerirSesion } from "@/lib/auth";
-import { CONCEPTO_ACUMULADO, CONCEPTO_DUENA, CONCEPTO_PROPINA, compararConteo, efectivoUsable, requiereExplicacion } from "@/lib/caja";
+import { CONCEPTO_ACUMULADO, CONCEPTO_DEPOSITO_CAJA, CONCEPTO_DUENA, CONCEPTO_PROPINA, compararConteo, efectivoUsable, requiereExplicacion } from "@/lib/caja";
 import { cuentaDuena, leTocaAlNegocio } from "@/lib/duena";
 import { propinasDeTurno } from "@/lib/comisionesCorte";
 import { cajaDe, categoriasGasto, folioCorte, movimientosDeTurno } from "@/lib/datos";
@@ -165,16 +165,29 @@ export async function registrarDeposito(_: EstadoCaja, form: FormData): Promise<
     eq(schema.negocioDuena.monto, monto), eq(schema.negocioDuena.usuarioId, s.usuario.id), isNull(schema.negocioDuena.anuladoEn), gt(schema.negocioDuena.creadoEn, new Date(creadoEn.getTime() - 30_000)))).limit(1);
   if (ya) return listo(`Depósito de ${formatoDinero(monto)} guardado.`);
   const { saldo } = await cuentaDuena(s.barberia.id);
-  if (saldo <= 0) return { error: "No hay nada pendiente de depositar al negocio." };
-  if (monto > saldo) return { error: `Solo hay ${formatoDinero(saldo)} pendientes de depositar. Revisa el monto.` };
+  // Con la caja abierta también se puede depositar lo que va del negocio en ella (sin esperar al corte).
+  // Primero se cubre lo pendiente de cortes anteriores; lo demás sale de la caja en ese momento y el corte ya lo toma en cuenta.
+  const turno = s.puede("caja.operar") || s.puede("caja.retiros") ? await cajaDe(s) : null;
+  const datos = turno ? await movimientosDeTurno(s.barberia.id, turno.id, turno.fondoInicial) : null;
+  const vanHoy = turno && datos ? await leTocaAlNegocio(s.barberia.id, turno.id, datos) : 0;
+  const deCajaMax = datos ? Math.min(vanHoy, efectivoUsable(datos)) : 0;
+  if (saldo + deCajaMax <= 0) return { error: vanHoy > 0 ? "En la caja no hay efectivo para depositar ahora (las propinas no se tocan)." : "No hay nada pendiente de depositar al negocio." };
+  const deCaja = Math.max(0, monto - saldo);
+  if (deCaja > deCajaMax) return { error: deCajaMax > 0 || saldo > 0
+    ? `Se pueden depositar hasta ${formatoDinero(saldo + deCajaMax)}${deCajaMax > 0 ? `: ${saldo > 0 ? `${formatoDinero(saldo)} de cortes anteriores y ` : ""}${formatoDinero(deCajaMax)} de la caja abierta` : ""}. Revisa el monto.`
+    : "No hay nada pendiente de depositar al negocio." };
+  if (deCaja > 0 && atras > 0) return { error: `Lo de la caja abierta se deposita con fecha de hoy. Para una fecha anterior, el monto puede ser hasta ${formatoDinero(saldo)}.` };
   await db.transaction(async (tx) => {
-    await tx.insert(schema.negocioDuena).values({ barberiaId: s.barberia.id, tipo: "deposito", monto, usuarioId: s.usuario.id, creadoEn,
+    await tx.insert(schema.negocioDuena).values({ barberiaId: s.barberia.id, tipo: "deposito", monto, enCaja: deCaja, turnoId: deCaja > 0 ? turno!.id : null, usuarioId: s.usuario.id, creadoEn,
       comprobanteNombre: archivo ? nombre : null, comprobanteTipo: archivo ? archivo.slice(5, archivo.indexOf(";")) : null, comprobanteDatos: archivo || null });
+    // Lo que sale de la caja: baja lo que debe haber en ella y lo que le toca al negocio al cerrar.
+    if (deCaja > 0) await tx.insert(schema.movimientosCaja).values({ barberiaId: s.barberia.id, turnoId: turno!.id, tipo: "retiro", monto: deCaja, concepto: CONCEPTO_DEPOSITO_CAJA, usuarioId: s.usuario.id });
     await registrar(tx, { barberiaId: s.barberia.id, usuarioId: s.usuario.id, tipo: "caja",
-      accion: `${s.usuario.nombre} registró un depósito al negocio de ${formatoDinero(monto)}${atras ? `, hecho el ${fechaLarga(fecha).toLowerCase()}` : ""}`,
-      detalle: { depositoDuena: monto, quedan: saldo - monto, ...(atras ? { fechaDeposito: fecha } : {}) } });
+      accion: `${s.usuario.nombre} registró un depósito al negocio de ${formatoDinero(monto)}${deCaja > 0 ? ` (${formatoDinero(deCaja)} salieron de la caja abierta)` : ""}${atras ? `, hecho el ${fechaLarga(fecha).toLowerCase()}` : ""}`,
+      detalle: { depositoDuena: monto, quedan: Math.max(0, saldo - monto), ...(deCaja ? { deCaja } : {}), ...(atras ? { fechaDeposito: fecha } : {}) } });
   });
   revalidatePath("/", "layout");
+  if (deCaja > 0) return listo(`Depósito de ${formatoDinero(monto)} guardado. ${formatoDinero(deCaja)} salieron de la caja; en la caja quedan ${formatoDinero(Math.max(0, datos!.esperado - deCaja))}.`);
   return listo(saldo - monto > 0 ? `Depósito de ${formatoDinero(monto)} guardado. Quedan ${formatoDinero(saldo - monto)} pendientes de depositar.` : `Depósito de ${formatoDinero(monto)} guardado. Ya no hay nada pendiente de depositar.`);
 }
 
@@ -195,8 +208,10 @@ export async function anularDeposito(_: EstadoCaja, form: FormData): Promise<Est
   const ok = await db.transaction(async (tx) => {
     const [d] = await tx.update(schema.negocioDuena).set({ anuladoEn: new Date(), anuladoPor: s.usuario.id })
       .where(and(eq(schema.negocioDuena.id, id), eq(schema.negocioDuena.barberiaId, s.barberia.id), eq(schema.negocioDuena.tipo, r.tipo), isNull(schema.negocioDuena.anuladoEn)))
-      .returning({ monto: schema.negocioDuena.monto });
+      .returning({ monto: schema.negocioDuena.monto, enCaja: schema.negocioDuena.enCaja });
     if (!d) return false;
+    // Si parte del depósito salió de la caja abierta, ese efectivo ya no está en la caja y no llegó al banco: vuelve a quedar pendiente de depositar.
+    if (!saldado && d.enCaja > 0) await tx.insert(schema.negocioDuena).values({ barberiaId: s.barberia.id, tipo: "acumulado", monto: d.enCaja, usuarioId: s.usuario.id });
     await registrar(tx, { barberiaId: s.barberia.id, usuarioId: s.usuario.id, tipo: "caja",
       accion: saldado ? `${s.usuario.nombre} anuló lo que se dio por saldado al negocio (${formatoDinero(d.monto)})` : `${s.usuario.nombre} anuló un depósito al negocio de ${formatoDinero(d.monto)}`,
       detalle: { depositoAnulado: id, monto: d.monto, motivo } });
@@ -223,6 +238,7 @@ export async function corregirDeposito(_: EstadoCaja, form: FormData): Promise<E
     .where(and(eq(schema.negocioDuena.id, id), eq(schema.negocioDuena.barberiaId, s.barberia.id), eq(schema.negocioDuena.tipo, "deposito"))).limit(1);
   if (!orig) return { error: "No se encontró el depósito." };
   if (orig.anuladoEn) return { error: "Ese depósito ya se corrigió o se anuló." };
+  if (orig.enCaja > 0) return { error: "Parte de este depósito salió de la caja abierta. Para cambiarlo, anúlalo y regístralo otra vez." };
   if (monto === orig.monto) return { error: `El depósito ya es de ${formatoDinero(monto)}.` };
   const { saldo } = await cuentaDuena(s.barberia.id);
   if (monto > saldo + orig.monto) return { error: `Solo hay ${formatoDinero(saldo + orig.monto)} pendientes de depositar contando este depósito. Revisa el monto.` };

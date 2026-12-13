@@ -161,6 +161,12 @@ Lee esto completo antes de trabajar. Resume los gustos de la usuaria, el negocio
 - Redes en una fila (Instagram, Facebook, TikTok, WhatsApp, Messenger), en `Ubicacion.tsx`; TikTok en Ajustes (`citasConfig.tiktok`), fijo `crabs.barbershop` para los slugs de Crabs.
 - **Deja tu reseña**: ventana con estrellas (obligatorias), nombre, comentario y 12 emojis pixel blanco y negro (`emojisPixel.ts`, `Resena.tsx`); se guardan como emoji Unicode. Tabla `resenas_pagina`. Entran **por revisar** (ella lo confirmó) y se publican u ocultan en Clientes > Reseñas. En la página salen con estrellas y fecha, antes que las de Google; emojis de 12 px.
 
+## Cambios del 13 dic 2026 (depósito con la caja abierta)
+
+- "Deposité al negocio" con fecha (Hoy, Ayer, Otro día) y, con la caja abierta, muestra en vivo lo que va del negocio.
+- **Se puede depositar sin cerrar la caja**: primero cubre lo pendiente de cortes anteriores; lo demás sale de la caja abierta en ese momento (retiro `CONCEPTO_DEPOSITO_CAJA`, cuenta como `llevo`, baja lo que debe haber y lo que le toca al negocio al cerrar). Tope: min(lo que va del negocio, efectivo usable). Esa parte va con fecha de hoy. En `negocio_duena` el depósito guarda `enCaja` y `turnoId`; `cuentaDuena` solo descuenta `monto − enCaja`. Anularlo vuelve a dejar pendiente esa parte (fila acumulado). No se puede "corregir" un depósito con parte de caja: se anula y se registra otra vez.
+- Detalle del corte: Negocio "Depositado de la caja, antes del corte" y en La caja "Menos lo que se depositó al negocio".
+
 ## Último cambio (30 nov 2026)
 
 - Pagos al equipo desde Movimiento de caja, transferencia sin tope por caja y Modificar pagos (ver Lógica del dinero). Falta que la Titular registre lo del sábado 28 con Modificar pagos (Berenice $310 de la caja; Leonardo $250 de la caja y $780 por transferencia).

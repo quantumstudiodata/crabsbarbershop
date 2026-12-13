@@ -69,7 +69,7 @@ export default async function Cobrar({ searchParams }: { searchParams: Promise<{
     const antesDeAbrir = datos.movimientos.filter((x) => x.creadoEn < t.abiertoEn).reduce((a, x) => a + (x.tipo === "entrada" ? x.monto : -x.monto), 0)
       - datos.gastos.filter((g) => g.creadoEn < t.abiertoEn).reduce((a, g) => a + g.monto, 0);
     turno = {
-      leToca, duena, contadoAlAbrir: antesDeAbrir ? t.fondoInicial + antesDeAbrir : undefined,
+      leToca, duena, depositoCaja: s.puede("caja.operar") || s.puede("caja.retiros") ? Math.min(leToca, usable) : 0, contadoAlAbrir: antesDeAbrir ? t.fondoInicial + antesDeAbrir : undefined,
       esTitular: s.usuario.rol === "duena",
       desde: horaCorta(t.abiertoEn, zona), abrio: abrio?.nombre.split(" ")[0] ?? "", abrioAvatar: abrio?.avatar ?? "iniciales", abiertoEn: t.abiertoEn.toISOString(), dia: fechaLarga(t.fechaOperativa).toLowerCase(),
       deOtroDia: t.fechaOperativa < fechaLocal(new Date(), zona), folioCorte: folio, m: datos.m, esperado: datos.esperado,

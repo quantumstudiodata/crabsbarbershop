@@ -35,7 +35,7 @@ export type Corte = {
   /** Lo que le tocó a cada quien de lo vendido en este turno y cómo le llegó. */
   reparto?: {
     personas: { nombre: string; vendio: number; toca: number; caja: number; transf: number; pendiente: number; enTurno?: number; /** Lo que tomó del fondo (dinero para depositar al negocio). */ fondo?: number; propEf?: number; propCaja?: number; propTransf?: number }[];
-    negocio: { vendio: number; toca: number; recibido: number; gastos: number; llevo: number; pendiente: number; depositado: number; deMas: number; propCaja?: number; enCaja?: number; conCuenta?: boolean; gastosTxt?: string };
+    negocio: { vendio: number; toca: number; recibido: number; gastos: number; llevo: number; depCaja?: number; pendiente: number; depositado: number; deMas: number; propCaja?: number; enCaja?: number; conCuenta?: boolean; gastosTxt?: string };
   };
   /** Lo de la dueña en los cortes recientes (hasta este): pendiente o saldado y por qué. */
   historialNeg?: { id: string; dia: string; folio: string; monto: number; pendiente: number; nota: string }[];
@@ -240,10 +240,10 @@ function Detalle({ c, cerrar, ajustar }: { c: Corte | null; cerrar: () => void; 
       cajaRen.push({ s: "-", t: "Menos lo del negocio", sub: "Para depositar", v: Math.abs(m.monto) });
       continue;
     }
-    const t = m.titulo === "Pago al equipo" ? `Menos lo de ${m.detalle.replace(/^Comisión de /, "")}` : m.titulo === "Retiro de efectivo del negocio" ? "Menos el efectivo que se sacó"
+    const t = m.titulo === "Pago al equipo" ? `Menos lo de ${m.detalle.replace(/^Comisión de /, "")}` : m.titulo === "Depósito al negocio desde la caja" ? "Menos lo que se depositó al negocio" : m.titulo === "Retiro de efectivo del negocio" ? "Menos el efectivo que se sacó"
       : m.titulo === "Gasto pagado con la caja" ? "Menos un gasto" : m.titulo === "Pago anulado, el dinero regresó" ? "Más un pago anulado que regresó"
       : m.titulo === "Dinero que se puso" ? "Más dinero que se puso" : m.titulo === "Devolución" ? "Menos una devolución" : `Menos ${m.detalle.toLowerCase()}`;
-    const sub = m.titulo === "Gasto pagado con la caja" || m.titulo === "Dinero que se puso" || m.titulo === "Devolución" ? m.detalle.replace(/^./, (x) => x.toUpperCase())
+    const sub = m.titulo === "Depósito al negocio desde la caja" ? `Antes del corte, a las ${m.hora}` : m.titulo === "Gasto pagado con la caja" || m.titulo === "Dinero que se puso" || m.titulo === "Devolución" ? m.detalle.replace(/^./, (x) => x.toUpperCase())
       : m.titulo === "Retiro de efectivo del negocio" ? m.detalle.replace(/^La dueña se llevó efectivo,?\s*/, "").replace(/^./, (x) => x.toUpperCase()) || undefined : undefined;
     cajaRen.push({ s: m.monto < 0 ? "-" : "+", t, sub: [sub, cerrada].filter(Boolean).join(". ") || undefined, v: Math.abs(m.monto) });
   }
@@ -307,9 +307,10 @@ function Detalle({ c, cerrar, ajustar }: { c: Corte | null; cerrar: () => void; 
     }
     if (n.gastos) lineas.push({ t: "Gastos pagados con la caja", v: n.gastos });
     if (n.llevo) lineas.push({ t: "Efectivo que se sacó de la caja", v: n.llevo });
+    if (n.depCaja) lineas.push({ t: "Depositado de la caja, antes del corte", v: n.depCaja });
     if (quedo - falta > 0) lineas.push({ t: "Ya depositado", v: quedo - falta });
     if (falta > 0) lineas.push({ t: debe && !enCaja ? "Por depositar, no hubo efectivo" : "Para depositar", v: falta, col: "falta" });
-    const resto = n.toca - banco - n.gastos - n.llevo - quedo;
+    const resto = n.toca - banco - n.gastos - n.llevo - (n.depCaja ?? 0) - quedo;
     if (!n.conCuenta && resto > 0) lineas.push({ t: "Lo demás, de antes de llevar la cuenta", v: resto });
     filas.push({ n: "Negocio", toca: n.toca, rec: n.toca - falta, falta, lineas });
   }

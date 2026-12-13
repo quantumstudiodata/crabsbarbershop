@@ -45,7 +45,7 @@ export type DepositoDuena = { id: string; tipo: TipoBaja; monto: number; creadoE
  */
 export async function cuentaDuena(barberiaId: string) {
   const filas = await db.select({ id: s.negocioDuena.id, tipo: s.negocioDuena.tipo, turnoId: s.negocioDuena.turnoId, monto: s.negocioDuena.monto, creadoEn: s.negocioDuena.creadoEn,
-    usuarioId: s.negocioDuena.usuarioId, comprobanteNombre: s.negocioDuena.comprobanteNombre, anuladoEn: s.negocioDuena.anuladoEn, anuladoPor: s.negocioDuena.anuladoPor })
+    usuarioId: s.negocioDuena.usuarioId, comprobanteNombre: s.negocioDuena.comprobanteNombre, anuladoEn: s.negocioDuena.anuladoEn, anuladoPor: s.negocioDuena.anuladoPor, enCaja: s.negocioDuena.enCaja })
     .from(s.negocioDuena).where(eq(s.negocioDuena.barberiaId, barberiaId))
     .orderBy(asc(s.negocioDuena.creadoEn));
   // Los depósitos anulados no cuentan, pero se siguen viendo en Movimientos.
@@ -54,7 +54,8 @@ export async function cuentaDuena(barberiaId: string) {
   const depositos: DepositoDuena[] = [];
   for (const d of filas.filter((x) => (BAJAS_NEGOCIO as readonly string[]).includes(x.tipo) && !x.anuladoEn)) {
     const dep: DepositoDuena = { id: d.id, tipo: d.tipo as TipoBaja, monto: d.monto, creadoEn: d.creadoEn, usuarioId: d.usuarioId, comprobanteNombre: d.comprobanteNombre, cubre: [] };
-    let falta = d.monto;
+    // La parte de un depósito que salió de la caja abierta ya se le descontó a ese corte (como lo que se lleva Titular): aquí no se vuelve a contar.
+    let falta = d.monto - (d.tipo === "deposito" ? d.enCaja : 0);
     for (const p of partes) {
       if (falta <= 0) break;
       if (p.queda <= 0) continue;
