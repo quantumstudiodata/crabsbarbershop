@@ -1,7 +1,7 @@
 "use server";
 
 import { ventasDeCitasPagadas } from "@/lib/pagos";
-import { and, eq, isNull, like, sql } from "drizzle-orm";
+import { and, eq, gt, isNull, like, sql } from "drizzle-orm";
 import { POR_ENTREGAR, liquidarAutomaticos } from "@/lib/pagosAuto";
 import { revalidatePath } from "next/cache";
 import { requerirSesion } from "@/lib/auth";
@@ -10,7 +10,7 @@ import { cuentaDuena, leTocaAlNegocio } from "@/lib/duena";
 import { propinasDeTurno } from "@/lib/comisionesCorte";
 import { cajaDe, categoriasGasto, folioCorte, movimientosDeTurno } from "@/lib/datos";
 import { db, schema } from "@/lib/db";
-import { diasCortos, fechaLarga, fechaLocal } from "@/lib/fechas";
+import { diasCortos, diasEntre, esFechaValida, fechaLarga, fechaLocal } from "@/lib/fechas";
 import { registrar } from "@/lib/historial";
 import { formatoDinero, leerPesos } from "@/lib/money";
 import { texto, volver } from "@/lib/volver";
@@ -148,22 +148,31 @@ export async function registrarDeposito(_: EstadoCaja, form: FormData): Promise<
   const s = await requerirSesion();
   const monto = leerPesos(texto(form, "monto"));
   if (!monto) return { error: "Escribe cuánto depositaste." };
+  // Día en que se depositó de verdad (si se registra después). Queda con la hora de ahora en ese día; el historial guarda cuándo se registró.
+  const hoy = fechaLocal(new Date(), s.barberia.zonaHoraria);
+  const fechaTxt = texto(form, "fecha", 10);
+  const fecha = esFechaValida(fechaTxt) ? fechaTxt : hoy;
+  const atras = diasEntre(fecha, hoy);
+  if (atras < 0) return { error: "La fecha del depósito no puede ser después de hoy." };
+  if (atras > 30) return { error: "Solo se puede poner una fecha de hasta 30 días atrás." };
+  const creadoEn = new Date(Date.now() - atras * 86_400_000);
   const archivo = String(form.get("comprobante") ?? "");
   const nombre = texto(form, "comprobanteNombre", 120) || "comprobante";
   // El comprobante es opcional; si se adjunta, tiene que ser una foto o un PDF.
   if (archivo && (!TIPOS_ADJUNTO.test(archivo) || archivo.length > MAX_ADJUNTO)) return { error: "El comprobante debe ser una foto o un PDF de máximo 1 MB." };
   // Si se presiona varias veces, se guarda una sola.
   const [ya] = await db.select({ id: schema.negocioDuena.id }).from(schema.negocioDuena).where(and(eq(schema.negocioDuena.barberiaId, s.barberia.id), eq(schema.negocioDuena.tipo, "deposito"),
-    eq(schema.negocioDuena.monto, monto), eq(schema.negocioDuena.usuarioId, s.usuario.id), isNull(schema.negocioDuena.anuladoEn), sql`${schema.negocioDuena.creadoEn} > now() - interval '30 seconds'`)).limit(1);
+    eq(schema.negocioDuena.monto, monto), eq(schema.negocioDuena.usuarioId, s.usuario.id), isNull(schema.negocioDuena.anuladoEn), gt(schema.negocioDuena.creadoEn, new Date(creadoEn.getTime() - 30_000)))).limit(1);
   if (ya) return listo(`Depósito de ${formatoDinero(monto)} guardado.`);
   const { saldo } = await cuentaDuena(s.barberia.id);
   if (saldo <= 0) return { error: "No hay nada pendiente de depositar al negocio." };
   if (monto > saldo) return { error: `Solo hay ${formatoDinero(saldo)} pendientes de depositar. Revisa el monto.` };
   await db.transaction(async (tx) => {
-    await tx.insert(schema.negocioDuena).values({ barberiaId: s.barberia.id, tipo: "deposito", monto, usuarioId: s.usuario.id,
+    await tx.insert(schema.negocioDuena).values({ barberiaId: s.barberia.id, tipo: "deposito", monto, usuarioId: s.usuario.id, creadoEn,
       comprobanteNombre: archivo ? nombre : null, comprobanteTipo: archivo ? archivo.slice(5, archivo.indexOf(";")) : null, comprobanteDatos: archivo || null });
     await registrar(tx, { barberiaId: s.barberia.id, usuarioId: s.usuario.id, tipo: "caja",
-      accion: `${s.usuario.nombre} registró un depósito al negocio de ${formatoDinero(monto)}`, detalle: { depositoDuena: monto, quedan: saldo - monto } });
+      accion: `${s.usuario.nombre} registró un depósito al negocio de ${formatoDinero(monto)}${atras ? `, hecho el ${fechaLarga(fecha).toLowerCase()}` : ""}`,
+      detalle: { depositoDuena: monto, quedan: saldo - monto, ...(atras ? { fechaDeposito: fecha } : {}) } });
   });
   revalidatePath("/", "layout");
   return listo(saldo - monto > 0 ? `Depósito de ${formatoDinero(monto)} guardado. Quedan ${formatoDinero(saldo - monto)} pendientes de depositar.` : `Depósito de ${formatoDinero(monto)} guardado. Ya no hay nada pendiente de depositar.`);

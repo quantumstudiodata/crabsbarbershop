@@ -15,6 +15,7 @@ import { Nuevo as NuevoEgreso, type OpcionesEgreso } from "../analitica/gastos/E
 /** Movimiento registrado con la caja cerrada, que se suma cuando alguien la abra. */
 export type PendienteVista = { id: string; tipo: string; monto: number; titulo: string; hora: string };
 import { prepararArchivo } from "@/lib/archivo";
+import { fechaLocal, sumarDias } from "@/lib/fechas";
 
 export type Turno = {
   /** Si se sumaron movimientos de cuando la caja estaba cerrada: lo que se contó al abrir. */
@@ -640,6 +641,11 @@ function LoQueCubre({ duena, centavos }: { duena: NonNullable<Turno["duena"]>; c
 function Deposito({ duena, accion, unEnvio, guardando, error, atras }: { duena: NonNullable<Turno["duena"]>; accion: (d: FormData) => void; unEnvio: (e: React.FormEvent) => void; guardando: boolean; error?: string; atras: React.ReactNode }) {
   // Empieza vacío: siempre se escribe lo que de verdad se depositó (pasó que se guardó todo lo pendiente cuando se depositó menos).
   const [monto, setMonto] = useState("");
+  // Si se olvidó registrarlo el día que se hizo, se puede poner la fecha real (hasta 30 días atrás).
+  const hoy = fechaLocal();
+  const ayer = sumarDias(hoy, -1);
+  const [fecha, setFecha] = useState(hoy);
+  const [otroDia, setOtroDia] = useState(false);
   const [archivo, setArchivo] = useState<{ datos: string; nombre: string } | null>(null);
   const [leyendo, setLeyendo] = useState(false);
   const centavos = Math.round((Number(monto.replace(/[$,\s]/g, "")) || 0) * 100);
@@ -656,6 +662,15 @@ function Deposito({ duena, accion, unEnvio, guardando, error, atras }: { duena: 
       </label>
       <div className="billetes"><button type="button" onClick={() => setMonto(String(duena.saldo / 100))}>Todo lo pendiente, {formatoDinero(duena.saldo)}</button></div>
       <LoQueCubre duena={duena} centavos={centavos} />
+      <div className="campo"><span>¿Cuándo lo depositaste?</span>
+        <div className="billetes">
+          <button type="button" className={!otroDia && fecha === hoy ? "on" : ""} onClick={() => { setOtroDia(false); setFecha(hoy); }}>Hoy</button>
+          <button type="button" className={!otroDia && fecha === ayer ? "on" : ""} onClick={() => { setOtroDia(false); setFecha(ayer); }}>Ayer</button>
+          <button type="button" className={otroDia ? "on" : ""} onClick={() => { setOtroDia(true); if (fecha === hoy || fecha === ayer) setFecha(sumarDias(hoy, -2)); }}>Otro día</button>
+        </div>
+        {otroDia && <input className="input" type="date" value={fecha} min={sumarDias(hoy, -30)} max={hoy} onChange={(e) => setFecha(e.target.value || hoy)} aria-label="Día del depósito" />}
+      </div>
+      <input type="hidden" name="fecha" value={fecha} />
       {centavos > duena.saldo && <p className="aviso error">Solo hay {formatoDinero(duena.saldo)} pendientes de depositar.</p>}
       <div className="campo"><span>Comprobante del depósito (opcional)</span>
         <div className="dp-arch">
