@@ -227,6 +227,8 @@ export function CajaModal({ inicial, turno, limiteDiferencia, categorias, eviden
     </Modal>
   );
   const duena = turno?.duena ?? duenaFuera;
+  // Lo del negocio de la caja que sigue abierta: solo se informa; se vuelve pendiente de depositar al cerrar la caja.
+  const vanHoy = turno?.leToca ?? 0;
   // Con la caja cerrada solo se puede registrar el depósito a la dueña (no toca la caja).
   const cerrada = !turno && !abierta && !enCobro;
   // Con la caja cerrada, lo que se registra se guarda como pendiente y se suma cuando alguien la abra.
@@ -247,7 +249,7 @@ export function CajaModal({ inicial, turno, limiteDiferencia, categorias, eviden
       ...(egresos ? [["egreso", "tarjeta", "Pagué algo con transferencia o tarjeta", "No salió de la caja. Se guarda como egreso en Movimientos."] as [Vista, string, string, string]] : []),
       ...(enCaja ? [["entrada", "entrada", "Puse más fondo en la caja", "Para tener cambio. No cuenta como venta."] as [Vista, string, string, string]] : []),
       // Siempre se ve, para que nadie piense que desapareció: si no hay nada pendiente, se dice y no se puede abrir.
-      ...(duena ? [["deposito", "enviar", "Deposité al negocio", duena.saldo > 0 ? `Pendiente de depositar ${formatoDinero(duena.saldo)}, ${duena.desde}.` : "No hay nada pendiente de depositar."] as [Vista, string, string, string]] : []),
+      ...(duena ? [["deposito", "enviar", "Deposité al negocio", `${duena.saldo > 0 ? `Pendiente de depositar ${formatoDinero(duena.saldo)}, ${duena.desde}.` : "No hay nada pendiente de depositar."}${vanHoy > 0 ? ` ${enVivo(vanHoy)}` : ""}`] as [Vista, string, string, string]] : []),
       // Pagos al equipo: de la caja o por transferencia desde la cuenta. Siempre se ve; sin nada pendiente, apagada y lo dice.
       ...(equipo ? [["equipo", "persona", "Le pagué a alguien del equipo", hayEquipo ? `Comisiones pendientes, ${formatoDinero(equipo.personas.reduce((a, x) => a + x.partes.reduce((b, y) => b + y.monto, 0), 0))}. De la caja o por transferencia.` : "No hay comisiones pendientes."] as [Vista, string, string, string]] : []),
       ...(titular && !enCobro && (!cerrada || mover) ? [["retiro", "salida", "Me llevé efectivo de la caja", "Lo tomé yo o alguien de mi parte. Se descuenta de lo del negocio."] as [Vista, string, string, string]] : []),
@@ -315,7 +317,7 @@ export function CajaModal({ inicial, turno, limiteDiferencia, categorias, eviden
   if (vistaReal === "deposito" && duena && duena.saldo > 0) {
     return (
       <Modal abierto cerrar={cerrar} etiqueta="Movimientos" titulo="Deposité al negocio">
-        <Deposito duena={duena} accion={accDep} unEnvio={unDep} guardando={guardandoDep} error={eDep.error} atras={atras} />
+        <Deposito duena={duena} vanHoy={vanHoy} accion={accDep} unEnvio={unDep} guardando={guardandoDep} error={eDep.error} atras={atras} />
       </Modal>
     );
   }
@@ -638,7 +640,10 @@ function LoQueCubre({ duena, centavos }: { duena: NonNullable<Turno["duena"]>; c
   );
 }
 
-function Deposito({ duena, accion, unEnvio, guardando, error, atras }: { duena: NonNullable<Turno["duena"]>; accion: (d: FormData) => void; unEnvio: (e: React.FormEvent) => void; guardando: boolean; error?: string; atras: React.ReactNode }) {
+/** "Con la caja abierta van $X más. Se suman cuando se cierre la caja." */
+const enVivo = (n: number) => `Con la caja abierta van ${formatoDinero(n)} más. Se suman cuando se cierre la caja.`;
+
+function Deposito({ duena, vanHoy = 0, accion, unEnvio, guardando, error, atras }: { duena: NonNullable<Turno["duena"]>; vanHoy?: number; accion: (d: FormData) => void; unEnvio: (e: React.FormEvent) => void; guardando: boolean; error?: string; atras: React.ReactNode }) {
   // Empieza vacío: siempre se escribe lo que de verdad se depositó (pasó que se guardó todo lo pendiente cuando se depositó menos).
   const [monto, setMonto] = useState("");
   // Si se olvidó registrarlo el día que se hizo, se puede poner la fecha real (hasta 30 días atrás).
@@ -662,6 +667,7 @@ function Deposito({ duena, accion, unEnvio, guardando, error, atras }: { duena: 
       </label>
       <div className="billetes"><button type="button" onClick={() => setMonto(String(duena.saldo / 100))}>Todo lo pendiente, {formatoDinero(duena.saldo)}</button></div>
       <LoQueCubre duena={duena} centavos={centavos} />
+      {vanHoy > 0 && <p className="ayuda-txt" style={{ margin: 0 }}>{enVivo(vanHoy)}</p>}
       <div className="campo"><span>¿Cuándo lo depositaste?</span>
         <div className="billetes">
           <button type="button" className={!otroDia && fecha === hoy ? "on" : ""} onClick={() => { setOtroDia(false); setFecha(hoy); }}>Hoy</button>
