@@ -1,6 +1,7 @@
 "use client";
 
 import { startTransition, useActionState, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { EvidenciasCorte, type GrupoEvidencia } from "./EvidenciasCorte";
 import { Fl, Icono } from "@/components/Icono";
 import { Modal } from "@/components/ui";
@@ -191,6 +192,16 @@ export function CajaModal({ inicial, turno, limiteDiferencia, categorias, eviden
   const [contado, setContado] = useState("");
   const [resumen, setResumen] = useState<ResumenCorte | null>(null);
   const [persona, setPersona] = useState<PendientePersona | null>(null);
+  const router = useRouter();
+  // Al abrir el corte o Movimientos (y al volver a la pestaña con la ventana abierta) se traen los datos al día:
+  // si alguien registró algo desde otro dispositivo (por ejemplo un depósito), aquí ya se toma en cuenta.
+  useEffect(() => {
+    if (!vista) return;
+    router.refresh();
+    const ver = () => { if (document.visibilityState === "visible") router.refresh(); };
+    document.addEventListener("visibilitychange", ver);
+    return () => document.removeEventListener("visibilitychange", ver);
+  }, [vista, router]);
 
   useEffect(() => {
     const f = (e: Event) => setVista((e as CustomEvent).detail as Vista);
