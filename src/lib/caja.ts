@@ -50,6 +50,13 @@ export const CONCEPTO_DUENA = "La dueña se llevó efectivo";
 /** Lo que se depositó al negocio directo de la caja abierta (antes del corte): también cuenta como lo del negocio. */
 export const CONCEPTO_DEPOSITO_CAJA = "Depósito al negocio con efectivo de la caja";
 export const esDepositoCaja = (concepto: string) => concepto.startsWith(CONCEPTO_DEPOSITO_CAJA);
+/** Un depósito de la caja abierta que se anuló mientras la caja seguía abierta: el efectivo vuelve a contar en la caja. */
+export const CONCEPTO_DEPOSITO_CAJA_ANULADO = "Depósito al negocio anulado, el efectivo regresó a la caja";
+export const esDepositoCajaAnulado = (concepto: string) => concepto.startsWith(CONCEPTO_DEPOSITO_CAJA_ANULADO);
+/** Lo depositado de la caja abierta, menos lo que se anuló y regresó a ella. */
+export const depositoCajaNeto = (movs: { tipo: string; monto: number; concepto: string }[]) =>
+  movs.filter((x) => x.tipo === "retiro" && esDepositoCaja(x.concepto)).reduce((a, x) => a + x.monto, 0)
+  - movs.filter((x) => x.tipo === "entrada" && esDepositoCajaAnulado(x.concepto)).reduce((a, x) => a + x.monto, 0);
 /** Efectivo de la caja que ya es del negocio: lo que se llevó Titular o lo que se depositó directo de la caja. */
 export const esLlevoDuena = (concepto: string) => concepto.startsWith(CONCEPTO_DUENA) || esDepositoCaja(concepto);
 /** Cualquier salida que es la parte del negocio (no un gasto ni un pago al equipo). */

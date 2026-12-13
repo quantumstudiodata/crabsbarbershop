@@ -4,7 +4,7 @@ import { desdeElDia, diaCortoDe, fechaLocal, horaCorta } from "./fechas";
 import { db, schema as s } from "./db";
 import { comisionesDeTurno } from "./comisionesCorte";
 import { foliosCorte, movimientosDeTurno } from "./datos";
-import { esLlevoDuena, esPropinaEntregada, type MovimientosTurno } from "./caja";
+import { esDepositoCajaAnulado, esLlevoDuena, esPropinaEntregada, type MovimientosTurno } from "./caja";
 
 /**
  * Lo que le toca al negocio en un turno: lo cobrado de servicios y productos menos lo del equipo,
@@ -21,7 +21,9 @@ export async function leTocaAlNegocio(barberiaId: string, turnoId: string, d: { 
   ]);
   const equipo = comisiones.reduce((a, x) => a + x.monto, 0);
   // Los pagos no llevan la propina (va aparte), así que lo cobrado por otras formas de pago ya es todo de servicios.
-  const llevo = d.movimientos.filter((x) => x.tipo === "retiro" && esLlevoDuena(x.concepto)).reduce((a, x) => a + x.monto, 0);
+  // Un depósito de la caja que se anuló con la caja abierta regresó a ella: deja de contar como lo del negocio.
+  const llevo = d.movimientos.filter((x) => x.tipo === "retiro" && esLlevoDuena(x.concepto)).reduce((a, x) => a + x.monto, 0)
+    - d.movimientos.filter((x) => x.tipo === "entrada" && esDepositoCajaAnulado(x.concepto)).reduce((a, x) => a + x.monto, 0);
   // Una propina con tarjeta o transferencia llega a la cuenta de la dueña; si a la persona se le dio con efectivo de la caja,
   // ese efectivo ya es de la dueña (lo suyo ya le llegó al banco), así que no se le vuelve a contar.
   // Ya cerrado el corte se saca de lo que salió por propinas menos las propinas en efectivo del turno.

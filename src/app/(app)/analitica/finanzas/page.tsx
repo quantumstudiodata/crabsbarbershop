@@ -22,7 +22,7 @@ import { fechaLarga, fechaLocal, horaCorta } from "@/lib/fechas";
 import { condicionVentas, type ConsultaFiltros, leerFiltros, urlDescarga } from "@/lib/filtros";
 import { esMovil } from "@/lib/dispositivo";
 import { formatoDinero } from "@/lib/money";
-import { CONCEPTO_DEPOSITO_CAJA, efectivoUsable, esAcumulado, esDepositoCaja, esLlevoDuena, esPagoAnulado, esPagoEquipo, esPropinaEntregada, MINUTOS_CORRECCION } from "@/lib/caja";
+import { CONCEPTO_DEPOSITO_CAJA, CONCEPTO_DEPOSITO_CAJA_ANULADO, efectivoUsable, esAcumulado, esDepositoCaja, esDepositoCajaAnulado, esLlevoDuena, esPagoAnulado, esPagoEquipo, esPropinaEntregada, MINUTOS_CORRECCION } from "@/lib/caja";
 import { cuentaDuena, datosDuena } from "@/lib/duena";
 import { pendientesCaja, textoPendiente } from "@/lib/pendientesCaja";
 import { Ayuda } from "@/components/Ayuda";
@@ -126,7 +126,7 @@ export default async function MovimientosPagina({ searchParams }: { searchParams
     verCaja && ver("caja") ? db.select(porFila(diaCaja)).from(t.movimientosCaja).innerJoin(t.turnosCaja, eq(t.turnosCaja.id, t.movimientosCaja.turnoId))
       // Lo pendiente de la dueña tampoco: va dentro de su corte.
       .where(and(...condMov, sql`${t.movimientosCaja.concepto} !~ '^Pago (de comisiones |anulado )?a '`,
-        sql`${t.movimientosCaja.concepto} not in ('Pendiente de depositar a la dueña', 'Acumulado para la dueña', 'Depósito a la dueña', 'Resguardado para depositar', ${CONCEPTO_DEPOSITO_CAJA})`)).groupBy(sql`1`) : [],
+        sql`${t.movimientosCaja.concepto} not in ('Pendiente de depositar a la dueña', 'Acumulado para la dueña', 'Depósito a la dueña', 'Resguardado para depositar', ${CONCEPTO_DEPOSITO_CAJA}, ${CONCEPTO_DEPOSITO_CAJA_ANULADO})`)).groupBy(sql`1`) : [],
     verPagos && ver("equipo") ? db.select(porFila(local(t.historial.creadoEn))).from(t.historial)
       .where(and(eq(t.historial.barberiaId, bId), sql`${t.historial.detalle} ? 'propinaTransferencia'`, ...enFechas(t.historial.creadoEn), ...(pagosDe ? [sql`${t.historial.detalle}->>'barberoId' = ${pagosDe}`] : []))).groupBy(sql`1`) : [],
   ]);
@@ -562,7 +562,7 @@ export default async function MovimientosPagina({ searchParams }: { searchParams
   }
   // Lo que entró o salió de la caja sin ser venta ni gasto. Los pagos al equipo ya aparecen como pago; aquí no se repiten.
   // Lo acumulado para la dueña no sale como renglón: va en el desglose de su corte.
-  if (verCaja && ver("caja")) for (const c of movsCaja.filter((x) => !esPagoEquipo(x.concepto) && !esPagoAnulado(x.concepto) && !esAcumulado(x.concepto) && !esDepositoCaja(x.concepto) && (!f.buscar || x.concepto.toLowerCase().includes(f.buscar.toLowerCase())))) {
+  if (verCaja && ver("caja")) for (const c of movsCaja.filter((x) => !esPagoEquipo(x.concepto) && !esPagoAnulado(x.concepto) && !esAcumulado(x.concepto) && !esDepositoCaja(x.concepto) && !esDepositoCajaAnulado(x.concepto) && (!f.buscar || x.concepto.toLowerCase().includes(f.buscar.toLowerCase())))) {
     const sale = c.tipo === "retiro", propina = esPropinaEntregada(c.concepto);
     items.push({ k: "mov", dia: c.dia, t: c.creadoEn.getTime(), corte: propina ? c.turnoId : undefined, m: {
       id: `c${c.id}`, tipo: propina ? "propina" : "caja", titulo: c.concepto, hora: horaCorta(c.creadoEn, zona),

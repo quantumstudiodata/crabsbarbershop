@@ -156,7 +156,7 @@ function AnularDeposito({ id, monto, saldado = false, cerrar }: { id: string; mo
     <Modal abierto cerrar={cerrar} etiqueta={saldado ? "Dado por saldado" : "Depósito al negocio"} titulo={saldado ? `Anular lo saldado, ${formatoDinero(monto)}` : `Anular depósito de ${formatoDinero(monto)}`}>
       <form action={accion} onSubmit={unEnvio} className="pila">
         <input type="hidden" name="id" value={id} />
-        <p className="ayuda-txt" style={{ margin: 0 }}>{saldado ? "Lo pendiente de depositar al negocio vuelve a subir." : "Úsalo si el depósito no se hizo o se registró mal. Lo pendiente de depositar al negocio vuelve a subir."}</p>
+        <p className="ayuda-txt" style={{ margin: 0 }}>{saldado ? "Lo pendiente de depositar al negocio vuelve a subir." : "Úsalo si el depósito no se hizo o se registró mal. Lo pendiente de depositar al negocio vuelve a subir; si una parte salió de la caja y sigue abierta, esa parte regresa a la caja."}</p>
         <label className="campo"><span>¿Por qué se anula?</span><input className="input" name="motivo" maxLength={200} required placeholder="Ejemplo: se registró dos veces" /></label>
         {e.error && <p className="aviso error">{e.error}</p>}
         <div className="acciones"><button className="bt" disabled={guardando}>{guardando ? "Anulando…" : saldado ? "Anular" : "Anular depósito"}</button></div>

@@ -1,5 +1,5 @@
 import { and, desc, eq, gte, inArray, isNull, like, lte, ne, sql } from "drizzle-orm";
-import { esAcumulado, esDepositoCaja, esLlevoDuena, esPagoAnulado, esPagoEquipo, esPropinaEntregada } from "@/lib/caja";
+import { depositoCajaNeto, esAcumulado, esDepositoCaja, esDepositoCajaAnulado, esLlevoDuena, esPagoAnulado, esPagoEquipo, esPropinaEntregada } from "@/lib/caja";
 import { cobradoresDe } from "@/lib/faltantes";
 import { ajustesDeTurnos, detalleCortes, metodosActivos, turnosCerrados } from "@/lib/datos";
 import { db, schema } from "@/lib/db";
@@ -129,18 +129,21 @@ export async function armarCortes(barberiaId: string, turnos: Turno[], o: { zona
     const anulados = movs.filter((x) => x.tipo === "entrada" && esPagoAnulado(x.concepto)).reduce((a, x) => a + x.monto, 0);
     const propinasEnt = movs.filter((x) => x.tipo === "retiro" && esPropinaEntregada(x.concepto)).reduce((a, x) => a + x.monto, 0);
     const pagosEquipo = movs.filter((x) => x.tipo === "retiro" && esPagoEquipo(x.concepto)).reduce((a, x) => a + x.monto, 0) - anulados;
-    const negocio = movs.filter((x) => x.tipo === "retiro" && (esAcumulado(x.concepto) || esLlevoDuena(x.concepto))).reduce((a, x) => a + x.monto, 0);
+    const depAnulado = movs.filter((x) => x.tipo === "entrada" && esDepositoCajaAnulado(x.concepto)).reduce((a, x) => a + x.monto, 0);
+    const negocioBruto = movs.filter((x) => x.tipo === "retiro" && (esAcumulado(x.concepto) || esLlevoDuena(x.concepto))).reduce((a, x) => a + x.monto, 0);
+    // Lo del negocio que salió de la caja, sin lo depositado que se anuló y regresó a ella.
+    const negocio = negocioBruto - depAnulado;
     return {
       id: c.id, folio: folios.get(c.id) ?? "", dia: fechaLarga(c.fechaOperativa), fechaCorta: c.fechaOperativa === hoy ? "Hoy" : fechaCorta(c.fechaOperativa),
       horario: `${horaCorta(c.abiertoEn, zona)} a ${c.cerradoEn ? horaCorta(c.cerradoEn, zona) : ""}`,
       abrio: persona(c.abiertoPor), cerro: (() => { const x = persona(c.cerradoPorId); return x.nombre ? x : { nombre: c.cerradoPor ?? "", avatar: "iniciales" }; })(),
       metodos, total: metodos.reduce((a, x) => a + x.total, 0), ventas: cobros.reduce((a, x) => Math.max(a, x.ventas), 0),
       fondo: c.fondoInicial, ventasEfectivo: efectivo, propinasEfectivo: det.propinas.find((x) => x.turnoId === c.id)?.efectivo ?? 0,
-      entradas: suma("entrada") - anulados, retiros: suma("retiro") + suma("devolucion") - pagosEquipo - anulados - propinasEnt - negocio, negocio, pagosEquipo, propinasEnt, gastos: gastos.reduce((a, x) => a + x.monto, 0),
+      entradas: suma("entrada") - anulados - depAnulado, retiros: suma("retiro") + suma("devolucion") - pagosEquipo - anulados - propinasEnt - negocioBruto, negocio, pagosEquipo, propinasEnt, gastos: gastos.reduce((a, x) => a + x.monto, 0),
       otrosEgresos: otrosEgresos.filter((x) => x.fecha === c.fechaOperativa).map((x) => ({ concepto: x.concepto, metodo: x.metodo === "tarjeta" ? "Tarjeta" : "Transferencia", monto: x.monto })),
       esperado: c.efectivoEsperado ?? 0, contado: c.efectivoContado ?? 0, diferencia: c.diferencia ?? 0, ajustado: ajustes.filter((x) => x.turnoId === c.id).reduce((a, x) => a + x.monto, 0), notas: c.notasCierre,
       movimientos: [
-        ...movs.map((m) => ({ t: m.creadoEn.getTime(), tipo: m.tipo, hora: horaCorta(m.creadoEn, zona), cerrada: m.creadoEn < c.abiertoEn || undefined, titulo: m.tipo === "retiro" ? (esPropinaEntregada(m.concepto) ? "Propinas entregadas" : esPagoEquipo(m.concepto) ? "Pago al equipo" : esAcumulado(m.concepto) ? "Negocio, pendiente de depositar" : esDepositoCaja(m.concepto) ? "Depósito al negocio desde la caja" : esLlevoDuena(m.concepto) ? "Retiro de efectivo del negocio" : "Dinero que se sacó") : m.tipo === "entrada" ? (esPagoAnulado(m.concepto) ? "Pago anulado, el dinero regresó" : "Dinero que se puso") : "Devolución", detalle: esPagoEquipo(m.concepto) ? m.concepto.replace(/^Pago (de comisiones )?a /, "Comisión de ") : m.concepto, monto: m.tipo === "entrada" ? m.monto : -m.monto })),
+        ...movs.map((m) => ({ t: m.creadoEn.getTime(), tipo: m.tipo, hora: horaCorta(m.creadoEn, zona), cerrada: m.creadoEn < c.abiertoEn || undefined, titulo: m.tipo === "retiro" ? (esPropinaEntregada(m.concepto) ? "Propinas entregadas" : esPagoEquipo(m.concepto) ? "Pago al equipo" : esAcumulado(m.concepto) ? "Negocio, pendiente de depositar" : esDepositoCaja(m.concepto) ? "Depósito al negocio desde la caja" : esLlevoDuena(m.concepto) ? "Retiro de efectivo del negocio" : "Dinero que se sacó") : m.tipo === "entrada" ? (esPagoAnulado(m.concepto) ? "Pago anulado, el dinero regresó" : esDepositoCajaAnulado(m.concepto) ? "Depósito anulado, el dinero regresó" : "Dinero que se puso") : "Devolución", detalle: esPagoEquipo(m.concepto) ? m.concepto.replace(/^Pago (de comisiones )?a /, "Comisión de ") : m.concepto, monto: m.tipo === "entrada" ? m.monto : -m.monto })),
         ...gastos.map((g) => ({ t: g.creadoEn.getTime(), tipo: "gasto", hora: horaCorta(g.creadoEn, zona), cerrada: g.creadoEn < c.abiertoEn || undefined, titulo: "Gasto pagado con la caja", detalle: g.concepto, monto: -g.monto })),
       ].sort((a, b) => a.t - b.t),
       fueraCaja: fueraDe(c.cerradoEn),
@@ -178,7 +181,7 @@ export async function armarCortes(barberiaId: string, turnos: Turno[], o: { zona
         const recibido = total - efectivo;
         // Lo que se llevó Titular y, aparte, lo que se depositó al negocio directo de la caja abierta.
         const llevo = movs.filter((m) => m.tipo === "retiro" && esLlevoDuena(m.concepto) && !esDepositoCaja(m.concepto)).reduce((a, m) => a + m.monto, 0);
-        const depCaja = movs.filter((m) => m.tipo === "retiro" && esDepositoCaja(m.concepto)).reduce((a, m) => a + m.monto, 0);
+        const depCaja = Math.max(0, depositoCajaNeto(movs));
         const gastosCaja = gastos.reduce((a, g) => a + g.monto, 0);
         // Propinas con tarjeta que llegaron al banco y a la persona se le dieron con efectivo de la caja.
         const propCaja = Math.max(0, propinasEnt - (det.propinas.find((x) => x.turnoId === c.id)?.efectivo ?? 0));
@@ -189,7 +192,8 @@ export async function armarCortes(barberiaId: string, turnos: Turno[], o: { zona
         const deMas = Math.max(0, recibido + gastosCaja + llevo + depCaja + propCaja - toca);
         // Lo que salió de la caja al cerrar para depositarle a la dueña.
         const enCaja = movs.filter((m) => m.tipo === "retiro" && esAcumulado(m.concepto)).reduce((a, m) => a + m.monto, 0);
-        const conCuenta = acumulados.some((x) => x.turnoId === c.id);
+        // Si todo lo del negocio se depositó de la caja antes del corte, no queda pendiente, pero el corte sí llevó la cuenta.
+        const conCuenta = acumulados.some((x) => x.turnoId === c.id) || depCaja > 0;
         return { personas, negocio: { vendio: total, toca, recibido, gastos: gastosCaja, llevo, depCaja, pendiente, depositado, deMas, propCaja, enCaja, conCuenta, gastosTxt: gastos.map((g) => g.concepto).join(", ") } };
       })(),
       evidencias: evid.filter((x) => x.turnoId === c.id).map((x) => ({ id: x.id, etiqueta: x.etiqueta, nombre: x.nombre, tipo: x.tipo })),

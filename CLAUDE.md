@@ -164,7 +164,7 @@ Lee esto completo antes de trabajar. Resume los gustos de la usuaria, el negocio
 ## Cambios del 13 dic 2026 (depósito con la caja abierta)
 
 - "Deposité al negocio" con fecha (Hoy, Ayer, Otro día) y, con la caja abierta, muestra en vivo lo que va del negocio.
-- **Se puede depositar sin cerrar la caja**: primero cubre lo pendiente de cortes anteriores; lo demás sale de la caja abierta en ese momento (retiro `CONCEPTO_DEPOSITO_CAJA`, cuenta como `llevo`, baja lo que debe haber y lo que le toca al negocio al cerrar). Tope: min(lo que va del negocio, efectivo usable). Esa parte va con fecha de hoy. En `negocio_duena` el depósito guarda `enCaja` y `turnoId`; `cuentaDuena` solo descuenta `monto − enCaja`. Anularlo vuelve a dejar pendiente esa parte (fila acumulado). No se puede "corregir" un depósito con parte de caja: se anula y se registra otra vez.
+- **Se puede depositar sin cerrar la caja**: primero cubre lo pendiente de cortes anteriores; lo demás sale de la caja abierta en ese momento (retiro `CONCEPTO_DEPOSITO_CAJA`, cuenta como `llevo`, baja lo que debe haber y lo que le toca al negocio al cerrar). Tope: min(lo que va del negocio, efectivo usable). Esa parte va con fecha de hoy. En `negocio_duena` el depósito guarda `enCaja` y `turnoId`; `cuentaDuena` solo descuenta `monto − enCaja`. Anularlo: si la caja sigue abierta, esa parte regresa a la caja (entrada `CONCEPTO_DEPOSITO_CAJA_ANULADO`, resta de `llevo` y no se ve como "dinero que se puso"); si ya se cerró, vuelve a quedar pendiente (fila acumulado). No se puede "corregir" un depósito con parte de caja: se anula y se registra otra vez.
 - Detalle del corte: Negocio "Depositado de la caja, antes del corte" y en La caja "Menos lo que se depositó al negocio".
 
 ## Último cambio (30 nov 2026)

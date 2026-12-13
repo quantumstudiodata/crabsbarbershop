@@ -34,6 +34,8 @@ export type Turno = {
   pagosEquipo?: number;
   /** Pagos al equipo anulados con la caja abierta: el dinero regresó. */
   pagosAnulados?: number;
+  /** Depósitos de la caja anulados con la caja abierta (el efectivo regresó). */
+  depositoAnulado?: number;
   /** Gastos de hoy pagados con transferencia o tarjeta: no tocan el efectivo, solo se informan. */
   otrosEgresos?: { concepto: string; metodo: string; monto: number }[];
   /** Cada gasto pagado con la caja y cada vez que se sacó o se puso dinero, para verlos en las cuentas. */
@@ -423,7 +425,7 @@ function CortePasos({ turno, accion, cerrando, error, contado, setContado, limit
   const enCaja = turno.esperado - propAparte;
   const pagosAntes = Math.max(0, (turno.pagosEquipo ?? 0) - anulados);
   const sacado = det.sacado.reduce((a, x) => a + x.monto, 0);
-  const propYa = Math.max(0, m.retiros - (turno.pagosEquipo ?? 0) - sacado);
+  const propYa = Math.max(0, m.retiros - (turno.pagosEquipo ?? 0) - sacado - (turno.depositoAnulado ?? 0));
   // A quién se le da hoy: su comisión (más propinas con tarjeta, que salen de la caja). Primero lo atrasado, luego lo más grande.
   const gente = [...new Set([...entregas.map((e) => e.id), ...propinasEq.filter((p) => p.otro > 0).map((p) => p.id)])].map((id) => {
     const e = entregas.find((x) => x.id === id), p = propinasEq.find((x) => x.id === id);

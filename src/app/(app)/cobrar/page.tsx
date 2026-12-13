@@ -1,5 +1,5 @@
 import { and, eq, gt, inArray, isNull, ne, sql } from "drizzle-orm";
-import { efectivoUsable, esPagoAnulado, esPagoEquipo, esPropinaEntregada } from "@/lib/caja";
+import { CONCEPTO_DEPOSITO_CAJA, depositoCajaNeto, efectivoUsable, esDepositoCaja, esDepositoCajaAnulado, esPagoAnulado, esPagoEquipo, esPropinaEntregada } from "@/lib/caja";
 import { asentarCitasPagadas, esCategoriaComisiones } from "@/lib/pagos";
 import { cobraEnLinea } from "@/lib/stripe";
 import { requerirSesion } from "@/lib/auth";
@@ -81,9 +81,13 @@ export default async function Cobrar({ searchParams }: { searchParams: Promise<{
       propinasEquipo: mio(propinasEq),
       detalle: {
         gastos: datos.gastos.map((g) => ({ concepto: g.concepto, monto: g.monto })),
-        sacado: datos.movimientos.filter((x) => x.tipo === "retiro" && !esPagoEquipo(x.concepto) && !esPropinaEntregada(x.concepto)).map((x) => ({ concepto: x.concepto, monto: x.monto })),
-        puesto: datos.movimientos.filter((x) => x.tipo === "entrada" && !esPagoAnulado(x.concepto)).map((x) => ({ concepto: x.concepto, monto: x.monto })),
+        // Lo depositado de la caja abierta va en una sola línea, ya sin lo que se anuló y regresó a la caja.
+        sacado: [...datos.movimientos.filter((x) => x.tipo === "retiro" && !esPagoEquipo(x.concepto) && !esPropinaEntregada(x.concepto) && !esDepositoCaja(x.concepto)).map((x) => ({ concepto: x.concepto, monto: x.monto })),
+          ...(depositoCajaNeto(datos.movimientos) > 0 ? [{ concepto: CONCEPTO_DEPOSITO_CAJA, monto: depositoCajaNeto(datos.movimientos) }] : [])],
+        puesto: datos.movimientos.filter((x) => x.tipo === "entrada" && !esPagoAnulado(x.concepto) && !esDepositoCajaAnulado(x.concepto)).map((x) => ({ concepto: x.concepto, monto: x.monto })),
       },
+      // Depósitos de la caja que se anularon con la caja abierta: el efectivo regresó y se descuenta del depósito, no es dinero que alguien puso.
+      depositoAnulado: datos.movimientos.filter((x) => x.tipo === "entrada" && esDepositoCajaAnulado(x.concepto)).reduce((a, x) => a + x.monto, 0),
       pagosAnulados: datos.movimientos.filter((x) => x.tipo === "entrada" && esPagoAnulado(x.concepto)).reduce((a, x) => a + x.monto, 0),
       otrosEgresos: s.puede("gastos.ver") ? (await db.select({ concepto: schema.gastos.concepto, metodo: schema.gastos.metodo, monto: schema.gastos.monto }).from(schema.gastos)
         .where(and(eq(schema.gastos.barberiaId, s.barberia.id), eq(schema.gastos.fecha, t.fechaOperativa), isNull(schema.gastos.turnoId), ne(schema.gastos.metodo, "efectivo"), isNull(schema.gastos.canceladoEn))))

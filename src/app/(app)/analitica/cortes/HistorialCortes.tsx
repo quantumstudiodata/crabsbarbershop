@@ -242,6 +242,7 @@ function Detalle({ c, cerrar, ajustar }: { c: Corte | null; cerrar: () => void; 
     }
     const t = m.titulo === "Pago al equipo" ? `Menos lo de ${m.detalle.replace(/^Comisión de /, "")}` : m.titulo === "Depósito al negocio desde la caja" ? "Menos lo que se depositó al negocio" : m.titulo === "Retiro de efectivo del negocio" ? "Menos el efectivo que se sacó"
       : m.titulo === "Gasto pagado con la caja" ? "Menos un gasto" : m.titulo === "Pago anulado, el dinero regresó" ? "Más un pago anulado que regresó"
+      : m.titulo === "Depósito anulado, el dinero regresó" ? "Más un depósito anulado que regresó"
       : m.titulo === "Dinero que se puso" ? "Más dinero que se puso" : m.titulo === "Devolución" ? "Menos una devolución" : `Menos ${m.detalle.toLowerCase()}`;
     const sub = m.titulo === "Depósito al negocio desde la caja" ? `Antes del corte, a las ${m.hora}` : m.titulo === "Gasto pagado con la caja" || m.titulo === "Dinero que se puso" || m.titulo === "Devolución" ? m.detalle.replace(/^./, (x) => x.toUpperCase())
       : m.titulo === "Retiro de efectivo del negocio" ? m.detalle.replace(/^La dueña se llevó efectivo,?\s*/, "").replace(/^./, (x) => x.toUpperCase()) || undefined : undefined;

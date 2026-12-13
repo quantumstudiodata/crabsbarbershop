@@ -5,7 +5,7 @@ import { and, eq, gt, isNull, like, sql } from "drizzle-orm";
 import { POR_ENTREGAR, liquidarAutomaticos } from "@/lib/pagosAuto";
 import { revalidatePath } from "next/cache";
 import { requerirSesion } from "@/lib/auth";
-import { CONCEPTO_ACUMULADO, CONCEPTO_DEPOSITO_CAJA, CONCEPTO_DUENA, CONCEPTO_PROPINA, compararConteo, efectivoUsable, requiereExplicacion } from "@/lib/caja";
+import { CONCEPTO_ACUMULADO, CONCEPTO_DEPOSITO_CAJA, CONCEPTO_DEPOSITO_CAJA_ANULADO, CONCEPTO_DUENA, CONCEPTO_PROPINA, compararConteo, efectivoUsable, requiereExplicacion } from "@/lib/caja";
 import { cuentaDuena, leTocaAlNegocio } from "@/lib/duena";
 import { propinasDeTurno } from "@/lib/comisionesCorte";
 import { cajaDe, categoriasGasto, folioCorte, movimientosDeTurno } from "@/lib/datos";
@@ -208,17 +208,27 @@ export async function anularDeposito(_: EstadoCaja, form: FormData): Promise<Est
   const ok = await db.transaction(async (tx) => {
     const [d] = await tx.update(schema.negocioDuena).set({ anuladoEn: new Date(), anuladoPor: s.usuario.id })
       .where(and(eq(schema.negocioDuena.id, id), eq(schema.negocioDuena.barberiaId, s.barberia.id), eq(schema.negocioDuena.tipo, r.tipo), isNull(schema.negocioDuena.anuladoEn)))
-      .returning({ monto: schema.negocioDuena.monto, enCaja: schema.negocioDuena.enCaja });
-    if (!d) return false;
-    // Si parte del depósito salió de la caja abierta, ese efectivo ya no está en la caja y no llegó al banco: vuelve a quedar pendiente de depositar.
-    if (!saldado && d.enCaja > 0) await tx.insert(schema.negocioDuena).values({ barberiaId: s.barberia.id, tipo: "acumulado", monto: d.enCaja, usuarioId: s.usuario.id });
+      .returning({ monto: schema.negocioDuena.monto, enCaja: schema.negocioDuena.enCaja, turnoId: schema.negocioDuena.turnoId });
+    if (!d) return null;
+    // Parte del depósito salió de la caja abierta. Si esa caja sigue abierta, el efectivo regresa a ella (el corte lo vuelve a contar como lo del negocio).
+    // Si ya se cerró, ese efectivo no está en la caja ni llegó al banco: vuelve a quedar pendiente de depositar.
+    let regreso = 0;
+    if (!saldado && d.enCaja > 0) {
+      const [t] = d.turnoId ? await tx.select({ estado: schema.turnosCaja.estado }).from(schema.turnosCaja).where(eq(schema.turnosCaja.id, d.turnoId)).limit(1) : [];
+      if (t?.estado === "abierto") {
+        regreso = d.enCaja;
+        await tx.insert(schema.movimientosCaja).values({ barberiaId: s.barberia.id, turnoId: d.turnoId!, tipo: "entrada", monto: d.enCaja, concepto: CONCEPTO_DEPOSITO_CAJA_ANULADO, usuarioId: s.usuario.id });
+      } else await tx.insert(schema.negocioDuena).values({ barberiaId: s.barberia.id, tipo: "acumulado", monto: d.enCaja, usuarioId: s.usuario.id });
+    }
     await registrar(tx, { barberiaId: s.barberia.id, usuarioId: s.usuario.id, tipo: "caja",
-      accion: saldado ? `${s.usuario.nombre} anuló lo que se dio por saldado al negocio (${formatoDinero(d.monto)})` : `${s.usuario.nombre} anuló un depósito al negocio de ${formatoDinero(d.monto)}`,
-      detalle: { depositoAnulado: id, monto: d.monto, motivo } });
-    return true;
+      accion: saldado ? `${s.usuario.nombre} anuló lo que se dio por saldado al negocio (${formatoDinero(d.monto)})`
+        : `${s.usuario.nombre} anuló un depósito al negocio de ${formatoDinero(d.monto)}${regreso ? ` (${formatoDinero(regreso)} regresaron a la caja)` : ""}`,
+      detalle: { depositoAnulado: id, monto: d.monto, motivo, ...(regreso ? { regresoACaja: regreso } : {}) } });
+    return { regreso };
   });
   if (!ok) return { error: saldado ? "Eso ya estaba anulado." : "Ese depósito ya estaba anulado." };
   revalidatePath("/", "layout");
+  if (ok.regreso) return listo(`Depósito anulado. ${formatoDinero(ok.regreso)} regresaron a la caja; el corte los vuelve a contar como lo del negocio.`);
   return listo(`${saldado ? "Anulado" : "Depósito anulado"}. Lo pendiente de depositar volvió a subir.`);
 }
 
