@@ -169,7 +169,7 @@ Lee esto completo antes de trabajar. Resume los gustos de la usuaria, el negocio
 
 ## Avisos de reservaciones nuevas (13 dic 2026)
 
-- Cuando un cliente reserva en línea, la cola `notificaciones_cita` (tipo `nueva_reserva`, para `negocio`) ahora se envía de verdad: WhatsApp del negocio por **CallMeBot** (gratis; el número se da de alta en callmebot.com y da una clave) y correo por **Resend** (`RESEND_API_KEY` en Vercel; sin dominio verificado solo envía al correo de la cuenta de Resend; remitente opcional `AVISOS_CORREO_DE`). Con pago en línea sale cuando entra el pago (`lib/pagos.ts`).
+- Cuando un cliente reserva en línea, la cola `notificaciones_cita` (tipo `nueva_reserva`, para `negocio`) ahora se envía de verdad: WhatsApp del negocio por **CallMeBot** (gratis; el número se da de alta en callmebot.com y da una clave) y correo por **Resend** (`RESEND_API_KEY` en Vercel; sin dominio verificado solo envía al correo de la cuenta de Resend; remitente `AVISOS_CORREO_DE` = "Crabs Barbería <avisos@crabsbarber.shop>"; dominio verificado en Resend el 13 dic, DNS en Spaceship). Con pago en línea sale cuando entra el pago (`lib/pagos.ts`).
 - `src/lib/avisosNegocio.ts` (`enviarAvisosNegocio`, `avisarAlNegocio` con `after`). Solo avisos de las últimas 2 horas; si no sale por ningún medio vuelve a pendiente y se reintenta con la siguiente reservación.
 - Ajustes > Citas y agenda > Reservaciones en línea > "Avisos de reservaciones nuevas": WhatsApp, clave de CallMeBot (no se muestra una vez guardada), correo y "Mandar aviso de prueba". Se guarda en `citasConfig.avisos` (sin SQL).
 - Recordatorios automáticos al cliente por WhatsApp: se platicó usar la API de Meta (de pago). Pendiente, ella dijo "eso luego".
