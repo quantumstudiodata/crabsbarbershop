@@ -188,7 +188,7 @@ export function Reservar(p: {
   const tramoV = grupos.some((g) => g.k === tramo) ? tramo : grupos.find((g) => minuto !== null && g.xs.includes(minuto))?.k ?? grupos[0]?.k;
   const mesVisible = fecha ? MESES[Number(fecha.slice(5, 7)) - 1] : MESES[Number(p.hoy.slice(5, 7)) - 1];
   const cuando = fecha && minuto !== null ? `${DIAS[dow(fecha)]} ${Number(fecha.slice(8))}, ${aHora(minuto)}` : "";
-  const personas = [...(p.opciones.cualquiera ? [{ id: "", nombre: "Quien esté libre", avatar: "" }] : []), ...(p.opciones.elegir ? p.equipo : [])];
+  const personas = [...(p.opciones.cualquiera ? [{ id: "", nombre: "Cualquiera disponible", avatar: "" }] : []), ...(p.opciones.elegir ? p.equipo : [])];
   const visibles = cat ? p.servicios.filter((s) => s.categoria === cat) : p.servicios;
   const anticipa = p.pago.modo === "anticipo_fijo" || p.pago.modo === "anticipo_pct";
   // La transferencia se ofrece siempre que el negocio tenga cuenta registrada, sin importar qué tan pronto sea la cita.
@@ -208,14 +208,14 @@ export function Reservar(p: {
     : paso === 5 && conTarjeta ? { t: <Monto valor={conCargo} />, s: forma === "anticipo" ? "Anticipo, el resto en el negocio" : "Pagas ahora con tarjeta" }
       : paso === 5 && forma === "transferencia" ? { t: <Monto valor={porTransferir} />, s: anticipa ? "Anticipo por transferencia" : "Por transferencia" }
       : paso === 5 ? { t: <Monto valor={total} />, s: "Pagas en el negocio" }
-        : { t: cuando || <Monto valor={total} />, s: cuando ? `${quien ? `con ${quien.nombre}` : "con quien esté libre"}, ${formatoDinero(total)}` : `${nombres(elegidos)}, ${duracion} min` };
+        : { t: cuando || <Monto valor={total} />, s: cuando ? `${quien ? `con ${quien.nombre}` : "con cualquiera disponible"}, ${formatoDinero(total)}` : `${nombres(elegidos)}, ${duracion} min` };
   const boton = paso < 5
     ? <button type="button" className="fx-go" disabled={!listo} onClick={() => ir(paso + 1)}>{(paso === 0 || paso === 3) && <Cangrejo />}Continuar<Icono n="derecha" /></button>
     : <button type="button" className="fx-go" disabled={pend} onClick={confirmar}>{pend ? "Reservando…" : "Reservar"}<Icono n="derecha" /></button>;
 
   const resumen = [
     { k: 0, t: "Servicios", v: svc.length ? nombres(elegidos) : "" },
-    ...(saltaBarbero ? [] : [{ k: 1, t: "Barbero", v: paso > 1 ? (quien ? quien.nombre : "Quien esté libre") : "" }]),
+    ...(saltaBarbero ? [] : [{ k: 1, t: "Barbero", v: paso > 1 ? (quien ? quien.nombre : "Cualquiera disponible") : "" }]),
     { k: 2, t: "Cuándo", v: cuando },
     { k: 4, t: "A nombre de", v: paso > 4 ? nombre : "" },
   ];
@@ -293,14 +293,14 @@ export function Reservar(p: {
 
           {paso === 1 && (
             <>
-              <h1 className="fx-h">¿Quién te atiende?<small>Elige a alguien o a quien esté libre</small></h1>
+              <h1 className="fx-h">¿Quién te atiende?<small>Elige a alguien o a cualquiera disponible</small></h1>
               <div className="fx-barberos" role="radiogroup" aria-label="Quién te atiende"><Cangrejo />
                 {personas.map((e, i) => {
                   const on = (persona ?? "") === e.id;
                   return (
                     <button type="button" key={e.id || "libre"} role="radio" aria-checked={on} className={`fx-bb ${on ? "on" : ""}`} style={{ ["--i" as string]: i }} onClick={() => { setPersona(e.id || null); setMinuto(null); avanzar(2); }}>
                       {e.id ? <Avatar avatar={e.avatar} nombre={e.nombre} t={52} /> : <span className="fx-libre"><Icono n="clientes" /></span>}
-                      <span><b>{e.id ? e.nombre : "Quien esté libre"}</b><small>{e.id ? "Barbero" : "El primero disponible"}</small></span>
+                      <span><b>{e.id ? e.nombre : "Cualquiera disponible"}</b><small>{e.id ? "Barbero" : "Sin preferencia"}</small></span>
                       <Icono n="derecha" />
                     </button>
                   );
@@ -364,7 +364,7 @@ export function Reservar(p: {
               <h1 className="fx-h">Confirma tu cita</h1>
               <div className="fx-when"><Cangrejo />
                 <span className="fx-when-d"><small>{DIAS[dow(fecha)]}</small><b>{Number(fecha.slice(8))}</b></span>
-                <span className="fx-when-t"><b>{aHora(minuto)} a {aHora(minuto + (cot?.duracion ?? duracion))}</b><small>{DIAS_L[dow(fecha)]} {Number(fecha.slice(8))} de {MESES[Number(fecha.slice(5, 7)) - 1]}, {quien ? `con ${quien.nombre}` : "con quien esté libre"}</small></span>
+                <span className="fx-when-t"><b>{aHora(minuto)} a {aHora(minuto + (cot?.duracion ?? duracion))}</b><small>{DIAS_L[dow(fecha)]} {Number(fecha.slice(8))} de {MESES[Number(fecha.slice(5, 7)) - 1]}, {quien ? `con ${quien.nombre}` : "con cualquiera disponible"}</small></span>
                 <button type="button" onClick={() => ir(2)}>Cambiar</button>
               </div>
               <div className="fx-tk">

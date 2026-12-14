@@ -131,7 +131,7 @@ export function AjustesCitas(p: {
             <section className="glass ac-card">
               <span className="lab">Cómo reservan</span>
               <div className="ac-sw"><span>El cliente elige quién lo atiende</span><Interruptor etiqueta="Elegir quién atiende" checked={d.elegirBarbero} onChange={() => cambia({ elegirBarbero: !d.elegirBarbero })} /></div>
-              <div className="ac-sw"><span>Puede reservar con quien esté libre</span><Interruptor etiqueta="Quien esté libre" checked={d.cualquierBarbero} onChange={() => cambia({ cualquierBarbero: !d.cualquierBarbero })} /></div>
+              <div className="ac-sw"><span>Puede reservar con cualquiera disponible</span><Interruptor etiqueta="Cualquiera disponible" checked={d.cualquierBarbero} onChange={() => cambia({ cualquierBarbero: !d.cualquierBarbero })} /></div>
               <div className="ac-sw"><span>Puede reservar varios servicios</span><Interruptor etiqueta="Varios servicios" checked={d.variosServicios} onChange={() => cambia({ variosServicios: !d.variosServicios })} /></div>
               <label className="ac-fila"><span>Pago al reservar</span>
                 <Selector etiqueta="Forma de pago al reservar" valor={d.pagoModo} onChange={(v) => cambia({ pagoModo: v as ModoPago })} opciones={MODOS.map(([k, t]) => ({ valor: k, texto: t }))} /></label>

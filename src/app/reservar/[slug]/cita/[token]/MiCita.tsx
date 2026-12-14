@@ -59,8 +59,8 @@ export function MiCita({ slug, token, negocio, hoy, maxDias, cita, politica, hor
   const dias = Array.from({ length: 7 }, (_, i) => sumar(hoy, semana * 7 + i)).filter((f) => f <= sumar(hoy, limite));
   const grupos = TRAMOS.map(([k, t, a, b]) => ({ k, t, xs: (libres ?? []).filter((m) => m >= a && m < b) })).filter((g) => g.xs.length);
   const tramoV = grupos.some((g) => g.k === tramo) ? tramo : grupos[0]?.k;
-  const nombreDe = (id: string) => (id ? equipo.find((e) => e.id === id)?.nombre ?? cita.barbero : "Quien esté libre");
-  const opciones: Persona[] = [...(cualquiera ? [{ id: "", nombre: "Quien esté libre", avatar: "" }] : []), ...equipo];
+  const nombreDe = (id: string) => (id ? equipo.find((e) => e.id === id)?.nombre ?? cita.barbero : "Cualquiera disponible");
+  const opciones: Persona[] = [...(cualquiera ? [{ id: "", nombre: "Cualquiera disponible", avatar: "" }] : []), ...equipo];
   const mes = dias.length ? MESES[Number(dias[0].slice(5, 7)) - 1] : "";
 
   const abrirCambio = () => { setModo("cambiar"); setCambio(null); setError(null); setFecha(null); setMinuto(null); setSemana(0); };
@@ -231,9 +231,9 @@ export function MiCita({ slug, token, negocio, hoy, maxDias, cita, politica, hor
               )}
 
               <div className="mc-compara">
-                <span><small>Antes</small><b>{corto(cita.fecha)}, {cita.hora}</b><em>{cita.avatar ? `con ${cita.barbero}` : "con cualquier barbero"}</em></span>
+                <span><small>Antes</small><b>{corto(cita.fecha)}, {cita.hora}</b><em>{cita.avatar ? `con ${cita.barbero}` : "con cualquiera disponible"}</em></span>
                 <Icono n="derecha" />
-                <span className={minuto === null ? "vacio" : ""}><small>Nuevo</small><b>{fecha && minuto !== null ? `${corto(fecha)}, ${aHora(minuto)}` : "Elige día y hora"}</b><em>{persona === "" ? "con quien esté libre" : `con ${nombreDe(persona)}`}</em></span>
+                <span className={minuto === null ? "vacio" : ""}><small>Nuevo</small><b>{fecha && minuto !== null ? `${corto(fecha)}, ${aHora(minuto)}` : "Elige día y hora"}</b><em>{persona === "" ? "con cualquiera disponible" : `con ${nombreDe(persona)}`}</em></span>
               </div>
               <button type="button" className="bt mc-ok" disabled={pend || !fecha || minuto === null} onClick={confirmar}>{pend ? "Cambiando…" : "Confirmar cambio"}</button>
             </div>

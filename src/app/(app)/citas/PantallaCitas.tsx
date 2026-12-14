@@ -328,7 +328,7 @@ function DetalleCita({ c, cerrar, puede, equipo, avisar }: { c: CitaVista; cerra
           <div className="datos resumen-cfg">
             <div><span>Teléfono</span><b>{c.telefono}</b></div>
             <div><span>Servicios</span><b>{c.servicios.join(", ")}</b></div>
-            <div><span>Atiende</span><b>{c.barbero}{c.indiferente ? " (eligió cualquier barbero)" : ""}</b></div>
+            <div><span>Atiende</span><b>{c.barbero}{c.indiferente ? " (eligió cualquiera disponible)" : ""}</b></div>
             <div><span>Fecha</span><b>{fechaTxt(c.fecha)}</b></div>
             <div><span>Hora</span><b>{c.hora} a {c.horaFin}, {c.duracion} min</b></div>
             <div><span>Precio</span><b>{formatoDinero(c.total)}</b></div>
@@ -417,7 +417,7 @@ function Agendar({ equipo, servicios, dia, hoy, cerrar, avisar, cambiar }: { equ
         )}
         <div className="fila-eg">
           <div className="campo"><span>Atiende</span>
-            <Selector etiqueta="Quién atiende" valor={persona} onChange={setPersona} opciones={[...(cambiar ? [] : [{ valor: "", texto: "Cualquiera" }]), ...equipo.map((e) => ({ valor: e.id, texto: primer(e.nombre), icono: <Avatar avatar={e.avatar} nombre={e.nombre} t={18} /> }))]} />
+            <Selector etiqueta="Quién atiende" valor={persona} onChange={setPersona} opciones={[...(cambiar ? [] : [{ valor: "", texto: "Cualquiera disponible" }]), ...equipo.map((e) => ({ valor: e.id, texto: primer(e.nombre), icono: <Avatar avatar={e.avatar} nombre={e.nombre} t={18} /> }))]} />
           </div>
           <div className="campo"><span>Día</span><CampoFecha valor={fecha} min={hoy} cambiar={setFecha} etiqueta="Día" /></div>
         </div>

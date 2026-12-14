@@ -3115,7 +3115,7 @@ html:has(.capa) body, html:has(.velo-c) body, html:has(.velo-hoja) body, html:ha
 .nc-campo { display: grid; gap: 6px; } .nc-campo > span, .nc-campo > .entre > span { font-size: 12.5px; font-weight: 600; }
 .nc-seg { display: flex; gap: 2px; padding: 3px; border-radius: 12px; background: rgba(30,45,60,.08); overflow-x: auto; scrollbar-width: none; }
 .nc-seg::-webkit-scrollbar { display: none; }
-.nc-seg button { flex: 1 0 auto; min-width: 72px; padding: 7px 10px; border-radius: 9px; border: 0; background: none; font: 500 13px var(--f-body); color: var(--muted); cursor: pointer; white-space: nowrap; }
+.nc-seg button { flex: 1 0 auto; min-width: 56px; padding: 7px 9px; border-radius: 9px; border: 0; background: none; font: 500 13px var(--f-body); color: var(--muted); cursor: pointer; white-space: nowrap; }
 .nc-seg button.on { background: #fff; color: var(--fg); font-weight: 600; box-shadow: 0 1px 4px rgba(20,35,50,.15); }
 .nc-otra { display: inline-flex; align-items: center; gap: 6px; border: 0; background: none; font: 600 12.5px var(--f-body); color: var(--accent); cursor: pointer; padding: 0; }
 .nc-otra .ic { width: 14px; height: 14px; }
