@@ -4762,6 +4762,7 @@ html, body { overscroll-behavior-y: none; }
 .mc-r-filas > div > span { color: var(--muted); font-size: 13px; }
 .mc-r-filas b { display: flex; justify-content: space-between; gap: 8px; font-weight: 600; } .mc-r-filas b em { font-style: normal; font-weight: 600; font-variant-numeric: tabular-nums; }
 .mc-con { justify-content: flex-start !important; align-items: center; }
+.mc-libre { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: #d5dce2; color: #56616c; flex: none; } .mc-libre .ic { width: 13px; height: 13px; }
 .mc-r-filas .mc-tot { border-bottom: 0; } .mc-tot b { justify-content: flex-end; font-size: 18px; font-weight: 800; }
 .mc-corte { position: relative; height: 22px; margin: 4px 0; }
 .mc-corte::before { content: ""; position: absolute; left: 18px; right: 18px; top: 50%; border-top: 2px solid rgba(19,23,28,.12); }

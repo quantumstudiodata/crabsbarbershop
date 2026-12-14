@@ -88,7 +88,7 @@ export function MiCita({ slug, token, negocio, hoy, maxDias, cita, politica, hor
     const ini = new Date(cita.inicio), fin = new Date(ini.getTime() + cita.duracion * 60000);
     const f = (d: Date) => d.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
     const ics = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Crabs//Citas//ES", "BEGIN:VEVENT", `UID:${cita.folio}@crabs`, `DTSTAMP:${f(new Date())}`, `DTSTART:${f(ini)}`, `DTEND:${f(fin)}`,
-      `SUMMARY:${negocio}: ${cita.servicios.map((x) => x.nombre).join(", ")}`, `DESCRIPTION:Con ${cita.barbero}. Folio ${cita.folio}. ${window.location.href}`, "BEGIN:VALARM", "TRIGGER:-PT1H", "ACTION:DISPLAY", "DESCRIPTION:Tu cita", "END:VALARM", "END:VEVENT", "END:VCALENDAR"].join("\r\n");
+      `SUMMARY:${negocio}: ${cita.servicios.map((x) => x.nombre).join(", ")}`, `DESCRIPTION:${cita.avatar ? `Con ${cita.barbero}. ` : ""}Folio ${cita.folio}. ${window.location.href}`, "BEGIN:VALARM", "TRIGGER:-PT1H", "ACTION:DISPLAY", "DESCRIPTION:Tu cita", "END:VALARM", "END:VEVENT", "END:VCALENDAR"].join("\r\n");
     const url = URL.createObjectURL(new Blob([ics], { type: "text/calendar" }));
     const el = document.createElement("a"); el.href = url; el.download = `cita-${cita.folio}.ics`; el.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
@@ -141,7 +141,7 @@ export function MiCita({ slug, token, negocio, hoy, maxDias, cita, politica, hor
               <span><b className="mc-h">{cita.hora}</b><small>{fechaTxt(cita.fecha).replace(/^./, (x) => x.toUpperCase())}, {cita.duracion} min</small></span>
             </div>
             <div className="mc-r-filas">
-              <div><span>Te atiende</span><b className="mc-con"><Avatar avatar={cita.avatar} nombre={cita.barbero} t={22} />{cita.barbero}</b></div>
+              <div><span>Te atiende</span><b className="mc-con">{cita.avatar ? <Avatar avatar={cita.avatar} nombre={cita.barbero} t={22} /> : <span className="mc-libre"><Icono n="clientes" /></span>}{cita.barbero}</b></div>
               {cita.servicios.map((x, i) => <div key={`${x.nombre}-${i}`}><span>{i === 0 ? "Servicios" : ""}</span><b>{x.nombre}<em>{formatoDinero(x.precio)}</em></b></div>)}
               <div className="mc-tot"><span>Total</span><b>{formatoDinero(cita.total)}</b></div>
               {cita.pagado > 0 && <div><span>Pagado</span><b>{formatoDinero(cita.pagado)}</b></div>}
@@ -231,7 +231,7 @@ export function MiCita({ slug, token, negocio, hoy, maxDias, cita, politica, hor
               )}
 
               <div className="mc-compara">
-                <span><small>Antes</small><b>{corto(cita.fecha)}, {cita.hora}</b><em>con {cita.barbero}</em></span>
+                <span><small>Antes</small><b>{corto(cita.fecha)}, {cita.hora}</b><em>{cita.avatar ? `con ${cita.barbero}` : "con cualquier barbero"}</em></span>
                 <Icono n="derecha" />
                 <span className={minuto === null ? "vacio" : ""}><small>Nuevo</small><b>{fecha && minuto !== null ? `${corto(fecha)}, ${aHora(minuto)}` : "Elige día y hora"}</b><em>{persona === "" ? "con quien esté libre" : `con ${nombreDe(persona)}`}</em></span>
               </div>
