@@ -3,7 +3,8 @@
 import { and, eq, gt, inArray, sql } from "drizzle-orm";
 import { headers } from "next/headers";
 import { createHash, randomBytes } from "node:crypto";
-import { instante, leerConfig, montoAPagar } from "@/lib/agenda";
+import { correoValido, instante, leerConfig, montoAPagar } from "@/lib/agenda";
+import { TIPO_CORREO_CLIENTE } from "@/lib/correoCliente";
 import { pagosLinea } from "@/lib/db/schema";
 import { cobraEnLinea, crearIntento, MINIMO_STRIPE } from "@/lib/stripe";
 import { cargoEnLinea } from "@/lib/cargo";
@@ -52,7 +53,7 @@ export async function cotizar(slug: string, fecha: string, minuto: number, servi
   return svc ? { filas: svc.filas, total: svc.total, duracion: svc.duracion } : null;
 }
 
-type DatosReserva = { servicioIds: string[]; persona: string | null; fecha: string; minuto: number; nombre: string; telefono: string; notas: string; sitio?: string; transferencia?: boolean };
+type DatosReserva = { servicioIds: string[]; persona: string | null; fecha: string; minuto: number; nombre: string; telefono: string; correo?: string; notas: string; sitio?: string; transferencia?: boolean };
 
 export async function reservar(slug: string, d: DatosReserva, apartar = false): Promise<{ error?: string; token?: string; citaId?: string }> {
   // Campo trampa: las personas no lo ven; los robots lo llenan.
@@ -83,6 +84,10 @@ export async function reservar(slug: string, d: DatosReserva, apartar = false): 
     const monto = n.config.pago.modo === "completo" || n.config.pago.modo === "opcional" ? r.cita.total : montoAPagar(r.cita.total, n.config.pago).minimo;
     await db.update(schema.citas).set({ transferenciaMonto: monto, estadoPago: "transferencia" }).where(eq(schema.citas.id, r.cita.id));
   }
+  // Comprobante por correo, si el cliente dejó su correo. Con pago en línea espera a que el pago entre.
+  const correo = correoValido(d.correo);
+  if (correo && n.config.correoCliente.activo && process.env.RESEND_API_KEY)
+    await encolarAviso(db, { barberiaId: n.b.id, citaId: r.cita.id, tipo: TIPO_CORREO_CLIENTE, para: "cliente", destino: correo, mensaje: `Comprobante por correo de la cita ${r.cita.folio}` });
   // Aviso al WhatsApp y al correo del negocio. Con pago en línea, el aviso sale cuando el pago entra.
   if (!apartar) avisarAlNegocio(n.b.id);
   return { token: r.cita.token, citaId: r.cita.id };

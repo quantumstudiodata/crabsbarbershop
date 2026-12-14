@@ -6,7 +6,8 @@ import { reembolsarCita } from "@/lib/pagos";
 import { revalidatePath } from "next/cache";
 import { darPorRecibida } from "@/lib/transferencias";
 import { requerirSesion } from "@/lib/auth";
-import { aMin, instante, leerAvisos, leerConfig, type Horario, type ModoPago } from "@/lib/agenda";
+import { aMin, instante, leerAvisos, leerConfig, leerCorreoCliente, notaCorreo, SALUDO_CORREO, type Horario, type ModoPago } from "@/lib/agenda";
+import { correoComprobante, datosEjemplo, mandarCorreoCliente } from "@/lib/correoCliente";
 import { mandarCorreo, mandarWhatsApp } from "@/lib/avisosNegocio";
 import { crearCita, disponibilidadDia, encolarAviso, equipoAgenda, serviciosDeCita, telefonoValido, textoCita } from "@/lib/citas";
 import { db, schema } from "@/lib/db";
@@ -239,6 +240,7 @@ export async function guardarConfigCitas(d: {
   pagoModo: ModoPago; pagoValor: string; cancelarHorasAntes: string; politicaCancelacion: string; politicaReembolso: string;
   instagram?: string; facebook?: string; tiktok?: string; direccion?: string;
   avisoWhatsapp?: string; avisoClave?: string; avisoCorreo?: string;
+  correoActivo?: boolean; correoSaludo?: string; correoNota?: string;
 }): Promise<Res> {
   const s = await requerirSesion("configuracion.citas");
   if (s.vista) return { error: "En la vista previa no se guardan cambios." };
@@ -271,6 +273,10 @@ export async function guardarConfigCitas(d: {
     politicaCancelacion: String(d.politicaCancelacion ?? "").trim(), politicaReembolso: String(d.politicaReembolso ?? "").trim(),
     ...(d.instagram !== undefined ? { instagram: d.instagram } : {}), ...(d.facebook !== undefined ? { facebook: d.facebook } : {}), ...(d.direccion !== undefined ? { direccion: d.direccion } : {}), ...(d.tiktok !== undefined ? { tiktok: d.tiktok } : {}),
     avisos,
+    // Si dejan el texto de siempre se guarda vacío: así la nota sigue las horas para cambiar la cita.
+    ...(d.correoActivo !== undefined ? { correoCliente: leerCorreoCliente({ activo: !!d.correoActivo,
+      saludo: String(d.correoSaludo ?? "").trim() === SALUDO_CORREO ? "" : d.correoSaludo,
+      nota: String(d.correoNota ?? "").trim() === notaCorreo(cancelar) ? "" : d.correoNota }) } : {}),
   });
   if (!config.elegirBarbero && !config.cualquierBarbero) return { error: "Deja al menos una forma de elegir quién atiende." };
   await db.update(schema.barberias).set({ usaCitas: !!d.usaCitas, slug, horario, diasCerrados: cerrados, citasConfig: config }).where(eq(schema.barberias.id, s.barberia.id));
@@ -337,4 +343,15 @@ export async function probarAvisos(): Promise<Res> {
   const txt = partes.join(" y ");
   const frase = txt.charAt(0).toUpperCase() + txt.slice(1) + ".";
   return (conWa && !wa) || (conCorreo && !correo) ? { error: frase } : { mensaje: frase };
+}
+
+/** Manda al correo de los avisos un ejemplo del comprobante que le llega al cliente, con lo que está guardado. */
+export async function probarCorreoCliente(): Promise<Res> {
+  const s = await requerirSesion("configuracion.citas");
+  if (s.vista) return { error: "En la vista previa no se mandan correos." };
+  if (!process.env.RESEND_API_KEY) return { error: "El servicio de correos de la plataforma no está conectado." };
+  const a = leerConfig(s.barberia.citasConfig).avisos;
+  if (!a.correo) return { error: "Primero guarda tu correo en Avisos de reservaciones nuevas: ahí llega el ejemplo." };
+  const ok = await mandarCorreoCliente(a.correo, s.barberia.nombre, "", correoComprobante(await datosEjemplo(s.barberia)));
+  return ok ? { mensaje: `Ejemplo enviado a ${a.correo}.` } : { error: "El correo no salió. Intenta otra vez en un momento." };
 }

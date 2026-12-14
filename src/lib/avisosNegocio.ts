@@ -2,6 +2,7 @@ import "server-only";
 import { and, eq, gt } from "drizzle-orm";
 import { after } from "next/server";
 import { leerConfig, type AvisosNegocio } from "./agenda";
+import { enviarCorreosCliente } from "./correoCliente";
 import { db, schema } from "./db";
 
 // Avisos al negocio cuando un cliente reserva en línea. Llegan al WhatsApp del negocio por CallMeBot (gratis: el número
@@ -76,8 +77,11 @@ export async function enviarAvisosNegocio(barberiaId: string) {
   }
 }
 
-/** Manda los avisos sin hacer esperar a quien reservó: se envían justo después de responder. */
+/** Manda los avisos (al negocio y el comprobante por correo al cliente) sin hacer esperar a quien reservó: salen justo después de responder. */
 export function avisarAlNegocio(barberiaId: string) {
-  const mandar = () => enviarAvisosNegocio(barberiaId).catch((err) => console.error("avisos_negocio", (err as Error).message));
+  const mandar = () => Promise.all([
+    enviarAvisosNegocio(barberiaId).catch((err) => console.error("avisos_negocio", (err as Error).message)),
+    enviarCorreosCliente(barberiaId).catch((err) => console.error("correo_cliente", (err as Error).message)),
+  ]);
   try { after(mandar); } catch { void mandar(); }
 }

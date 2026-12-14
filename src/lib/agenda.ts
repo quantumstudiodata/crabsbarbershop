@@ -35,7 +35,11 @@ export type ConfigCitas = {
   direccion: string;
   // Avisos al negocio cuando un cliente reserva en línea: WhatsApp (por CallMeBot, gratis) y correo.
   avisos: AvisosNegocio;
+  // Comprobante por correo al cliente que deja su correo al reservar. Saludo y nota vacíos: se usan los de siempre.
+  correoCliente: CorreoCliente;
 };
+
+export type CorreoCliente = { activo: boolean; saludo: string; nota: string };
 
 export type AvisosNegocio = { whatsapp: string; clave: string; correo: string };
 
@@ -51,7 +55,12 @@ export const CONFIG_CITAS: ConfigCitas = {
   usaHorarioPersona: true, usaRotacion: true, usaBloqueos: true, usaDescansoFijo: true, descansosFijos: [],
   instagram: "", facebook: "", tiktok: "", direccion: "",
   avisos: { whatsapp: "", clave: "", correo: "" },
+  correoCliente: { activo: true, saludo: "", nota: "" },
 };
+
+/** Lo que dice el correo al cliente si el negocio no escribió otra cosa. */
+export const SALUDO_CORREO = "te esperamos";
+export const notaCorreo = (horas: number) => (horas > 0 ? `Puedes cambiar tu cita hasta ${horas} ${horas === 1 ? "hora" : "horas"} antes.` : "Puedes cambiar tu cita desde el botón de arriba.");
 
 export function leerConfig(raw: unknown): ConfigCitas {
   const r = (raw ?? {}) as Partial<ConfigCitas>;
@@ -87,6 +96,7 @@ export function leerConfig(raw: unknown): ConfigCitas {
     tiktok: usuarioRed(r.tiktok),
     direccion: typeof r.direccion === "string" ? r.direccion.replace(/\s+/g, " ").trim().slice(0, 160) : "",
     avisos: leerAvisos(r.avisos),
+    correoCliente: leerCorreoCliente(r.correoCliente),
   };
 }
 
@@ -101,6 +111,18 @@ export function leerAvisos(v: unknown): AvisosNegocio {
     clave: /^[A-Za-z0-9_-]{4,40}$/.test(clave) ? clave : "",
     correo: /^[^\s@]{1,64}@[^\s@]{1,100}\.[a-z]{2,}$/.test(correo) ? correo.slice(0, 160) : "",
   };
+}
+
+export function leerCorreoCliente(v: unknown): CorreoCliente {
+  const r = (v ?? {}) as Partial<CorreoCliente>;
+  const texto = (x: unknown, max: number) => (typeof x === "string" ? x.replace(/\s+/g, " ").trim().slice(0, max) : "");
+  return { activo: r.activo ?? true, saludo: texto(r.saludo, 60), nota: texto(r.nota, 300) };
+}
+
+/** El correo que deja un cliente al reservar, limpio; vacío si no parece correo. */
+export function correoValido(v: unknown): string {
+  const c = typeof v === "string" ? v.trim().toLowerCase() : "";
+  return c.length <= 160 && /^[^\s@]{1,64}@[^\s@]{1,100}\.[a-z]{2,}$/.test(c) ? c : "";
 }
 
 /** Deja solo el usuario de una red: acepta "@crabs", "instagram.com/crabs/" o el enlace completo. */

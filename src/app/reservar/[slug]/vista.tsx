@@ -53,6 +53,7 @@ export async function VistaReservar({ slug, desde, servicio, abrirCarta = false 
       cuenta={b.transferenciaClabe ? { banco: b.transferenciaBanco, clabe: b.transferenciaClabe, titular: b.transferenciaTitular } : null}
       enLinea={cobraEnLinea(b) ? { llave: process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY!, cuenta: b.stripeCuenta! } : null}
       regreso={regreso}
+      correo={config.correoCliente.activo && !!process.env.RESEND_API_KEY}
       inicio={{ horario: b.horario, cerrados: b.diasCerrados ?? [], zona: b.zonaHoraria, whatsapp: b.whatsapp, resenas: cal?.n ? { promedio: cal.prom, n: cal.n, comentario: (buena?.c ?? "").slice(0, 160) } : null,
         secciones: carta.secciones, populares: carta.populares, instagram: config.instagram, facebook: config.facebook, tiktok: config.tiktok || ubicacionFija(b.slug!).tiktok, google: resenasGoogle(b.slug!), propias: propias.map((r) => ({ id: r.id, nombre: r.nombre, texto: r.texto, estrellas: r.estrellas, fecha: fechaCorta(r.creadoEn, b.zonaHoraria) })), fotos: galeria(b.slug!),
         direccion: config.direccion || ubicacionFija(b.slug!).direccion, mapa: config.direccion ? "" : ubicacionFija(b.slug!).mapa }}

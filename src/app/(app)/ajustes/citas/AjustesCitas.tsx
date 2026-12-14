@@ -7,8 +7,9 @@ import { Avatar } from "@/components/Avatar";
 import { Fl, Icono } from "@/components/Icono";
 import { Interruptor, Modal, Selector } from "@/components/ui";
 import type { ConfigCitas as Config, Horario, ModoPago } from "@/lib/agenda";
+import { notaCorreo, SALUDO_CORREO } from "@/lib/agenda";
 import { formatoDinero } from "@/lib/money";
-import { guardarConfigCitas, guardarDescansosFijos, guardarInterruptorHorarios, probarAvisos, quitarBloqueo, type Res } from "../../citas/actions";
+import { guardarConfigCitas, guardarDescansosFijos, guardarInterruptorHorarios, probarAvisos, probarCorreoCliente, quitarBloqueo, type Res } from "../../citas/actions";
 import { EditarHorario, EditarRotacion, EditorSemana, NuevoBloqueo, type Bloqueo, type Persona, type Rot } from "../../citas/PantallaCitas";
 
 const DIAS = ["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"];
@@ -37,6 +38,7 @@ export function AjustesCitas(p: {
     cancelarHorasAntes: String(c.cancelarHorasAntes), clienteCancela: c.clienteCancela, politicaCancelacion: c.politicaCancelacion, politicaReembolso: c.politicaReembolso,
     instagram: c.instagram, facebook: c.facebook, tiktok: c.tiktok, direccion: c.direccion,
     avisoWhatsapp: c.avisos.whatsapp, avisoClave: "", avisoCorreo: c.avisos.correo,
+    correoActivo: c.correoCliente.activo, correoSaludo: c.correoCliente.saludo || SALUDO_CORREO, correoNota: c.correoCliente.nota || notaCorreo(c.cancelarHorasAntes),
   });
   const [d, setD] = useState(base);
   const [sucio, setSucio] = useState(false);
@@ -92,6 +94,7 @@ export function AjustesCitas(p: {
               <small className="ac-nota">Salen como botones en tu página de reservaciones, junto con WhatsApp y Messenger. Si dejas uno vacío, no aparece. Puedes pegar el enlace completo.</small>
             </section>
             <Avisos d={d} cambia={cambia} sucio={sucio} {...p.avisos} />
+            <CorreoCliente d={d} cambia={cambia} sucio={sucio} correoListo={p.avisos.correoListo} correoAvisos={d.avisoCorreo} horas={Number(d.cancelarHorasAntes) || 0} />
             <section className="glass ac-card">
               <span className="lab">Cuándo se puede reservar</span>
               <Num etiqueta="Con al menos" valor={d.anticipacionMinHoras} unidad="horas de anticipación" onChange={(v) => cambia({ anticipacionMinHoras: v })} />
@@ -362,6 +365,36 @@ function Avisos({ d, cambia, sucio, claveGuardada, correoListo, whatsappNegocio 
         {res.error && <small className="ac-err">{res.error}</small>}
         {res.mensaje && <small className="ac-nota"><Icono n="palomita" />{res.mensaje}</small>}
       </div>
+    </section>
+  );
+}
+
+/** Comprobante por correo al cliente que deja su correo al reservar. El saludo y la nota se pueden cambiar. */
+function CorreoCliente({ d, cambia, sucio, correoListo, correoAvisos, horas }: {
+  d: { correoActivo: boolean; correoSaludo: string; correoNota: string };
+  cambia: (x: Partial<{ correoActivo: boolean; correoSaludo: string; correoNota: string }>) => void;
+  sucio: boolean; correoListo: boolean; correoAvisos: string; horas: number;
+}) {
+  const [res, setRes] = useState<Res>({});
+  const [probando, iniciar] = useTransition();
+  return (
+    <section className="glass ac-card">
+      <span className="lab">Comprobante por correo al cliente</span>
+      <div className="ac-sw"><span>Mandar el comprobante al correo del cliente<small>Al reservar se le pide su correo, opcional. Le llega con el día, la hora, los servicios y el botón para cambiar su cita.</small></span><Interruptor etiqueta="Comprobante por correo" checked={d.correoActivo} onChange={() => cambia({ correoActivo: !d.correoActivo })} /></div>
+      {d.correoActivo && <>
+        <label className="campo"><span>Saludo, después de “Hola Mariana,”</span>
+          <input className="input" value={d.correoSaludo} onChange={(e) => cambia({ correoSaludo: e.target.value })} maxLength={60} placeholder={SALUDO_CORREO} /></label>
+        <label className="campo"><span>Nota al final</span>
+          <textarea className="input" rows={2} maxLength={300} value={d.correoNota} onChange={(e) => cambia({ correoNota: e.target.value })} placeholder={notaCorreo(horas)} /></label>
+        <small className="ac-nota">El folio de la cita siempre va al final de la nota.</small>
+        {!correoListo && <small className="ac-nota">Los correos empiezan a salir cuando se conecte el servicio de correos de la plataforma.</small>}
+        <div className="fila" style={{ gap: 10, flexWrap: "wrap", alignItems: "center" }}>
+          <button type="button" className="bt sec chico" disabled={probando || sucio || !correoListo || !correoAvisos} onClick={() => iniciar(async () => setRes(await probarCorreoCliente()))}><Icono n="enviar" />{probando ? "Enviando…" : "Mandarme un ejemplo"}</button>
+          {sucio ? <small className="ac-nota">Guarda los cambios para probar.</small> : !correoAvisos ? <small className="ac-nota">El ejemplo llega al correo de los avisos.</small> : null}
+          {res.error && <small className="ac-err">{res.error}</small>}
+          {res.mensaje && <small className="ac-nota"><Icono n="palomita" />{res.mensaje}</small>}
+        </div>
+      </>}
     </section>
   );
 }

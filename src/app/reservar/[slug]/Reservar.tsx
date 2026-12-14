@@ -57,6 +57,7 @@ export function Reservar(p: {
   inicio?: DatosInicio;
   servicioInicial?: string; // viene de la carta compartida: empieza con ese servicio elegido
   abrirCarta?: boolean; // enlace de "Servicios y precios": la carta se abre sola
+  correo?: boolean; // el negocio manda el comprobante por correo a quien lo deje
 }) {
   const router = useRouter();
   const [paso, setPaso] = useState(0);
@@ -95,6 +96,7 @@ export function Reservar(p: {
   const [minuto, setMinuto] = useState<number | null>(null);
   const [nombre, setNombre] = useState("");
   const [tel, setTel] = useState("");
+  const [correo, setCorreo] = useState("");
   const [notas, setNotas] = useState("");
   const [sitio, setSitio] = useState("");
   const [cot, setCot] = useState<{ filas: { nombre: string; precio: number; descuento: number }[]; total: number; duracion: number } | null>(null);
@@ -164,7 +166,7 @@ export function Reservar(p: {
   const saltaBarbero = (p.opciones.cualquiera ? 1 : 0) + (p.opciones.elegir ? p.equipo.length : 0) <= 1;
   const empezar = () => { setEnInicio(false); setPaso(0); setDir(1); window.scrollTo({ top: 0 }); };
   const ir = (n: number) => { const m = n === 1 && saltaBarbero ? (n > paso ? 2 : 0) : n; setError(null); setDir(m > paso ? 1 : -1); setPaso(m); window.scrollTo({ top: 0, behavior: "smooth" }); };
-  const listo = [svc.length > 0, true, !!fecha, minuto !== null, nombre.trim().length > 1 && tel.replace(/\D/g, "").length >= 10, true][paso];
+  const listo = [svc.length > 0, true, !!fecha, minuto !== null, nombre.trim().length > 1 && tel.replace(/\D/g, "").length >= 10 && (!correo.trim() || /^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(correo.trim())), true][paso];
   const avanzar = (n: number) => setTimeout(() => ir(n), 220);
   const tocar = (id: string) => {
     if (!p.opciones.varios) { setSvc([id]); setTimeout(() => ir(1), 180); return; }
@@ -173,7 +175,7 @@ export function Reservar(p: {
   const mas = (id: string) => setSvc((xs) => (xs.length >= 6 ? xs : [...xs, id]));
   const menos = (id: string) => setSvc((xs) => { const i = xs.lastIndexOf(id); return i < 0 ? xs : [...xs.slice(0, i), ...xs.slice(i + 1)]; });
   const confirmar = () => iniciar(async () => {
-    const r = await reservar(p.slug, { servicioIds: svc, persona, fecha: fecha!, minuto: minuto!, nombre, telefono: tel, notas, sitio, transferencia: forma === "transferencia" });
+    const r = await reservar(p.slug, { servicioIds: svc, persona, fecha: fecha!, minuto: minuto!, nombre, telefono: tel, correo, notas, sitio, transferencia: forma === "transferencia" });
     if (r.error) { setError(r.error); if (r.error.includes("ocup")) { setMinuto(null); ir(3); } return; }
     avisarCita();
     router.push(`/reservar/${p.slug}/cita/${r.token}`);
@@ -349,12 +351,14 @@ export function Reservar(p: {
 
           {paso === 4 && (
             <>
-              <h1 className="fx-h">¿A nombre de quién?<small>Te mandamos tu comprobante por WhatsApp. No necesitas cuenta.</small></h1>
+              <h1 className="fx-h">¿A nombre de quién?<small>{p.correo ? "No necesitas cuenta. Si dejas tu correo, te mandamos tu comprobante." : "No necesitas cuenta."}</small></h1>
               <div className="fx-campos"><Cangrejo />
                 <label className="fx-campo"><span>Nombre</span><input value={nombre} onChange={(e) => setNombre(e.target.value)} autoComplete="name" maxLength={80} placeholder="Tu nombre" autoFocus /></label>
                 <label className="fx-campo"><span>WhatsApp</span><input type="tel" inputMode="tel" value={tel} onChange={(e) => setTel(e.target.value)} autoComplete="tel" placeholder="10 dígitos" /></label>
+                {p.correo && <label className="fx-campo fx-ancho"><span>Correo</span><input type="email" inputMode="email" value={correo} onChange={(e) => setCorreo(e.target.value)} autoComplete="email" maxLength={160} placeholder="Opcional, para mandarte tu comprobante" /></label>}
                 <label className="fx-campo fx-ancho"><span>Algo que debamos saber</span><input value={notas} onChange={(e) => setNotas(e.target.value)} maxLength={300} placeholder="Opcional" /></label>
               </div>
+              {correo.trim().length > 3 && !/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(correo.trim()) && <p className="fx-nota">Revisa tu correo o déjalo vacío.</p>}
               <input className="rv-trampa" tabIndex={-1} autoComplete="off" value={sitio} onChange={(e) => setSitio(e.target.value)} aria-hidden="true" />
             </>
           )}
@@ -393,7 +397,7 @@ export function Reservar(p: {
 
         {paso === 5 && conTarjeta && p.enLinea && fecha && minuto !== null ? (
           <PagoTarjeta slug={p.slug} enLinea={p.enLinea} monto={conCargo} forma={forma === "anticipo" ? "anticipo" : "total"} apartarMin={p.pago.apartarMin}
-            datos={{ servicioIds: svc, persona, fecha, minuto, nombre, telefono: tel, notas, sitio }}
+            datos={{ servicioIds: svc, persona, fecha, minuto, nombre, telefono: tel, correo, notas, sitio }}
             barra={barra} atras={() => ir(4)}
             alConfirmar={(token) => { avisarCita(); router.push(`/reservar/${p.slug}/cita/${token}`); }}
             alOcupado={() => { setMinuto(null); ir(3); }} />
