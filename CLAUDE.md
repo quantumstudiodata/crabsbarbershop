@@ -31,7 +31,7 @@ Lee esto completo antes de trabajar. Resume los gustos de la usuaria, el negocio
 
 ### Base de datos y SQL
 
-- Cambios de esquema: generar `crabs_actualizar_00XX.sql` **idempotente** en la raíz del repo (con su migración de drizzle y el hash en `__drizzle_migrations`), mandarlo a la usuaria y **esperar "listo sql"** antes de subir código que dependa de él. Último aplicado: **0036** (`resenas_pagina` con `calificacion`, migraciones drizzle 0034 y 0035). 0035 fue `movimientos_pendientes`.
+- Cambios de esquema: generar `crabs_actualizar_00XX.sql` **idempotente** en la raíz del repo (con su migración de drizzle y el hash en `__drizzle_migrations`), mandarlo a la usuaria y **esperar "listo sql"** antes de subir código que dependa de él. Último aplicado: **0036** (`resenas_pagina` con `calificacion`, migraciones drizzle 0034 y 0035). **0037** (`citas_vistas`, migración drizzle 0036) se mandó el 14 dic; el código funciona sin él (solo no marca NUEVO). 0035 fue `movimientos_pendientes`.
 - Configuración que no necesita columnas nuevas va en JSON (`citasConfig`, etc.).
 - **Nunca leer la base de producción.** Nunca borrar o reiniciar negocios reales.
 - Archivos que no se suben ni se comparten: `crabs_preparar_base.sql`, `crabs_vercel_DATABASE_URL.txt`, `/home/pgtest/deploy/secreto.json`. `crabs_*` y `capturas-guia/` están en `.git/info/exclude`.
@@ -175,6 +175,13 @@ Lee esto completo antes de trabajar. Resume los gustos de la usuaria, el negocio
 - (14 dic) La opción de no elegir persona se llama **"Cualquiera disponible"** en todos lados (reservas, comprobante, Nueva cita, agenda, Ajustes); el comprobante no muestra a quién se asignó.
 - **Comprobante por correo al cliente** (14 dic, diseño B "claro limpio": fondo gris azulado, tarjeta blanca, hora en grande, botón negro "Ver o cambiar mi cita", dirección y redes abajo con íconos PNG en `public/correo/`). Al reservar hay un campo "Correo" opcional (solo si está activo y hay `RESEND_API_KEY`). Sin SQL: el correo viaja en `notificaciones_cita` (tipo `comprobante_correo`, para `cliente`, `destino` = correo). Sale con `avisarAlNegocio` (`src/lib/correoCliente.ts`, `enviarCorreosCliente`); con pago en línea espera a que entre el pago; cita cancelada o vencida se omite. Remitente: nombre del negocio + dirección de `AVISOS_CORREO_DE`; responder va al correo de avisos. Ajustes > Reservaciones en línea > "Comprobante por correo al cliente": interruptor, saludo (después de "Hola Mariana,"), nota y "Mandarme un ejemplo" (llega al correo de avisos). `citasConfig.correoCliente`; si dejan el texto de siempre se guarda vacío.
 - Recordatorios automáticos al cliente por WhatsApp: se platicó usar la API de Meta (de pago). Pendiente, ella dijo "eso luego".
+
+## Agenda nueva, igual que Gestaly (14 dic 2026)
+
+- Citas y agenda se copió de Gestaly (`quantumstudiodata/gestaly-app`, `src/app/(sistema)/(app)/citas`): `Agenda.tsx` (Día, Semana y Mes; abre en Mes; la lista del día "En vivo" a la derecha en computadora y abajo en celular), `MenuBloqueo.tsx` (un solo botón Nuevo: Nueva cita, Bloquear unas horas, Hoy descanso, Vacaciones, Ver mis bloqueos, Compartir enlace). Tocar una hora vacía abre opciones (Nueva cita a esa hora, bloquear media hora o una hora). Estilos `.am-*` y `.mb-*` al final de `globals.css` (sin bordes punteados).
+- `PantallaCitas.tsx` ya solo guarda piezas compartidas (DetalleCita, Chip, Compartir, Flotante, editores de horario). Los enlaces viejos `?vista=lista|linea|calendario` abren Día.
+- NUEVO: citas creadas en las últimas 48 h por otra persona o por el cliente, hasta que quien ve la agenda la abre (`marcarVista`, tabla `citas_vistas`). Se actualiza sola con `useVivo` (cada 15 s) y avisa arriba con "Ver".
+- No se copió: Reseñas de Gestaly (usa columnas que Crabs no tiene), "Pedir reseña" del plan Agenda ni los atajos del editor de horario.
 
 ## Último cambio (30 nov 2026)
 

@@ -8,6 +8,7 @@ import {
   jsonb,
   pgEnum,
   pgTable,
+  primaryKey,
   serial,
   text,
   timestamp,
@@ -971,4 +972,15 @@ export const comprobantesCita = pgTable(
     creadoEn: creadoEn(),
   },
   (t) => [uniqueIndex("comprobantes_cita_cita_uq").on(t.citaId)],
+);
+
+// Citas nuevas que cada persona ya abrió en la agenda: dejan de marcarse como NUEVO solo para ella.
+export const citasVistas = pgTable(
+  "citas_vistas",
+  {
+    usuarioId: uuid("usuario_id").notNull().references(() => usuarios.id, { onDelete: "cascade" }),
+    citaId: uuid("cita_id").notNull().references(() => citas.id, { onDelete: "cascade" }),
+    vistaEn: timestamp("vista_en", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.usuarioId, t.citaId] })],
 );

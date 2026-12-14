@@ -253,6 +253,13 @@
       "when": 1797106753368,
       "tag": "0035_resenas_calificacion",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1797211623094,
+      "tag": "0036_citas_vistas",
+      "breakpoints": true
     }
   ]
 }

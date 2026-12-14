@@ -223,6 +223,42 @@ export async function bloquearHorario(d: { usuarioId: string | null; fecha: stri
   return { mensaje: "Horario bloqueado." };
 }
 
+/** Bloqueo rápido de días completos (descanso de hoy, cerrar mañana, vacaciones): un bloqueo por día, de 00:00 a 24:00. */
+export async function bloquearDias(d: { usuarioId: string | null; desde: string; hasta: string; motivo: string }): Promise<Res> {
+  const s = await requerirSesion("citas.horarios");
+  if (s.vista) return { error: "En la vista previa no se guardan cambios." };
+  if (!FECHA.test(d.desde) || !FECHA.test(d.hasta) || d.hasta < d.desde) return { error: "Revisa las fechas." };
+  const dias: string[] = [];
+  for (let f = d.desde; f <= d.hasta && dias.length <= 62; ) {
+    dias.push(f);
+    const x = new Date(`${f}T12:00:00Z`); x.setUTCDate(x.getUTCDate() + 1); f = x.toISOString().slice(0, 10);
+  }
+  if (dias.length > 62) return { error: "Se pueden bloquear hasta 62 días seguidos." };
+  if (d.usuarioId) {
+    const equipo = await equipoAgenda(s.barberia.id);
+    if (!equipo.some((e) => e.id === d.usuarioId)) return { error: "Elige a quién se le bloquea." };
+  }
+  const z = s.barberia.zonaHoraria;
+  const motivo = String(d.motivo ?? "").slice(0, 120);
+  await db.insert(schema.bloqueosAgenda).values(dias.map((f) => ({ barberiaId: s.barberia.id, usuarioId: d.usuarioId, inicio: new Date(instante(f, 0, z)), fin: new Date(instante(f, 24 * 60, z)), motivo, creadoPor: s.usuario.id })));
+  revalidatePath("/citas");
+  return { mensaje: dias.length === 1 ? "Día bloqueado." : `${dias.length} días bloqueados.` };
+}
+
+/** Los bloqueos que vienen (de hoy en adelante), para "Ver mis bloqueos". */
+export async function misBloqueos(): Promise<{ id: string; personaId: string; fecha: string; desde: string; hasta: string; motivo: string }[]> {
+  const s = await requerirSesion("citas.horarios");
+  const z = s.barberia.zonaHoraria;
+  const filas = await db.select().from(schema.bloqueosAgenda)
+    .where(and(eq(schema.bloqueosAgenda.barberiaId, s.barberia.id), sql`${schema.bloqueosAgenda.fin} > now()`)).orderBy(schema.bloqueosAgenda.inicio).limit(120);
+  const fmt = (x: Date, t: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat("en-CA", { timeZone: z, ...t }).format(x);
+  return filas.map((b) => {
+    const hasta = fmt(b.fin, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+    const finDia = b.fin.getTime() - b.inicio.getTime() >= 23 * 3600000;
+    return { id: b.id, personaId: b.usuarioId ?? "", fecha: fmt(b.inicio, { year: "numeric", month: "2-digit", day: "2-digit" }), desde: fmt(b.inicio, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }), hasta: finDia ? "24:00" : hasta, motivo: b.motivo };
+  });
+}
+
 export async function quitarBloqueo(id: string): Promise<Res> {
   const s = await requerirSesion("citas.horarios");
   if (s.vista) return { error: "En la vista previa no se guardan cambios." };
@@ -354,4 +390,14 @@ export async function probarCorreoCliente(): Promise<Res> {
   if (!a.correo) return { error: "Primero guarda tu correo en Avisos de reservaciones nuevas: ahí llega el ejemplo." };
   const ok = await mandarCorreoCliente(a.correo, s.barberia.nombre, "", correoComprobante(await datosEjemplo(s.barberia)));
   return ok ? { mensaje: `Ejemplo enviado a ${a.correo}.` } : { error: "El correo no salió. Intenta otra vez en un momento." };
+}
+
+/** Quien ve la agenda abrió una cita nueva: deja de marcarse como NUEVO para esa persona (cada quien tiene las suyas). */
+export async function marcarVista(citaId: string): Promise<void> {
+  const s = await requerirSesion("citas.ver");
+  if (s.vista || !/^[0-9a-f-]{36}$/i.test(citaId)) return;
+  const [c] = await db.select({ id: schema.citas.id }).from(schema.citas).where(and(eq(schema.citas.id, citaId), eq(schema.citas.barberiaId, s.barberia.id))).limit(1);
+  if (!c) return;
+  // Sin el SQL 0037 la tabla no existe: no pasa nada, solo no se recuerda.
+  await db.insert(schema.citasVistas).values({ usuarioId: s.usuario.id, citaId }).onConflictDoNothing().catch(() => {});
 }
