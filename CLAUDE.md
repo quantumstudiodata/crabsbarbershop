@@ -197,6 +197,11 @@ Lee esto completo antes de trabajar. Resume los gustos de la usuaria, el negocio
 - Detalle del corte (15 dic): "Correcciones después del corte" agrupa por venta (folio una vez, qué se vendió y debajo cada cambio: antes tachado, ahora, "Para depositar ~~antes~~ ahora", y motivo + quién + cuándo en una línea chica; `grupo` en `datos.ts`, `gruposCorr` en `HistorialCortes.tsx`). "2. Cómo se repartió" tiene columna Vendió y renglón Total (opción D).
 - **"Falta cobrar" en Inicio** (`pendientes.ts`): si la cita se cobró aparte desde Cobro, se oculta sola cuando hay una venta pagada del mismo día, misma persona y mismo total sin cita ligada. Si no coincide, "Ya se cobró" muestra las ventas sueltas de ese día de esa persona y liga la elegida (`ligarVentaCita` en `citas/actions.ts`, no cambia la venta ni el dinero).
 
+## Promociones y citas (15 dic 2026)
+
+- La fecha de una promoción (desde/hasta) cuenta desde el **día en que se reserva**: si estaba vigente ese día se respeta aunque la cita caiga después de que termine. Días de la semana y horario siguen contando con los de la cita (`Momento.reserva` en `lib/promociones.ts`, `serviciosDeCita`).
+- Al **cobrar una cita**, Cobro usa el día en que se creó la cita (`reserva`), respeta el descuento que se le guardó (`conPromosDeCita`) y, si se reservó en línea, acepta promociones "en línea" además de las de cobro (canal `ambos`). Caso real: A-00004 de Carlos Vargas (Paquete deluxe, guardada en $600) se cobra con la promoción porque reservó antes del 15 dic.
+
 ## Último cambio (30 nov 2026)
 
 - Pagos al equipo desde Movimiento de caja, transferencia sin tope por caja y Modificar pagos (ver Lógica del dinero). Falta que la Titular registre lo del sábado 28 con Modificar pagos (Berenice $310 de la caja; Leonardo $250 de la caja y $780 por transferencia).

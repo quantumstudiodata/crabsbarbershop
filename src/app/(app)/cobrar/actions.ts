@@ -12,7 +12,7 @@ import { copiaRegla, equipoQueAtiende, reglasDe, cajaOAbrir } from "@/lib/datos"
 import { db, schema } from "@/lib/db";
 import { fechaLocal } from "@/lib/fechas";
 import { formatoDinero } from "@/lib/money";
-import { aplicarPromos, momentoEn, type Promo } from "@/lib/promociones";
+import { aplicarPromos, conPromosDeCita, momentoEn, type Promo } from "@/lib/promociones";
 import { cobraEnLinea, crearIntento, MINIMO_STRIPE, origen, stripe } from "@/lib/stripe";
 import { insertarVenta, type PagoVenta, type PlanVenta, type PropinaVenta } from "@/lib/ventas";
 import { pagosLinea } from "@/lib/db/schema";
@@ -79,7 +79,8 @@ export async function registrarVenta(_: EstadoCobro, form: FormData): Promise<Es
   // Precios siempre desde la base de datos, nunca desde el navegador.
   const ids = [...new Set(e.lineas.map((l) => l.servicioId))];
   // Los servicios de una cita se cobran aunque después se hayan eliminado u ocultado.
-  const deCita = e.citaId ? ((await db.select({ sv: schema.citas.servicios }).from(schema.citas).where(and(eq(schema.citas.id, e.citaId), eq(schema.citas.barberiaId, bId))).limit(1))[0]?.sv ?? []).map((x) => x.servicioId) : [];
+  const citaSel = e.citaId ? (await db.select({ sv: schema.citas.servicios, creadoEn: schema.citas.creadoEn, origen: schema.citas.origen }).from(schema.citas).where(and(eq(schema.citas.id, e.citaId), eq(schema.citas.barberiaId, bId))).limit(1))[0] : undefined;
+  const deCita = (citaSel?.sv ?? []).map((x) => x.servicioId);
   const svc = await db.select().from(schema.servicios).where(and(eq(schema.servicios.barberiaId, bId), inArray(schema.servicios.id, ids)))
     .then((xs) => xs.filter((x) => x.activo || deCita.includes(x.id)));
   if (svc.length !== ids.length) return { error: "Uno de los servicios ya no está disponible. Recarga la página." };
@@ -95,7 +96,11 @@ export async function registrarVenta(_: EstadoCobro, form: FormData): Promise<Es
   const promos = s.barberia.usaPromociones
     ? (await db.select().from(schema.promociones).where(eq(schema.promociones.barberiaId, bId))) as unknown as Promo[]
     : [];
-  const ap = aplicarPromos(promos, lineas.map((l) => ({ servicioId: l.servicioId, categoria: l.s.categoria, precio: l.s.precio })), momentoEn(s.barberia.zonaHoraria), e.codigo);
+  // Una cita respeta las promociones vigentes el día en que se reservó y el descuento que se le guardó.
+  const momento = { ...momentoEn(s.barberia.zonaHoraria), reserva: citaSel ? fechaLocal(citaSel.creadoEn, s.barberia.zonaHoraria) : undefined };
+  const lineasPromo = lineas.map((l) => ({ servicioId: l.servicioId, categoria: l.s.categoria, precio: l.s.precio }));
+  const calculadas = aplicarPromos(promos, lineasPromo, momento, e.codigo, citaSel?.origen === "linea" ? "ambos" : "cobro");
+  const ap = citaSel ? conPromosDeCita(calculadas, lineasPromo, citaSel.sv) : calculadas;
   if (e.codigo && !ap.codigoValido) return { error: "Ese código promocional no es válido o ya no está vigente." };
   const promoDe = (i: number) => ap.porLinea[i]?.descuento ?? 0;
   const descPromo = lineas.reduce((a, _, i) => a + promoDe(i), 0);

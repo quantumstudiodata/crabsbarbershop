@@ -7,6 +7,7 @@ import { db, schema, type Tx } from "./db";
 import { aplicarPromos, type Promo } from "./promociones";
 import { diaSemana, horariosLibres, instante, leerConfig, type Ocupado, type Rotacion, ventanaDelDia, type Horario } from "./agenda";
 import { formatoDinero } from "./money";
+import { fechaLocal } from "./fechas";
 
 export const ESTADOS_ACTIVOS = ["apartada", "en_espera", "llego", "en_atencion", "completada"] as const;
 export const NOMBRE_ESTADO: Record<string, string> = {
@@ -75,7 +76,8 @@ export async function serviciosDeCita(b: Barberia, ids: string[], canal: "linea"
   const lista = ids.map((id) => svc.find((s) => s.id === id)).filter(Boolean) as typeof svc;
   if (lista.length !== ids.length) return null;
   const promos = b.usaPromociones ? (await db.select().from(schema.promociones).where(eq(schema.promociones.barberiaId, b.id))) as unknown as Promo[] : [];
-  const momento = { fecha, dia: diaSemana(fecha), hora: `${String(Math.floor(minuto / 60)).padStart(2, "0")}:${String(minuto % 60).padStart(2, "0")}` };
+  // La fecha de la promoción cuenta desde el día en que se reserva; el día de la semana y el horario, los de la cita.
+  const momento = { fecha, dia: diaSemana(fecha), hora: `${String(Math.floor(minuto / 60)).padStart(2, "0")}:${String(minuto % 60).padStart(2, "0")}`, reserva: fechaLocal(new Date(), b.zonaHoraria) };
   const ap = aplicarPromos(promos, lista.map((s) => ({ servicioId: s.id, categoria: s.categoria, precio: s.precio })), momento, "", canal);
   const filas = lista.map((s, i) => ({ servicioId: s.id, nombre: s.nombre, precio: s.precio, duracionMin: s.duracionMin || 30, descuento: ap.porLinea[i]?.descuento ?? 0, promocionId: ap.porLinea[i]?.promocionId ?? null }));
   return { filas, duracion: filas.reduce((a, f) => a + f.duracionMin, 0), total: filas.reduce((a, f) => a + f.precio - f.descuento, 0) };

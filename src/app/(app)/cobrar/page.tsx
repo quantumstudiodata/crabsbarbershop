@@ -26,19 +26,24 @@ export default async function Cobrar({ searchParams }: { searchParams: Promise<{
   const [t, servicios, equipo, metodos, cats] = await Promise.all([
     cajaOAbrir(s), serviciosActivos(s.barberia.id), equipoQueAtiende(s.barberia.id), metodosActivos(s.barberia.id), categoriasGasto(s.barberia.id),
   ]);
-  // Promociones que se pueden usar en el cobro (las vencidas o pausadas no se mandan).
-  const promos = s.barberia.usaPromociones
-    ? (await db.select().from(schema.promociones).where(eq(schema.promociones.barberiaId, s.barberia.id))).filter((x) => x.enCobro && !x.pausada && (!x.hasta || x.hasta >= fechaLocal(new Date(), zona)))
-    : [];
   const opera = s.puede("caja.operar");
   // Cobrar una cita: llega con sus servicios y su barbero; la venta queda ligada a la cita.
   const [cita] = q.cita && /^[0-9a-f-]{36}$/.test(q.cita)
     ? await db.select().from(schema.citas).where(and(eq(schema.citas.id, q.cita), eq(schema.citas.barberiaId, s.barberia.id))).limit(1)
     : [];
-  const desdeCita = cita && !cita.ventaId && !["cancelada", "no_asistio", "expirada"].includes(cita.estado)
-    ? { id: cita.id, folio: cita.folio, cliente: cita.clienteNombre, barberoId: cita.barberoId, servicioIds: cita.servicios.map((x) => x.servicioId),
+  const citaViva = cita && !cita.ventaId && !["cancelada", "no_asistio", "expirada"].includes(cita.estado) ? cita : null;
+  // Una cita respeta las promociones vigentes el día en que se reservó.
+  const reserva = citaViva ? fechaLocal(citaViva.creadoEn, zona) : undefined;
+  const todasPromos = s.barberia.usaPromociones ? await db.select().from(schema.promociones).where(eq(schema.promociones.barberiaId, s.barberia.id)) : [];
+  // Promociones que se pueden usar en el cobro (las vencidas o pausadas no se mandan).
+  const desdeFecha = reserva && reserva < fechaLocal(new Date(), zona) ? reserva : fechaLocal(new Date(), zona);
+  const promos = todasPromos.filter((x) => (x.enCobro || (citaViva?.origen === "linea" && x.enLinea)) && !x.pausada && (!x.hasta || x.hasta >= desdeFecha));
+  const desdeCita = citaViva
+    ? { id: citaViva.id, folio: citaViva.folio, cliente: citaViva.clienteNombre, barberoId: citaViva.barberoId, servicioIds: citaViva.servicios.map((x) => x.servicioId), reserva, enLinea: citaViva.origen === "linea",
+      promos: citaViva.servicios.filter((x) => x.promocionId && x.descuento > 0)
+        .map((x) => ({ servicioId: x.servicioId, descuento: x.descuento, promocionId: x.promocionId, nombre: todasPromos.find((y) => y.id === x.promocionId)?.nombre ?? "Promoción" })),
       // Una transferencia por confirmar se da por hecha al cobrar.
-      pagado: Math.min(cita.pagado + (cita.estadoPago === "transferencia" ? cita.transferenciaMonto : 0), cita.total) }
+      pagado: Math.min(citaViva.pagado + (citaViva.estadoPago === "transferencia" ? citaViva.transferenciaMonto : 0), citaViva.total) }
     : null;
   // Si un servicio de la cita se eliminó después de agendarla, igual aparece para cobrarla.
   const faltantes = desdeCita ? desdeCita.servicioIds.filter((id) => !servicios.some((x) => x.id === id)) : [];

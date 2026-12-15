@@ -11,7 +11,8 @@ export type Promo = {
 };
 
 export type LineaPromo = { servicioId: string; categoria: string; precio: number };
-export type Momento = { fecha: string; dia: number; hora: string };
+/** `reserva`: día en que se apartó la cita. Si la promoción estaba vigente ese día, se respeta aunque la cita caiga después de que termine. */
+export type Momento = { fecha: string; dia: number; hora: string; reserva?: string };
 
 export const NOMBRE_TIPO: Record<TipoPromo, string> = {
   precio: "Precio especial", fijo: "Descuento fijo", porcentaje: "Descuento porcentual", paquete: "Paquete promocional", horario: "Promoción por horario",
@@ -39,7 +40,7 @@ export function estadoPromo(p: Promo, hoy: string): EstadoPromo {
 
 /** ¿Se puede usar ahora mismo (fecha, día y horario)? */
 export function vigente(p: Promo, m: Momento): boolean {
-  if (estadoPromo(p, m.fecha) !== "Activa") return false;
+  if (estadoPromo(p, m.fecha) !== "Activa" && !(m.reserva && estadoPromo(p, m.reserva) === "Activa")) return false;
   if (!p.dias.includes(m.dia)) return false;
   if (p.horaDesde && m.hora < p.horaDesde) return false;
   if (p.horaHasta && m.hora >= p.horaHasta) return false;
@@ -62,9 +63,10 @@ export type Aplicada = { promocionId: string; descuento: number }[];
  * Qué promoción le toca a cada servicio de la venta. Primero los paquetes (todos sus servicios tienen que estar),
  * después a cada servicio la que más ahorre. Las de código solo entran si se escribió su código.
  */
-export function aplicarPromos(promos: Promo[], lineas: LineaPromo[], m: Momento, codigo: string, canal: "cobro" | "linea" = "cobro") {
+/** `ambos`: al cobrar una cita reservada en línea sirven las promociones del cobro y las de en línea. */
+export function aplicarPromos(promos: Promo[], lineas: LineaPromo[], m: Momento, codigo: string, canal: "cobro" | "linea" | "ambos" = "cobro") {
   const cod = codigo.trim().toUpperCase();
-  const usables = promos.filter((p) => vigente(p, m) && (canal === "cobro" ? p.enCobro : p.enLinea)
+  const usables = promos.filter((p) => vigente(p, m) && (canal === "cobro" ? p.enCobro : canal === "linea" ? p.enLinea : p.enCobro || p.enLinea)
     && (p.aplicacion === "auto" || (cod !== "" && (p.codigo ?? "").toUpperCase() === cod)));
   const res: ({ promocionId: string; descuento: number } | null)[] = lineas.map(() => null);
   for (const p of usables.filter((x) => x.tipo === "paquete" && x.servicioIds.length > 0)) {
@@ -98,6 +100,23 @@ export function aplicarPromos(promos: Promo[], lineas: LineaPromo[], m: Momento,
   const usadas = [...new Set(res.filter(Boolean).map((r) => r!.promocionId))];
   const codigoValido = cod !== "" && usables.some((p) => p.aplicacion === "codigo");
   return { porLinea: res, usadas, codigoValido };
+}
+
+/** Al cobrar una cita se respeta la promoción que se le guardó al reservar, si hoy daría menos. */
+export function conPromosDeCita<T extends { servicioId: string; precio: number }>(
+  ap: ReturnType<typeof aplicarPromos>, lineas: T[], deCita: { servicioId: string; descuento: number; promocionId: string | null }[],
+) {
+  const porLinea = [...ap.porLinea];
+  const usadasCita: number[] = [];
+  for (const c of deCita) {
+    if (!c.promocionId || c.descuento <= 0) continue;
+    const i = lineas.findIndex((l, k) => l.servicioId === c.servicioId && !usadasCita.includes(k));
+    if (i < 0) continue;
+    usadasCita.push(i);
+    const d = Math.min(c.descuento, lineas[i].precio);
+    if ((porLinea[i]?.descuento ?? 0) < d) porLinea[i] = { promocionId: c.promocionId, descuento: d };
+  }
+  return { ...ap, porLinea, usadas: [...new Set(porLinea.filter(Boolean).map((r) => r!.promocionId))] };
 }
 
 /** Texto corto del beneficio: "$30 menos", "20% de descuento", "Queda en $120". */
