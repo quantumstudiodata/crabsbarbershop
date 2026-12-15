@@ -183,6 +183,13 @@ Lee esto completo antes de trabajar. Resume los gustos de la usuaria, el negocio
 - NUEVO: citas creadas en las últimas 48 h por otra persona o por el cliente, hasta que quien ve la agenda la abre (`marcarVista`, tabla `citas_vistas`). Se actualiza sola con `useVivo` (cada 15 s) y avisa arriba con "Ver".
 - No se copió: Reseñas de Gestaly (usa columnas que Crabs no tiene), "Pedir reseña" del plan Agenda ni los atajos del editor de horario.
 
+## Modificar una venta después del corte (15 dic 2026)
+
+- Ya se puede cambiar cómo se pagó una venta aunque su corte esté cerrado (Modificar venta). El efectivo que cambia se aparta con lo del negocio de ese mismo corte: sube o baja "Para depositar" y la caja sigue cuadrando ("Debía quedar" no cambia). Nada se mueve de día.
+- Con la caja cerrada y cambio de efectivo, solo se cambia la forma de pago (precio y persona en otro guardado). Bloquea si el corte no lleva la cuenta del negocio (`acumulado`), si al bajar el efectivo ya se depositó lo de ese corte o si no se apartó tanto efectivo (`puedeCambiarEfectivo` en `lib/duena.ts`). `negocio_duena.en_caja` del acumulado sube o baja igual.
+- El detalle del corte lo muestra en "Correcciones después del corte" (venta antes tachada y ahora, más "Para depositar al negocio" antes y ahora), con `detalle.efectivoCorte`, `negocioAntes`, `negocioAhora` en el historial.
+- Caso real: venta del lunes de $220 que fue $200 efectivo + $20 transferencia; el corte C-000026 pasa a $1,210 para depositar.
+
 ## Último cambio (30 nov 2026)
 
 - Pagos al equipo desde Movimiento de caja, transferencia sin tope por caja y Modificar pagos (ver Lógica del dinero). Falta que la Titular registre lo del sábado 28 con Modificar pagos (Berenice $310 de la caja; Leonardo $250 de la caja y $780 por transferencia).

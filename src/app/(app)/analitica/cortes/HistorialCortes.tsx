@@ -235,9 +235,10 @@ function Detalle({ c, cerrar, ajustar }: { c: Corte | null; cerrar: () => void; 
   for (const m of caja) {
     const cerrada = m.cerrada ? "Con la caja cerrada" : undefined;
     if (m.titulo.startsWith("Negocio, ")) {
+      // Con signo: una venta corregida después del corte puede subir o bajar lo apartado.
       const ya = cajaRen.find((x) => x.t === "Menos lo del negocio");
-      if (ya) { ya.v += Math.abs(m.monto); continue; }
-      cajaRen.push({ s: "-", t: "Menos lo del negocio", sub: "Para depositar", v: Math.abs(m.monto) });
+      if (ya) { ya.v -= m.monto; continue; }
+      cajaRen.push({ s: "-", t: "Menos lo del negocio", sub: "Para depositar", v: -m.monto });
       continue;
     }
     const t = m.titulo === "Pago al equipo" ? `Menos lo de ${m.detalle.replace(/^Comisión de /, "")}` : m.titulo === "Depósito al negocio desde la caja" ? "Menos lo que se depositó al negocio" : m.titulo === "Retiro de efectivo del negocio" ? "Menos el efectivo que se sacó"

@@ -262,8 +262,17 @@ export async function armarCortes(barberiaId: string, turnos: Turno[], o: { zona
       (c.correcciones ??= []).push({ t: v.canceladaEn!.getTime(), titulo: "Venta cancelada", cambios: [{ que: `Venta ${v.folio}`, antes: formatoDinero(v.total), ahora: "Cancelada, ya no cuenta" }],
         quien: primero(v.quien), cuando: cuandoFue(v.canceladaEn!), motivo: v.motivo ?? undefined });
     for (const m of ventasMod.filter((x) => x.turnoId === c.id && x.creadoEn.getTime() > fin)) {
-      const d = m.detalle as { folio?: string; antes?: string; ahora?: string; motivo?: string };
-      (c.correcciones ??= []).push({ t: m.creadoEn.getTime(), titulo: "Venta modificada", cambios: [{ que: `Venta ${d.folio ?? ""}`, antes: d.antes ?? "", ahora: d.ahora ?? "" }],
+      const d = m.detalle as { folio?: string; antes?: string; ahora?: string; motivo?: string; efectivoCorte?: number; negocioAntes?: number; negocioAhora?: number };
+      const cambio = d.efectivoCorte ?? 0;
+      if (cambio) {
+        // El efectivo que cambió en la venta se apartó con lo del negocio: la caja sigue cuadrando y sube o baja lo de depositar.
+        c.negocio = (c.negocio ?? 0) + cambio;
+        if (c.reparto) c.reparto.negocio.enCaja = (c.reparto.negocio.enCaja ?? 0) + cambio;
+        c.movimientos.push({ t: fin, tipo: "retiro", hora: horaCorta(tc.cerradoEn, zona), titulo: "Negocio, pendiente de depositar", detalle: `Por la venta ${d.folio ?? ""} corregida`, monto: -cambio } as Corte["movimientos"][number]);
+        c.movimientos.sort((a, b) => ((a as { t?: number }).t ?? 0) - ((b as { t?: number }).t ?? 0));
+      }
+      (c.correcciones ??= []).push({ t: m.creadoEn.getTime(), titulo: "Venta modificada", cambios: [{ que: `Venta ${d.folio ?? ""}`, antes: d.antes ?? "", ahora: d.ahora ?? "" },
+        ...(cambio && d.negocioAntes !== undefined && d.negocioAhora !== undefined ? [{ que: "Para depositar al negocio", antes: formatoDinero(d.negocioAntes), ahora: formatoDinero(d.negocioAhora) }] : [])],
         quien: primero(m.quien), cuando: cuandoFue(m.creadoEn), motivo: d.motivo });
     }
     // Lo pendiente que se dejó en este corte: si después se ajustó solo o se anuló en Equipo, se muestra como quedó.

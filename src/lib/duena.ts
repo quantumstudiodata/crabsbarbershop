@@ -13,7 +13,9 @@ import { esDepositoCajaAnulado, esLlevoDuena, esPropinaEntregada, type Movimient
  */
 export async function leTocaAlNegocio(barberiaId: string, turnoId: string, d: { otrosCobros: number; m: MovimientosTurno; movimientos: { tipo: string; monto: number; concepto: string }[] },
   /** Propinas con tarjeta o transferencia que se le dieron a la persona con efectivo de la caja (se decide en el corte). */
-  propinasDeCaja?: number) {
+  propinasDeCaja?: number,
+  /** Sin el tope en cero: para saber si un cambio de efectivo después del corte se le puede sumar o restar tal cual. */
+  sinTope = false) {
   const [ventas, comisiones] = await Promise.all([
     db.select({ total: sql<number>`coalesce(sum(${s.ventas.total}),0)::int` }).from(s.ventas)
       .where(and(eq(s.ventas.barberiaId, barberiaId), eq(s.ventas.turnoId, turnoId), eq(s.ventas.estado, "pagada"))),
@@ -29,7 +31,8 @@ export async function leTocaAlNegocio(barberiaId: string, turnoId: string, d: { 
   // Ya cerrado el corte se saca de lo que salió por propinas menos las propinas en efectivo del turno.
   const entregadas = d.movimientos.filter((x) => x.tipo === "retiro" && esPropinaEntregada(x.concepto)).reduce((a, x) => a + x.monto, 0);
   const deCaja = propinasDeCaja ?? Math.max(0, entregadas - d.m.propinasEfectivo);
-  return Math.max(0, (ventas[0]?.total ?? 0) - equipo - d.otrosCobros - d.m.gastosDeCaja - llevo - deCaja);
+  const neto = (ventas[0]?.total ?? 0) - equipo - d.otrosCobros - d.m.gastosDeCaja - llevo - deCaja;
+  return sinTope ? neto : Math.max(0, neto);
 }
 
 /**
@@ -85,6 +88,28 @@ export async function datosDuena(barberiaId: string, zona: string) {
   const primero = c.pendientes[0];
   const diaPrimero = primero ? turnos.find((x) => x.id === primero.turnoId)?.fecha ?? fechaLocal(primero.creadoEn, zona) : hoy;
   return { saldo: c.saldo, desde: c.saldo > 0 ? desdeElDia(diaPrimero, hoy) : "", partes };
+}
+
+/**
+ * Si una venta de un corte ya cerrado cambia su efectivo (por ejemplo, era efectivo y se anotó como transferencia), ese efectivo
+ * se apartó con lo del negocio: lo pendiente de depositar de ese corte sube o baja lo mismo y la caja sigue cuadrando.
+ * Devuelve el error si no se puede: el corte no lleva la cuenta del negocio, quedaría en negativo o ya se depositó.
+ */
+export async function puedeCambiarEfectivo(barberiaId: string, turnoId: string, cambio: number): Promise<{ error?: string; antes?: number; filaId?: string }> {
+  if (!cambio) return {};
+  const [t] = await db.select({ fondo: s.turnosCaja.fondoInicial }).from(s.turnosCaja).where(and(eq(s.turnosCaja.id, turnoId), eq(s.turnosCaja.barberiaId, barberiaId))).limit(1);
+  const [fila] = await db.select({ id: s.negocioDuena.id, monto: s.negocioDuena.monto, enCaja: s.negocioDuena.enCaja }).from(s.negocioDuena)
+    .where(and(eq(s.negocioDuena.turnoId, turnoId), eq(s.negocioDuena.tipo, "acumulado"), isNull(s.negocioDuena.anuladoEn))).limit(1);
+  if (!t || !fila) return { error: "Ese corte es de antes de que la app llevara la cuenta del negocio, así que el efectivo no puede cambiar. Registra la diferencia como ajuste al corte." };
+  const neto = await leTocaAlNegocio(barberiaId, turnoId, await movimientosDeTurno(barberiaId, turnoId, t.fondo), undefined, true);
+  if (neto !== fila.monto) return { error: "Lo del negocio de ese corte no se puede recalcular tal cual, así que el efectivo no puede cambiar. Registra la diferencia como ajuste al corte." };
+  if (cambio < 0) {
+    if (fila.enCaja < -cambio) return { error: "En ese corte no se apartó tanto efectivo para el negocio, así que la caja ya no cuadraría. Registra la diferencia como ajuste al corte." };
+    const c = await cuentaDuena(barberiaId);
+    const queda = c.partes.filter((x) => x.turnoId === turnoId).reduce((a, x) => a + x.queda, 0);
+    if (queda < -cambio) return { error: `De ese corte solo quedan ${(queda / 100).toLocaleString("es-MX", { style: "currency", currency: "MXN", maximumFractionDigits: 0 })} sin depositar al negocio y el efectivo bajaría más. Si ya se depositó, primero anula o corrige ese depósito.` };
+  }
+  return { antes: fila.monto, filaId: fila.id };
 }
 
 /**
