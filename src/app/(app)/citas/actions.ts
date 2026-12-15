@@ -74,6 +74,30 @@ export async function cambiarEstadoCita(id: string, estado: string): Promise<Res
   return {};
 }
 
+/**
+ * Una cita atendida que se cobró aparte (desde Cobro, sin abrir la cita): se liga con su venta y deja de salir "Falta cobrar".
+ * No cambia la venta ni el dinero; solo dice qué venta fue el cobro de esa cita.
+ */
+export async function ligarVentaCita(citaId: string, ventaId: string): Promise<Res> {
+  const s = await requerirSesion();
+  if (!s.puede("ventas.registrar") && !s.puede("ventas.registrar_otros")) return { error: "No tienes permiso para registrar cobros." };
+  if (s.vista) return { error: "En la vista previa no se guardan cambios." };
+  const [c] = await db.select().from(schema.citas).where(and(eq(schema.citas.id, citaId), eq(schema.citas.barberiaId, s.barberia.id))).limit(1);
+  if (!c) return { error: "No se encontró la cita." };
+  if (c.ventaId) return { error: "Esa cita ya tiene su cobro." };
+  const [v] = await db.select({ id: schema.ventas.id, folio: schema.ventas.folio, estado: schema.ventas.estado }).from(schema.ventas)
+    .where(and(eq(schema.ventas.id, ventaId), eq(schema.ventas.barberiaId, s.barberia.id))).limit(1);
+  if (!v || v.estado !== "pagada") return { error: "No se encontró esa venta." };
+  const [otra] = await db.select({ id: schema.citas.id }).from(schema.citas).where(eq(schema.citas.ventaId, ventaId)).limit(1);
+  if (otra) return { error: "Esa venta ya es el cobro de otra cita." };
+  await db.transaction(async (tx) => {
+    await tx.update(schema.citas).set({ ventaId, estado: "completada", actualizadoEn: new Date() }).where(and(eq(schema.citas.id, citaId), isNull(schema.citas.ventaId)));
+    await registrar(tx, { barberiaId: s.barberia.id, usuarioId: s.usuario.id, tipo: "venta", accion: `${s.usuario.nombre} marcó la cita ${c.folio} de ${c.clienteNombre} como cobrada con la venta ${v.folio}`, detalle: { folio: v.folio, cita: c.folio } });
+  });
+  revalidatePath("/", "layout");
+  return {};
+}
+
 export async function cancelarCita(id: string, motivo: string): Promise<Res> {
   const s = await requerirSesion("citas.cancelar");
   if (s.vista) return { error: "En la vista previa no se guardan cambios." };

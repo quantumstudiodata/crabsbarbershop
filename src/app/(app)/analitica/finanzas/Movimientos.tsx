@@ -122,7 +122,7 @@ function FilaMov({ m, abierto, alternar, cancelar }: { m: Movimiento; abierto: b
             <button type="button" className="bt sec chico" onClick={() => setCorregir(true)}><Icono n="editar" />Corregir el monto</button>
             <button type="button" className="bt sec solo chico" onClick={() => setAnular(true)}>Anular depósito</button>
           </span>}
-          {m.restaurar && m.cancelado && <span className="anular"><button type="button" className="bt sec chico" onClick={() => setRestaurar(true)}><Icono n="regresar" />Volver a contar</button></span>}
+          {m.restaurar && m.cancelado && <span className="anular"><button type="button" className="bt sec chico" onClick={() => setRestaurar(true)}><Icono n="regresar" />Deshacer anulación</button></span>}
           {m.saldado && !m.cancelado && <span className="anular"><button type="button" className="bt sec solo chico" onClick={() => setAnular(true)}>Anular</button></span>}
         </div>
       )}
@@ -150,19 +150,19 @@ function CorregirDeposito({ id, monto, cerrar }: { id: string; monto: number; ce
   );
 }
 
-/** Volver a contar un depósito que se anuló por error: queda con su fecha y lo pendiente de depositar baja. */
+/** Deshacer la anulación de un depósito: vuelve a contar con su fecha y lo pendiente de depositar baja. */
 function RestaurarDeposito({ id, monto, cerrar }: { id: string; monto: number; cerrar: () => void }) {
   const [e, accion, guardando] = useActionState<EstadoCaja, FormData>(restaurarDeposito, {});
   const unEnvio = useUnEnvio(guardando);
   useEffect(() => { if (e.ok) { avisarGuardado(e.mensaje); cerrar(); } }, [e.ok, e.n, e.mensaje, cerrar]);
   return (
-    <Modal abierto cerrar={cerrar} etiqueta="Depósito al negocio" titulo={`Volver a contar ${formatoDinero(monto)}`}>
+    <Modal abierto cerrar={cerrar} etiqueta="Depósito al negocio" titulo={`Deshacer la anulación de ${formatoDinero(monto)}`}>
       <form action={accion} onSubmit={unEnvio} className="pila">
         <input type="hidden" name="id" value={id} />
-        <p className="ayuda-txt" style={{ margin: 0 }}>Úsalo si este depósito sí se hizo y se anuló por error. Vuelve a contar con su misma fecha y lo pendiente de depositar baja. La anulación sigue en el historial.</p>
-        <label className="campo"><span>¿Por qué se vuelve a contar?</span><input className="input" name="motivo" maxLength={200} required placeholder="Ejemplo: se anuló por error, el depósito sí se hizo" /></label>
+        <p className="ayuda-txt" style={{ margin: 0 }}>Úsalo si este depósito sí se hizo y se anuló por error. El depósito vuelve a contar con su misma fecha y lo pendiente de depositar baja {formatoDinero(monto)}. Se actualiza solo en el corte, en Movimientos y en Inicio. La caja no cambia. En el historial queda que se anuló y que se deshizo.</p>
+        <label className="campo"><span>¿Por qué se deshace?</span><input className="input" name="motivo" maxLength={200} required placeholder="Ejemplo: se anuló por error, el depósito sí se hizo" /></label>
         {e.error && <p className="aviso error">{e.error}</p>}
-        <div className="acciones"><button className="bt" disabled={guardando}>{guardando ? "Guardando…" : "Volver a contar"}</button></div>
+        <div className="acciones"><button className="bt" disabled={guardando}>{guardando ? "Guardando…" : "Deshacer anulación"}</button></div>
       </form>
     </Modal>
   );
@@ -177,7 +177,7 @@ function AnularDeposito({ id, monto, saldado = false, cerrar }: { id: string; mo
     <Modal abierto cerrar={cerrar} etiqueta={saldado ? "Dado por saldado" : "Depósito al negocio"} titulo={saldado ? `Anular lo saldado, ${formatoDinero(monto)}` : `Anular depósito de ${formatoDinero(monto)}`}>
       <form action={accion} onSubmit={unEnvio} className="pila">
         <input type="hidden" name="id" value={id} />
-        <p className="ayuda-txt" style={{ margin: 0 }}>{saldado ? "Lo pendiente de depositar al negocio vuelve a subir." : "Úsalo si el depósito no se hizo o se registró mal. Lo pendiente de depositar al negocio vuelve a subir; si una parte salió de la caja y sigue abierta, esa parte regresa a la caja."}</p>
+        <p className="ayuda-txt" style={{ margin: 0 }}>{saldado ? "Lo pendiente de depositar al negocio vuelve a subir." : `Úsalo si el depósito no se hizo o se registró mal. Los ${formatoDinero(monto)} vuelven a quedar pendientes de depositar al negocio y se actualiza solo en el corte, en Movimientos y en Inicio. Si una parte salió de la caja y sigue abierta, esa parte regresa a la caja. Si te equivocas, lo puedes deshacer.`}</p>
         <label className="campo"><span>¿Por qué se anula?</span><input className="input" name="motivo" maxLength={200} required placeholder="Ejemplo: se registró dos veces" /></label>
         {e.error && <p className="aviso error">{e.error}</p>}
         <div className="acciones"><button className="bt" disabled={guardando}>{guardando ? "Anulando…" : saldado ? "Anular" : "Anular depósito"}</button></div>

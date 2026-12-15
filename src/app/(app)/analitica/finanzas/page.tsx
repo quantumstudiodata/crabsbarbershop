@@ -533,14 +533,14 @@ export default async function MovimientosPagina({ searchParams }: { searchParams
     const nombreDe = (id: string | null | undefined) => gente.find((g) => g.id === id)?.nombre.split(" ")[0] ?? "";
     const cuandoDe = (x: Date) => `${diaCortoDe(fechaLocal(x, zona), hoy)} ${horaCorta(x, zona)}`;
     items.push({ k: "mov", dia, t: d.creadoEn.getTime(), m: {
-      id: `d${d.id}`, tipo: "deposito", titulo: "Depósito al negocio", hora: horaCorta(d.creadoEn, zona), sub: corr ? `Corregido, antes ${formatoDinero(corr.antes)}. ${sub}` : rest ? `Se había anulado, se volvió a contar. ${sub}` : sub, monto: -d.monto,
+      id: `d${d.id}`, tipo: "deposito", titulo: "Depósito al negocio", hora: horaCorta(d.creadoEn, zona), sub: corr ? `Corregido, antes ${formatoDinero(corr.antes)}. ${sub}` : rest ? `Anulación deshecha. ${sub}` : sub, monto: -d.monto,
       // Lo que cubrió (lo más reciente arriba), lo que quedó pendiente después de este depósito y de qué cortes es.
       detalle: [...[...cub].reverse().map((x) => [x.t ? etiquetaCorte(x.t) : "Corte", formatoDinero(x.monto)] as [string, string]),
         ["Pendiente", formatoDinero(quedan.reduce((a, x) => a + x.monto, 0))],
         ...[...quedan].reverse().map((x) => ["Sigue pendiente", `${x.t ? etiquetaCorte(x.t) : "Un corte"}, ${formatoDinero(x.monto)}`] as [string, string]),
         ["Registró", `${quien}${quien ? ", " : ""}${horaCorta(d.creadoEn, zona)}`],
         ...(corr ? [["Corrigió", `${corrigio}${corrigio ? ", " : ""}${diaCortoDe(fechaLocal(corr.creadoEn, zona), hoy)} ${horaCorta(corr.creadoEn, zona)}. Antes ${formatoDinero(corr.antes)}`], ["Motivo", corr.motivo]] as [string, string][] : []),
-        ...(rest ? [...(orig?.anuladoEn ? [["Anuló", `${nombreDe(orig.anuladoPor)}, ${cuandoDe(orig.anuladoEn)}`]] : []), ["Lo volvió a contar", `${nombreDe(rest.usuarioId)}, ${cuandoDe(rest.creadoEn)}`], ["Motivo", rest.motivo]] as [string, string][] : [])],
+        ...(rest ? [...(orig?.anuladoEn ? [["Anuló", `${nombreDe(orig.anuladoPor)}, ${cuandoDe(orig.anuladoEn)}`]] : []), ["Deshizo la anulación", `${nombreDe(rest.usuarioId)}, ${cuandoDe(rest.creadoEn)}`], ["Motivo", rest.motivo]] as [string, string][] : [])],
       comprobante: d.comprobanteNombre ? { id: d.id, nombre: d.comprobanteNombre, url: `/api/deposito/${d.id}` }
         : raiz?.comprobanteNombre ? { id: raiz.id, nombre: raiz.comprobanteNombre, url: `/api/deposito/${raiz.id}` } : undefined,
       deposito: d.id,
