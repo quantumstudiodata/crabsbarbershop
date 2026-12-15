@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { requerirSesion } from "@/lib/auth";
 import { esMovil } from "@/lib/dispositivo";
 import { instante, leerConfig, type Horario } from "@/lib/agenda";
-import { TIPO_CORREO_CLIENTE } from "@/lib/correoCliente";
+import { TIPO_CORREO_CAMBIO, TIPO_CORREO_CANCELADA, TIPOS_CORREO } from "@/lib/correoCliente";
 import { equipoAgenda, rotacionesDe } from "@/lib/citas";
 import { db, schema } from "@/lib/db";
 import { fechaLocal, horaCorta, inicioDeMes, lunesDe, sumarDias } from "@/lib/fechas";
@@ -50,14 +50,15 @@ export default async function Citas({ searchParams }: { searchParams: Promise<Q>
     .then((r) => new Set(r.map((x) => x.id))).catch(() => null) : new Set<string>();
   // El correo que dejó el cliente al reservar viaja con su comprobante (cola de avisos): se lee de ahí, con si ya se le mandó.
   const n = schema.notificacionesCita;
-  const correos = filas.length ? await db.select({ citaId: n.citaId, destino: n.destino, estado: n.estado, enviadaEn: n.enviadaEn, creadoEn: n.creadoEn }).from(n)
-    .where(and(eq(n.barberiaId, b.id), eq(n.tipo, TIPO_CORREO_CLIENTE), inArray(n.citaId, filas.map((c) => c.id)))).orderBy(desc(n.creadoEn)) : [];
+  const correos = filas.length ? await db.select({ citaId: n.citaId, tipo: n.tipo, destino: n.destino, estado: n.estado, enviadaEn: n.enviadaEn, creadoEn: n.creadoEn }).from(n)
+    .where(and(eq(n.barberiaId, b.id), inArray(n.tipo, TIPOS_CORREO), inArray(n.citaId, filas.map((c) => c.id)))).orderBy(desc(n.creadoEn)) : [];
   // Lo pendiente solo se intenta mandar durante 2 horas: después ya no sale.
   // El campo de correo al reservar existe desde el 13 de diciembre de 2026 (19:14 en Tampico); antes no se podía dejar.
   const conCampo = new Date("2026-12-14T01:14:00Z").getTime();
   const correoDe = (c: (typeof filas)[number]): CitaVista["correo"] => {
     const x = correos.find((y) => y.citaId === c.id);
-    if (x) return { direccion: x.destino, estado: x.estado === "enviada" ? "enviado" : x.estado === "omitida" ? "omitido" : x.creadoEn.getTime() < Date.now() - 2 * 3600e3 ? "fallo" : "pendiente", enviado: x.enviadaEn ? `${fechaLocal(x.enviadaEn, zona)} ${horaCorta(x.enviadaEn, zona)}` : undefined };
+    // Lo último que se le mandó: el comprobante, el aviso de cambio o el de cancelación.
+    if (x) return { direccion: x.destino, aviso: x.tipo === TIPO_CORREO_CAMBIO ? "cambio" : x.tipo === TIPO_CORREO_CANCELADA ? "cancelacion" : "comprobante", estado: x.estado === "enviada" ? "enviado" : x.estado === "omitida" ? "omitido" : x.creadoEn.getTime() < Date.now() - 2 * 3600e3 ? "fallo" : "pendiente", enviado: x.enviadaEn ? `${fechaLocal(x.enviadaEn, zona)} ${horaCorta(x.enviadaEn, zona)}` : undefined };
     return c.origen === "linea" && c.creadoEn.getTime() >= conCampo ? { direccion: "", estado: "sin" } : undefined;
   };
   const verPagos = s.puede("citas.pagos");

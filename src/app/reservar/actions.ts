@@ -4,7 +4,7 @@ import { and, eq, gt, inArray, sql } from "drizzle-orm";
 import { headers } from "next/headers";
 import { createHash, randomBytes } from "node:crypto";
 import { correoValido, instante, leerConfig, montoAPagar } from "@/lib/agenda";
-import { TIPO_CORREO_CLIENTE } from "@/lib/correoCliente";
+import { encolarCorreoCambio, TIPO_CORREO_CAMBIO, TIPO_CORREO_CANCELADA, TIPO_CORREO_CLIENTE } from "@/lib/correoCliente";
 import { pagosLinea } from "@/lib/db/schema";
 import { cobraEnLinea, crearIntento, MINIMO_STRIPE } from "@/lib/stripe";
 import { cargoEnLinea } from "@/lib/cargo";
@@ -148,7 +148,9 @@ export async function cancelarPorCliente(token: string): Promise<{ error?: strin
     await tx.update(schema.notificacionesCita).set({ estado: "omitida" }).where(and(eq(schema.notificacionesCita.citaId, x.c.id), eq(schema.notificacionesCita.estado, "pendiente")));
     await encolarAviso(tx, { barberiaId: x.b.id, citaId: x.c.id, tipo: "cita_cancelada", para: "cliente", destino: x.c.clienteTelefono, mensaje: `Tu cita ${x.c.folio} en ${x.b.nombre} quedó cancelada.` });
     await encolarAviso(tx, { barberiaId: x.b.id, citaId: x.c.id, tipo: "cita_cancelada", para: "negocio", mensaje: `${x.c.clienteNombre} canceló su cita ${x.c.folio}.` });
+    await encolarCorreoCambio(tx, x.b, x.c, TIPO_CORREO_CANCELADA);
   });
+  avisarAlNegocio(x.b.id);
   return {};
 }
 
@@ -187,11 +189,13 @@ export async function cambiarPorCliente(token: string, fecha: string, minuto: nu
     const persona = quiere ?? (slot.personas.includes(x.c.barberoId) ? x.c.barberoId : slot.personas[0]);
     const [c] = await tx.update(schema.citas).set({ inicio, fin: new Date(inicio.getTime() + x.c.duracionMin * 60000), barberoId: persona, indiferente: quiere === null, estado: "en_espera", actualizadoEn: new Date() }).where(eq(schema.citas.id, x.c.id)).returning();
     await tx.update(schema.notificacionesCita).set({ estado: "omitida" }).where(and(eq(schema.notificacionesCita.citaId, x.c.id), eq(schema.notificacionesCita.estado, "pendiente")));
-    const quien = equipo.find((e) => e.id === persona)?.nombre.split(" ")[0] ?? "";
+    const quien = c.indiferente ? "quien esté disponible" : equipo.find((e) => e.id === persona)?.nombre.split(" ")[0] ?? "";
     await encolarAviso(tx, { barberiaId: x.b.id, citaId: c.id, tipo: "cita_modificada", para: "negocio", mensaje: `${c.clienteNombre} cambió su cita ${c.folio}: ${textoCita(x.b, c, quien, c.servicios.map((s) => s.nombre).join(", "))}` });
     await avisosDeConfirmacion(tx, x.b, { ...c, origen: "negocio" }, quien);
+    if (inicio.getTime() !== x.c.inicio.getTime()) await encolarCorreoCambio(tx, x.b, x.c, TIPO_CORREO_CAMBIO);
     return c;
   });
+  if (ok) avisarAlNegocio(x.b.id);
   return ok ? {} : { error: "Ese horario se acaba de ocupar. Elige otro." };
 }
 

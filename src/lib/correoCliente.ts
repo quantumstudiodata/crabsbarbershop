@@ -1,5 +1,5 @@
 import "server-only";
-import { and, eq, gt } from "drizzle-orm";
+import { and, eq, gt, inArray } from "drizzle-orm";
 import { leerConfig, notaCorreo, SALUDO_CORREO } from "./agenda";
 import { db, schema } from "./db";
 import { fechaLarga, fechaLocal, horaCorta } from "./fechas";
@@ -11,12 +11,36 @@ import { ubicacionFija } from "@/app/reservar/[slug]/resenasGoogle";
 // así no hace falta una columna nueva. Con pago en línea espera a que el pago entre.
 
 export const TIPO_CORREO_CLIENTE = "comprobante_correo";
+/** Al cambiar la cita de día u hora (desde la app o por el cliente) y al cancelarla, se le avisa por correo si dejó su correo. */
+export const TIPO_CORREO_CAMBIO = "correo_cambio";
+export const TIPO_CORREO_CANCELADA = "correo_cancelada";
+export const TIPOS_CORREO = [TIPO_CORREO_CLIENTE, TIPO_CORREO_CAMBIO, TIPO_CORREO_CANCELADA];
+
+type Conn = Pick<typeof db, "select" | "insert">;
+
+/**
+ * Deja en la cola el correo de cambio o de cancelación, solo si el cliente dejó su correo al reservar y el negocio tiene activo
+ * el comprobante por correo. En el de cambio se guarda cómo estaba antes para mostrarlo tachado. Si ya hay un aviso de cambio
+ * sin mandar, no se repite: al salir toma la cita como esté y conserva lo de antes del primer cambio.
+ */
+export async function encolarCorreoCambio(conn: Conn, b: { id: string; citasConfig: unknown; zonaHoraria: string }, c: { id: string; inicio: Date }, tipo: typeof TIPO_CORREO_CAMBIO | typeof TIPO_CORREO_CANCELADA) {
+  if (!process.env.RESEND_API_KEY || !leerConfig(b.citasConfig).correoCliente.activo) return;
+  const n = schema.notificacionesCita;
+  const [x] = await conn.select({ destino: n.destino }).from(n).where(and(eq(n.citaId, c.id), eq(n.tipo, TIPO_CORREO_CLIENTE))).limit(1);
+  if (!x?.destino) return;
+  if (tipo === TIPO_CORREO_CAMBIO) {
+    const [ya] = await conn.select({ id: n.id }).from(n).where(and(eq(n.citaId, c.id), eq(n.tipo, TIPO_CORREO_CAMBIO), eq(n.estado, "pendiente"))).limit(1);
+    if (ya) return;
+  }
+  const antes = `${fechaLarga(fechaLocal(c.inicio, b.zonaHoraria))}, ${horaCorta(c.inicio, b.zonaHoraria)}`;
+  await conn.insert(n).values({ barberiaId: b.id, citaId: c.id, tipo, para: "cliente", destino: x.destino, mensaje: antes });
+}
 
 export type DatosCorreoCliente = {
   sitio: string; negocio: string; cliente: string; saludo: string; nota: string;
   fecha: string; hora: string; hasta: string; atiende: string;
   servicios: { nombre: string; precio: number }[]; total: number; pagado: number; transferencia: number;
-  folio: string; enlace: string; direccion: string; mapa: string;
+  folio: string; enlace: string; reservar: string; direccion: string; mapa: string;
   redes: { instagram: string; facebook: string; tiktok: string; whatsapp: string };
 };
 
@@ -51,13 +75,17 @@ function enlacesRedes(d: DatosCorreoCliente) {
 }
 
 /** Asunto, HTML (tablas y estilos en línea, como lo piden las apps de correo) y texto simple del comprobante. */
-export function correoComprobante(d: DatosCorreoCliente) {
+export function correoComprobante(d: DatosCorreoCliente, aviso?: { tipo: "cambio" | "cancelada"; antes: string }) {
   const nombre = primerNombre(d.cliente);
-  const titulo = `Hola ${nombre}, ${d.saludo || SALUDO_CORREO}`;
-  const asunto = `Tu cita en ${d.negocio}: ${d.fecha.charAt(0).toLowerCase()}${d.fecha.slice(1)}, ${d.hora}`;
-  const pagos = filasPago(d);
+  const cambio = aviso?.tipo === "cambio", cancelada = aviso?.tipo === "cancelada";
+  const titulo = cambio ? `Hola ${nombre}, tu cita cambió` : cancelada ? `Hola ${nombre}, tu cita se canceló` : `Hola ${nombre}, ${d.saludo || SALUDO_CORREO}`;
+  const cuando = `${d.fecha.charAt(0).toLowerCase()}${d.fecha.slice(1)}, ${d.hora}`;
+  const asunto = cambio ? `Tu cita en ${d.negocio} cambió: ${cuando}` : cancelada ? `Tu cita en ${d.negocio} se canceló` : `Tu cita en ${d.negocio}: ${cuando}`;
+  const pagos = cancelada ? [] : filasPago(d);
   const redes = enlacesRedes(d);
-  const nota = `${d.nota} Folio ${d.folio}.`;
+  const nota = cancelada ? `Si quieres, puedes reservar otra vez. Folio ${d.folio}.` : `${d.nota} Folio ${d.folio}.`;
+  const etiqueta = cambio ? "Cita cambiada" : cancelada ? "Cita cancelada" : "Cita agendada";
+  const boton = cancelada ? { t: "Reservar otra vez", h: d.reservar } : { t: d.transferencia > 0 && d.pagado === 0 ? "Ver mi cita o mandar comprobante" : "Ver o cambiar mi cita", h: d.enlace };
   const letra = "font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;";
   const fila = (a: string, b: string, grande = false, ultima = false) =>
     `<tr><td style="${letra}padding:11px 0;font-size:14px;color:#6b7682;${ultima ? "" : "border-bottom:1px solid #e8ecf0;"}">${a}</td>` +
@@ -70,20 +98,21 @@ export function correoComprobante(d: DatosCorreoCliente) {
   const iconos = redes.map((r) => `<a href="${esc(r.h)}" style="display:inline-block;margin:0 4px;text-decoration:none"><img src="${d.sitio}/correo/${r.i}.png" width="32" height="32" alt="${r.n}" style="display:block;border:0"></a>`).join("");
   const html = `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light only"><title>${esc(asunto)}</title></head>
 <body style="margin:0;padding:0;background:#e4e9ee">
-<div style="display:none;max-height:0;overflow:hidden">${esc(`${d.fecha}, ${d.hora}. ${d.atiende === "Cualquiera disponible" ? "" : `Con ${d.atiende}. `}Folio ${d.folio}.`)}</div>
+<div style="display:none;max-height:0;overflow:hidden">${esc(cancelada ? `Se canceló tu cita del ${cuando}. Folio ${d.folio}.` : `${cambio ? "Ahora: " : ""}${d.fecha}, ${d.hora}. ${d.atiende === "Cualquiera disponible" ? "" : `Con ${d.atiende}. `}Folio ${d.folio}.`)}</div>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#e4e9ee"><tr><td align="center" style="padding:26px 14px 30px">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:480px">
 <tr><td align="center" style="padding-bottom:20px"><img src="${d.sitio}/logo-crabs.png" width="130" alt="${esc(d.negocio)}" style="display:block;border:0;width:130px;height:auto"></td></tr>
 <tr><td style="background:#ffffff;border-radius:18px;padding:24px 20px">
-<div style="${letra}font-size:12px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:#6b7682">Cita agendada</div>
+<div style="${letra}font-size:12px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:#6b7682">${etiqueta}</div>
 <div style="${letra}font-size:22px;font-weight:700;color:#13171c;margin-top:6px;line-height:1.25">${esc(titulo)}</div>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:18px"><tr><td style="background:#eef2f5;border-radius:14px;padding:16px">
-<div style="${letra}font-size:30px;font-weight:700;color:#13171c;letter-spacing:-.02em;line-height:1.1">${esc(d.hora)}</div>
-<div style="${letra}font-size:14px;color:#56616c;margin-top:4px">${esc(d.fecha)}, hasta las ${esc(d.hasta)}</div>
+<div style="${letra}font-size:30px;font-weight:700;color:${cancelada ? "#8a949e" : "#13171c"};letter-spacing:-.02em;line-height:1.1${cancelada ? ";text-decoration:line-through" : ""}">${esc(d.hora)}</div>
+<div style="${letra}font-size:14px;color:#56616c;margin-top:4px">${esc(d.fecha)}${cancelada ? "" : `, hasta las ${esc(d.hasta)}`}</div>
+${cambio ? `<div style="${letra}font-size:13px;color:#6b7682;margin-top:10px;padding-top:10px;border-top:1px solid #dde3e8">Antes: <s>${esc(aviso!.antes)}</s></div>` : ""}
 </td></tr></table>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:10px">${filas}</table>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:18px"><tr><td align="center" style="background:#13171c;border-radius:12px">
-<a href="${esc(d.enlace)}" style="${letra}display:block;padding:14px;font-size:15px;font-weight:700;color:#ffffff;text-decoration:none">${d.transferencia > 0 && d.pagado === 0 ? "Ver mi cita o mandar comprobante" : "Ver o cambiar mi cita"}</a>
+<a href="${esc(boton.h)}" style="${letra}display:block;padding:14px;font-size:15px;font-weight:700;color:#ffffff;text-decoration:none">${boton.t}</a>
 </td></tr></table>
 <div style="${letra}font-size:13px;color:#6b7682;line-height:1.5;margin-top:14px">${esc(nota)}</div>
 </td></tr>
@@ -93,10 +122,10 @@ ${iconos ? `<tr><td align="center" style="padding-top:10px">${iconos}</td></tr>`
 </td></tr></table>
 </body></html>`;
   const texto = [
-    titulo, "", `${d.fecha}, ${d.hora} a ${d.hasta}`, `Te atiende: ${d.atiende}`,
+    titulo, "", cancelada ? `Cancelada: ${d.fecha}, ${d.hora}` : `${d.fecha}, ${d.hora} a ${d.hasta}`, cambio ? `Antes: ${aviso!.antes}` : "", `Te atiende: ${d.atiende}`,
     ...d.servicios.map((s) => `${s.nombre}: ${formatoDinero(s.precio)}`),
     ...pagos.map((p) => `${p.etiqueta}: ${p.valor}`), "",
-    `Ver o cambiar tu cita: ${d.enlace}`, nota, "", d.negocio, d.direccion,
+    cancelada ? `Reservar otra vez: ${d.reservar}` : `Ver o cambiar tu cita: ${d.enlace}`, nota, "", d.negocio, d.direccion,
   ].filter((x, i, xs) => !(x === "" && xs[i - 1] === "")).join("\n").trim();
   return { asunto, html, texto };
 }
@@ -147,7 +176,7 @@ export async function datosDeCita(b: Barberia, c: Cita): Promise<DatosCorreoClie
     fecha: fechaLarga(fechaLocal(c.inicio, z)), hora: horaCorta(c.inicio, z), hasta: horaCorta(c.fin, z), atiende,
     servicios: c.servicios.map((s) => ({ nombre: s.nombre, precio: s.precio - s.descuento })), total: c.total, pagado: c.pagado,
     transferencia: c.estadoPago === "transferencia" ? c.transferenciaMonto : 0,
-    folio: c.folio, enlace: `${sitio}/reservar/${b.slug}/cita/${c.token}`,
+    folio: c.folio, enlace: `${sitio}/reservar/${b.slug}/cita/${c.token}`, reservar: `${sitio}/reservar/${b.slug}`,
     direccion: config.direccion || fija.direccion, mapa: config.direccion ? "" : fija.mapa,
     redes: { instagram: config.instagram, facebook: config.facebook, tiktok: config.tiktok || fija.tiktok, whatsapp: b.whatsapp ?? "" },
   };
@@ -174,23 +203,25 @@ export async function datosEjemplo(b: Barberia): Promise<DatosCorreoCliente> {
 export async function enviarCorreosCliente(barberiaId: string) {
   if (!process.env.RESEND_API_KEY) return;
   const n = schema.notificacionesCita;
-  const pendientes = await db.select({ id: n.id, destino: n.destino, cita: schema.citas }).from(n)
+  const pendientes = await db.select({ id: n.id, tipo: n.tipo, destino: n.destino, mensaje: n.mensaje, cita: schema.citas }).from(n)
     .innerJoin(schema.citas, eq(schema.citas.id, n.citaId))
-    .where(and(eq(n.barberiaId, barberiaId), eq(n.para, "cliente"), eq(n.tipo, TIPO_CORREO_CLIENTE), eq(n.estado, "pendiente"), gt(n.creadoEn, new Date(Date.now() - 2 * 3600e3))))
-    .limit(10);
+    .where(and(eq(n.barberiaId, barberiaId), eq(n.para, "cliente"), inArray(n.tipo, TIPOS_CORREO), eq(n.estado, "pendiente"), gt(n.creadoEn, new Date(Date.now() - 2 * 3600e3))))
+    .orderBy(n.creadoEn).limit(10);
   if (!pendientes.length) return;
   const [b] = await db.select().from(schema.barberias).where(eq(schema.barberias.id, barberiaId)).limit(1);
   if (!b) return;
   const config = leerConfig(b.citasConfig);
   for (const p of pendientes) {
     if (p.cita.estado === "apartada") continue;
-    if (!config.correoCliente.activo || !["en_espera", "llego"].includes(p.cita.estado)) {
+    const cancelada = p.tipo === TIPO_CORREO_CANCELADA;
+    // El de cancelación sale solo si sigue cancelada; los demás, solo si la cita sigue activa.
+    if (!config.correoCliente.activo || (cancelada ? p.cita.estado !== "cancelada" : !["en_espera", "llego"].includes(p.cita.estado))) {
       await db.update(n).set({ estado: "omitida" }).where(and(eq(n.id, p.id), eq(n.estado, "pendiente")));
       continue;
     }
     const [tomado] = await db.update(n).set({ estado: "enviada", enviadaEn: new Date() }).where(and(eq(n.id, p.id), eq(n.estado, "pendiente"))).returning({ id: n.id });
     if (!tomado) continue;
-    const ok = await mandarCorreoCliente(p.destino, b.nombre, config.avisos.correo, correoComprobante(await datosDeCita(b, p.cita)));
+    const ok = await mandarCorreoCliente(p.destino, b.nombre, config.avisos.correo, correoComprobante(await datosDeCita(b, p.cita), p.tipo === TIPO_CORREO_CLIENTE ? undefined : { tipo: cancelada ? "cancelada" : "cambio", antes: p.mensaje }));
     if (!ok) await db.update(n).set({ estado: "pendiente", enviadaEn: null }).where(eq(n.id, p.id));
   }
 }

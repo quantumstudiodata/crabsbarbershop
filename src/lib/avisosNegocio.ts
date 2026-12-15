@@ -1,11 +1,11 @@
 import "server-only";
-import { and, eq, gt } from "drizzle-orm";
+import { and, eq, gt, inArray } from "drizzle-orm";
 import { after } from "next/server";
 import { leerConfig, type AvisosNegocio } from "./agenda";
 import { enviarCorreosCliente } from "./correoCliente";
 import { db, schema } from "./db";
 
-// Avisos al negocio cuando un cliente reserva en línea. Llegan al WhatsApp del negocio por CallMeBot (gratis: el número
+// Avisos al negocio cuando un cliente reserva en línea, cambia su cita o la cancela. Llegan al WhatsApp del negocio por CallMeBot (gratis: el número
 // se da de alta una vez y CallMeBot da una clave) y al correo por Resend (clave RESEND_API_KEY en el servidor).
 // Son solo avisos: no se contestan desde ahí.
 
@@ -64,14 +64,14 @@ export async function enviarAvisosNegocio(barberiaId: string) {
   if (!conWhatsApp && !conCorreo) return;
   const n = schema.notificacionesCita;
   const pendientes = await db.select({ id: n.id, mensaje: n.mensaje }).from(n)
-    .where(and(eq(n.barberiaId, barberiaId), eq(n.para, "negocio"), eq(n.tipo, "nueva_reserva"), eq(n.estado, "pendiente"), gt(n.creadoEn, new Date(Date.now() - 2 * 3600e3))))
+    .where(and(eq(n.barberiaId, barberiaId), eq(n.para, "negocio"), inArray(n.tipo, ["nueva_reserva", "cita_modificada", "cita_cancelada"]), eq(n.estado, "pendiente"), gt(n.creadoEn, new Date(Date.now() - 2 * 3600e3))))
     .limit(10);
   const sitio = (process.env.NEXT_PUBLIC_SITE_URL || "https://www.crabsbarber.shop").replace(/\/$/, "");
   for (const p of pendientes) {
     const [tomado] = await db.update(n).set({ estado: "enviada", enviadaEn: new Date() }).where(and(eq(n.id, p.id), eq(n.estado, "pendiente"))).returning({ id: n.id });
     if (!tomado) continue;
     const texto = `${p.mensaje}\n\nVer en la agenda: ${sitio}/citas`;
-    const asunto = p.mensaje.replace(/:.*$/, "");
+    const asunto = p.mensaje.replace(/:.*$/, "").replace(/\.$/, "");
     const [wa, correo] = await Promise.all([conWhatsApp ? mandarWhatsApp(a, texto) : false, conCorreo ? mandarCorreo(a, asunto, texto) : false]);
     if (!wa && !correo) await db.update(n).set({ estado: "pendiente", enviadaEn: null }).where(eq(n.id, p.id));
   }
