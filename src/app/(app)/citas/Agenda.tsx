@@ -266,7 +266,7 @@ export function Agenda(p: {
                       className={`am-c e-${x.estado}${ver?.id === x.id ? " sel" : ""}${angosto ? " ang" : ""}`}
                       style={{ top: y(ini) + 1, height: Math.max(20, (x.duracion / 60) * alto - 3), left: `calc(${(l / de) * 100}% + 3px)`, width: `calc(${100 / de}% - 6px)` }}>
                       <span className="am-c1"><b>{x.hora} {angosto ? corto(x.cliente) : x.cliente}</b>{sinLeer.has(x.id) && (angosto ? <i className="am-pn" title="Nueva" /> : <em className="am-nuevo">NUEVO</em>)}</span>
-                      {(x.duracion / 60) * alto > 32 && <small>{x.servicios.join(", ")}{!pe && varios ? `, ${primer(x.barbero)}` : ""}</small>}
+                      {(x.duracion / 60) * alto > 32 && <small>{x.servicios.join(", ")}{!pe && varios ? `, ${x.indiferente ? "cualquiera disponible" : primer(x.barbero)}` : ""}</small>}
                     </button>
                   );
                 })}
@@ -360,7 +360,7 @@ export function Agenda(p: {
               <button key={c.id} type="button" onClick={() => abrir(c)} className={`am-fila${pasada ? " pasada" : ""}${ver?.id === c.id ? " sel" : ""}`}>
                 <span className="am-fh">{c.hora}</span>
                 <i className="am-fb" style={{ background: PUNTO[c.estado] ?? "#c3cad1" }} />
-                <span className="am-ft"><b><span>{c.cliente}</span>{sinLeer.has(c.id) && <em className="am-nuevo">NUEVO</em>}</b><small>{c.servicios.join(", ")}{varios ? `, ${primer(c.barbero)}` : ""}</small></span>
+                <span className="am-ft"><b><span>{c.cliente}</span>{sinLeer.has(c.id) && <em className="am-nuevo">NUEVO</em>}</b><small>{c.servicios.join(", ")}{varios ? `, ${c.indiferente ? "cualquiera disponible" : primer(c.barbero)}` : ""}</small></span>
                 {proxima?.id === c.id ? <span className="am-sigue">Sigue</span> : c.estado !== "en_espera" && <Chip e={c.estado} />}
               </button>
             );

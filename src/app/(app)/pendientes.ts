@@ -26,7 +26,7 @@ export async function pendientesDe(s: Sesion, hoy: string, zona: string, persona
   // Una cita nunca desaparece sin registrarse: se revisan los últimos 7 días, no solo hoy.
   const base = [eq(schema.citas.barberiaId, s.barberia.id), gt(schema.citas.inicio, new Date(ahora - 7 * 86400000)), ...(persona ? [eq(schema.citas.barberoId, persona)] : [])];
   const TOLERANCIA = 10 * 60000;
-  const campos = { token: schema.citas.token, tel: schema.citas.clienteTelefono, id: schema.citas.id, inicio: schema.citas.inicio, fin: schema.citas.fin, estado: schema.citas.estado, cliente: schema.citas.clienteNombre, total: schema.citas.total, pagado: schema.citas.pagado, servicios: schema.citas.servicios, barbero: schema.usuarios.nombre, barberoId: schema.citas.barberoId };
+  const campos = { token: schema.citas.token, tel: schema.citas.clienteTelefono, id: schema.citas.id, inicio: schema.citas.inicio, fin: schema.citas.fin, estado: schema.citas.estado, cliente: schema.citas.clienteNombre, total: schema.citas.total, pagado: schema.citas.pagado, servicios: schema.citas.servicios, barbero: schema.usuarios.nombre, barberoId: schema.citas.barberoId, indiferente: schema.citas.indiferente };
   await autoconfirmarTransferencias(s.barberia.id).catch(() => {});
   const transf = s.puede("citas.modificar") ? await db.select({ creado: schema.citas.creadoEn, id: schema.citas.id, cliente: schema.citas.clienteNombre, monto: schema.citas.transferenciaMonto, inicio: schema.citas.inicio, folio: schema.citas.folio, comp: schema.citas.transferenciaComprobanteEn })
     .from(schema.citas).where(and(eq(schema.citas.barberiaId, s.barberia.id), eq(schema.citas.estadoPago, "transferencia"), inArray(schema.citas.estado, ["en_espera", "llego", "en_atencion"]),
@@ -44,6 +44,8 @@ export async function pendientesDe(s: Sesion, hoy: string, zona: string, persona
         inArray(schema.citas.estado, ["en_espera", "apartada"]), ...(persona ? [eq(schema.citas.barberoId, persona)] : [])))
       .orderBy(desc(schema.pagosLinea.pagadoEn)).limit(5),
   ]);
+  // Si el cliente eligió "Cualquiera disponible" no se dice a quién se le asignó, para no confundir.
+  const quien = (c: { barbero: string; indiferente: boolean }) => (c.indiferente ? "quien esté disponible" : primer(c.barbero));
   // Una cita atendida que se cobró aparte (desde Cobro, sin abrir la cita) no es un pendiente: se busca su venta.
   // Una venta de ese día, de la misma persona, por el mismo total y sin cita ligada cuenta como su cobro; si no coincide, se puede ligar a mano.
   const sueltas = sinCobrar.length ? await db.select({ id: schema.ventas.id, folio: schema.ventas.folio, total: schema.ventas.total, creadoEn: schema.ventas.creadoEn, barberoId: schema.conceptos.barberoId, servicio: schema.conceptos.nombreServicio })
@@ -69,7 +71,7 @@ export async function pendientesDe(s: Sesion, hoy: string, zona: string, persona
   // Si ya marcó "Listo" en los recordatorios de mañana, no vuelve a salir (se guarda en su usuario).
   const [yo] = await db.select({ v: schema.usuarios.consejosVistos }).from(schema.usuarios).where(eq(schema.usuarios.id, s.usuario.id)).limit(1);
   const yaRecordo = (yo?.v ?? []).includes(`rec-${manana}`);
-  const deManana = s.puede("citas.modificar") && !yaRecordo ? await db.select({ id: schema.citas.id, cliente: schema.citas.clienteNombre, tel: schema.citas.clienteTelefono, inicio: schema.citas.inicio, token: schema.citas.token, barbero: schema.usuarios.nombre })
+  const deManana = s.puede("citas.modificar") && !yaRecordo ? await db.select({ id: schema.citas.id, cliente: schema.citas.clienteNombre, tel: schema.citas.clienteTelefono, inicio: schema.citas.inicio, token: schema.citas.token, barbero: schema.usuarios.nombre, indiferente: schema.citas.indiferente })
     .from(schema.citas).innerJoin(schema.usuarios, eq(schema.usuarios.id, schema.citas.barberoId))
     .where(and(eq(schema.citas.barberiaId, s.barberia.id), eq(schema.citas.estado, "en_espera"), sql`(${schema.citas.inicio} at time zone ${zona})::date = ${manana}::date`, ...(persona ? [eq(schema.citas.barberoId, persona)] : [])))
     .orderBy(schema.citas.inicio) : [];
@@ -79,13 +81,13 @@ export async function pendientesDe(s: Sesion, hoy: string, zona: string, persona
     ...transf.map((c) => ({ id: `t-${c.id}`, citaId: c.id, tipo: "transferencia" as const, dia: fechaLocal(c.inicio, zona), comprobante: !!c.comp, titulo: c.comp ? `${primer(c.cliente)} mandó su comprobante` : `¿Llegó la transferencia de ${primer(c.cliente)}?`, detalle: `${formatoDinero(c.monto)}, cita ${dia(c.inicio)} ${horaCorta(c.inicio, zona)}, concepto ${c.folio}. Si nadie la cambia, se confirma sola el ${new Intl.DateTimeFormat("es-MX", { timeZone: zona, weekday: "long", day: "numeric" }).format(new Date((c.comp ?? c.creado).getTime() + DIAS_TRANSFERENCIA * 86400000))}` })),
     ...tarde.map((c) => { const otroDia = fechaLocal(c.inicio, zona) !== hoy; return { id: `l-${c.id}`, citaId: c.id, tipo: "llegar" as const, dia: fechaLocal(c.inicio, zona), tel: c.tel, cliente: primer(c.cliente), hora: horaCorta(c.inicio, zona), enlace: s.barberia.slug ? `/reservar/${s.barberia.slug}/cita/${c.token}` : "",
       titulo: otroDia ? `Sin registrar: ${primer(c.cliente)}` : `¿Llegó ${primer(c.cliente)}?`,
-      detalle: otroDia ? `Cita del ${dia(c.inicio)} a las ${horaCorta(c.inicio, zona)} con ${primer(c.barbero)}. Marca si llegó o no vino` : `Cita de las ${horaCorta(c.inicio, zona)} con ${primer(c.barbero)}, ${hace(c.inicio)}` }; }),
+      detalle: otroDia ? `Cita del ${dia(c.inicio)} a las ${horaCorta(c.inicio, zona)} con ${quien(c)}. Marca si llegó o no vino` : `Cita de las ${horaCorta(c.inicio, zona)} con ${quien(c)}, ${hace(c.inicio)}` }; }),
     ...sinCobrar.filter((c) => !cobradasAparte.has(c.id)).map((c) => ({ id: `c-${c.id}`, citaId: c.id, tipo: "cobrar" as const, dia: fechaLocal(c.inicio, zona),
-      ventas: candidatas(c).sort((a, b) => a.creadoEn.getTime() - b.creadoEn.getTime()).map((v) => ({ id: v.id, folio: v.folio, hora: horaCorta(v.creadoEn, zona), texto: v.servicios.join(" y "), total: v.total })), titulo: `Falta cobrar a ${primer(c.cliente)}`, detalle: `${c.servicios.map((x) => x.nombre).join(" y ")} con ${primer(c.barbero)}${fechaLocal(c.inicio, zona) !== hoy ? `, cita del ${dia(c.inicio)}` : ""}, ${formatoDinero(Math.max(c.total - c.pagado, 0))}` })),
+      ventas: candidatas(c).sort((a, b) => a.creadoEn.getTime() - b.creadoEn.getTime()).map((v) => ({ id: v.id, folio: v.folio, hora: horaCorta(v.creadoEn, zona), texto: v.servicios.join(" y "), total: v.total })), titulo: `Falta cobrar a ${primer(c.cliente)}`, detalle: `${c.servicios.map((x) => x.nombre).join(" y ")} con ${quien(c)}${fechaLocal(c.inicio, zona) !== hoy ? `, cita del ${dia(c.inicio)}` : ""}, ${formatoDinero(Math.max(c.total - c.pagado, 0))}` })),
     ...pagos.map((p) => ({ id: `p-${p.id}`, citaId: p.citaId!, tipo: "pago" as const, dia: fechaLocal(p.inicio, zona), titulo: `${primer(p.cliente)} pagó en línea`, detalle: `${formatoDinero(p.monto)}${p.tarjeta ? ` con ${p.tarjeta}` : ""}, cita ${fechaLocal(p.inicio, zona) === hoy ? "hoy" : new Intl.DateTimeFormat("es-MX", { timeZone: zona, weekday: "short", day: "numeric" }).format(p.inicio).replace(".", "")} ${horaCorta(p.inicio, zona)}` })),
     ...(deManana.length ? [{ id: `r-${manana}`, citaId: "", tipo: "recordar" as const, dia: manana, titulo: deManana.length === 1 ? "Recuerda la cita de mañana" : `Recuerda las ${deManana.length} citas de mañana`,
       detalle: "Un mensaje por WhatsApp con su hora y su enlace baja las inasistencias",
-      lista: deManana.map((c) => ({ id: c.id, cliente: primer(c.cliente), hora: horaCorta(c.inicio, zona), tel: c.tel, con: primer(c.barbero), enlace: s.barberia.slug ? `/reservar/${s.barberia.slug}/cita/${c.token}` : "" })) }] : []),
+      lista: deManana.map((c) => ({ id: c.id, cliente: primer(c.cliente), hora: horaCorta(c.inicio, zona), tel: c.tel, con: c.indiferente ? "" : primer(c.barbero), enlace: s.barberia.slug ? `/reservar/${s.barberia.slug}/cita/${c.token}` : "" })) }] : []),
   ];
 }
 

@@ -69,7 +69,7 @@ export function DetalleCita({ c, cerrar, puede, equipo, avisar }: { c: CitaVista
               </div>
             )}
             <div><span>Servicios</span><b>{c.servicios.join(", ")}</b></div>
-            <div><span>Atiende</span><b>{c.barbero}{c.indiferente ? " (eligió cualquiera disponible)" : ""}</b></div>
+            <div><span>Atiende</span><b>{c.indiferente ? "Cualquiera disponible" : c.barbero}</b></div>
             <div><span>Fecha</span><b>{fechaTxt(c.fecha)}</b></div>
             <div><span>Hora</span><b>{c.hora} a {c.horaFin}, {c.duracion} min</b></div>
             <div><span>Precio</span><b>{formatoDinero(c.total)}</b></div>

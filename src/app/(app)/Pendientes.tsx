@@ -90,11 +90,11 @@ export function Pendientes({ items, className = "" }: { items: Pendiente[]; clas
               {(recordar.lista ?? []).map((c) => {
                 const d = c.tel.replace(/\D/g, "");
                 const url = c.enlace ? `${window.location.origin}${c.enlace}` : "";
-                const msg = `Te recordamos tu cita de mañana a las ${c.hora} con ${c.con}.${url ? ` Si necesitas cambiarla, aquí puedes hacerlo: ${url}` : ""}`;
+                const msg = `Te recordamos tu cita de mañana a las ${c.hora}${c.con ? ` con ${c.con}` : ""}.${url ? ` Si necesitas cambiarla, aquí puedes hacerlo: ${url}` : ""}`;
                 const hecho = enviados.includes(c.id);
                 return (
                   <a key={c.id} className={`pnd-rec-f ${hecho ? "ok" : ""}`} href={d ? `https://wa.me/${d.length === 10 ? `52${d}` : d}?text=${encodeURIComponent(msg)}` : undefined} target="_blank" rel="noreferrer" onClick={() => setEnviados((e) => [...e, c.id])}>
-                    <b>{c.hora}</b><span>{c.cliente}<small>con {c.con}</small></span><span className="pnd-rec-e">{hecho ? <><Icono n="palomita" />Enviado</> : <><Icono n="enviar" />Enviar</>}</span>
+                    <b>{c.hora}</b><span>{c.cliente}<small>{c.con ? `con ${c.con}` : "Cualquiera disponible"}</small></span><span className="pnd-rec-e">{hecho ? <><Icono n="palomita" />Enviado</> : <><Icono n="enviar" />Enviar</>}</span>
                   </a>
                 );
               })}

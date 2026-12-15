@@ -147,7 +147,8 @@ export async function crearCita(b: Barberia, d: NuevaCita): Promise<{ error: str
 /** Avisos al confirmar: al cliente, al negocio y el recordatorio (un día antes, o dos horas antes si es pronto). */
 export async function avisosDeConfirmacion(conn: Conn, b: Barberia, c: typeof schema.citas.$inferSelect, quien: string) {
   const servicios = c.servicios.map((s) => s.nombre).join(", ");
-  const txt = textoCita(b, c, quien, servicios);
+  // Si eligió "Cualquiera disponible", los avisos no dicen a quién se le asignó, para no confundir.
+  const txt = textoCita(b, c, c.indiferente ? "quien esté disponible" : quien, servicios);
   await encolarAviso(conn, { barberiaId: b.id, citaId: c.id, tipo: "reserva_confirmada", para: "cliente", destino: c.clienteTelefono, mensaje: `Tu cita en ${b.nombre} quedó confirmada: ${txt}` });
   if (c.origen === "linea") await encolarAviso(conn, { barberiaId: b.id, citaId: c.id, tipo: "nueva_reserva", para: "negocio", mensaje: `Nueva reservación de ${c.clienteNombre}: ${txt} Total ${formatoDinero(c.total)}.` });
   const antes = c.inicio.getTime() - Date.now() > 26 * 3600e3 ? 24 * 3600e3 : 2 * 3600e3;
