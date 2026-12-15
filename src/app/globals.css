@@ -1129,7 +1129,7 @@ button.paso-v:hover { background: rgba(255,255,255,.8); }
 .nota-p { display: block; font-size: 11.5px; color: #8f540f; margin-top: 3px; }
 .fila-mod { display: grid; grid-template-columns: minmax(0, 1fr) 190px 130px; gap: 10px; align-items: center; }
 .fila-mod.pago { grid-template-columns: minmax(0, 1fr) 150px 36px; }
-@media (max-width: 560px) { .fila-mod, .fila-mod.pago { grid-template-columns: 1fr 1fr; } .fila-mod b { grid-column: 1 / -1; } }
+@media (max-width: 560px) { .fila-mod { grid-template-columns: 1fr 1fr; } .fila-mod b { grid-column: 1 / -1; } .fila-mod.pago { grid-template-columns: minmax(0, 1fr) 104px 40px; gap: 8px; } }
 
 /* Editar funciones */
 .metodos-e > div { gap: 12px; }
