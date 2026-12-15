@@ -6055,7 +6055,7 @@ button.cp-pill:focus-visible { outline: 2px solid #2b3a47; outline-offset: 2px; 
 .cd-fol { font: 500 11.5px var(--f-mono); color: var(--muted); margin-left: 4px; }
 .cd-am { color: var(--warn); }
 /* Corte: cómo se repartió (le toca, recibió, falta) y lo pendiente, un dato por renglón. */
-.cd-tb { --cd-cols: minmax(0, 1fr) 64px 70px 58px; display: grid; grid-template-columns: var(--cd-cols); column-gap: 6px; padding: 4px 0 2px; }
+.cd-tb { --cd-cols: minmax(0, 1fr) 62px 60px 62px 56px; display: grid; grid-template-columns: var(--cd-cols); column-gap: 6px; padding: 4px 0 2px; }
 .cd-hh { font: 500 9.5px var(--f-mono); letter-spacing: .1em; text-transform: uppercase; color: var(--faint); text-align: right; padding: 6px 0 2px; }
 .cd-fl { grid-column: 1 / -1; display: grid; grid-template-columns: var(--cd-cols); column-gap: 6px; row-gap: 3px; padding: 9px 0 10px; border-bottom: 1px solid rgba(43,58,71,.08); }
 .cd-fl:last-child { border-bottom: 0; }
@@ -6063,7 +6063,8 @@ button.cp-pill:focus-visible { outline: 2px solid #2b3a47; outline-offset: 2px; 
 .cd-x { text-align: right; font-weight: 650; font-size: 14px; white-space: nowrap; }
 .cd-x.cero { color: var(--faint); font-weight: 500; }
 .cd-li { grid-column: 1 / -1; display: grid; grid-template-columns: var(--cd-cols); column-gap: 6px; font-size: 12.5px; color: var(--muted); }
-.cd-li > span:first-child { grid-column: 1 / 3; }
+.cd-li > span:first-child { grid-column: 1 / 4; }
+.cd-fl.cd-tot { border-top: 1.5px solid var(--fg); border-bottom: 0; margin-top: -1px; padding-bottom: 2px; }
 .cd-li b { font-weight: 500; text-align: right; color: var(--muted); white-space: nowrap; }
 .cd-li-t { display: block; }
 .cd-blk { padding: 4px 0 9px; border-bottom: 1px solid rgba(43,58,71,.08); display: grid; gap: 3px; }
@@ -6072,7 +6073,8 @@ button.cp-pill:focus-visible { outline: 2px solid #2b3a47; outline-offset: 2px; 
 .cd-li2 { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; font-size: 12.5px; color: var(--muted); }
 .cd-li2 small { display: block; font-size: 11.5px; color: var(--faint); }
 .cd-li2 b { font-weight: 500; white-space: nowrap; }
-@media (max-width: 360px) { .cd-tb { --cd-cols: minmax(0, 1fr) 56px 62px 52px; } }
+@media (max-width: 420px) { .cd-tb { --cd-cols: minmax(0, 1fr) 56px 54px 56px 52px; column-gap: 4px; } .cd-tb .cd-x { font-size: 13px; } .cd-tb .cd-hh { font-size: 8.5px; letter-spacing: .06em; } .cd-tb .cd-fl, .cd-tb .cd-li { column-gap: 4px; } }
+@media (max-width: 360px) { .cd-tb { --cd-cols: minmax(0, 1fr) 52px 50px 52px 48px; } .cd-tb .cd-x { font-size: 12.5px; } }
 /* Corte: pregunta de cómo se le da a cada quien su propina con tarjeta. */
 .ct-prop { display: grid; gap: 6px; margin-top: 8px; font-size: 13px; color: var(--muted); }
 .ct-prop .pg-formas button { font-size: 13px; }
@@ -6120,16 +6122,19 @@ button.cp-pill:focus-visible { outline: 2px solid #2b3a47; outline-offset: 2px; 
 
 /* Correcciones después del corte: cada una en su bloque, con antes (tachado) y ahora, motivo y quién. */
 .cd-corrs { display: grid; gap: 0; }
-.cd-corr { display: grid; gap: 4px; padding: 10px 0; border-top: 1px solid var(--line); }
+.cd-corr { display: grid; gap: 10px; padding: 12px 0; border-top: 1px solid var(--line); }
 .cd-corr:first-child { border-top: 0; padding-top: 2px; }
-.cd-corr-h { display: flex; justify-content: space-between; gap: 10px; font-size: 14px; }
+.cd-corr-h { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; font-size: 14px; }
 .cd-corr-h b { font-weight: 600; }
-.cd-corr-c { display: grid; gap: 1px; font-size: 13px; padding-left: 10px; border-left: 2px solid var(--line); margin: 2px 0; }
+.cd-corr-h > span { display: grid; }
+.cd-corr-h small { color: var(--muted); font-size: 12.5px; }
+.cd-corr-u { display: grid; gap: 3px; font-size: 13px; }
+.cd-corr-c { display: grid; gap: 1px; }
 .cd-corr-q { font-weight: 600; }
-.cd-corr-a { color: var(--muted); }
-.cd-corr-a s { text-decoration-color: rgba(86,97,108,.7); }
-.cd-corr-n b { font-weight: 600; }
-.cd-corr-m { margin: 2px 0 0; font-size: 13px; }
+.cd-corr-a { color: var(--muted); text-decoration-color: rgba(86,97,108,.7); }
+.cd-corr-r { display: flex; justify-content: space-between; gap: 10px; }
+.cd-corr-r > span:first-child { color: var(--muted); }
+.cd-corr-r s { color: var(--muted); text-decoration-color: rgba(86,97,108,.7); }
 .cd-corr-p { color: var(--muted); font-size: 12px; }
 
 /* Actividad: el hilo de un folio, con regreso y lo que cambió tachado. */

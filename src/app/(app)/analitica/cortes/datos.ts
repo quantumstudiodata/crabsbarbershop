@@ -259,7 +259,7 @@ export async function armarCortes(barberiaId: string, turnos: Turno[], o: { zona
     if (!tc?.cerradoEn) continue;
     const fin = tc.cerradoEn.getTime();
     for (const v of ventasCanc.filter((x) => x.turnoId === c.id && x.canceladaEn && x.canceladaEn.getTime() > fin))
-      (c.correcciones ??= []).push({ t: v.canceladaEn!.getTime(), titulo: "Venta cancelada", cambios: [{ que: `Venta ${v.folio}`, antes: formatoDinero(v.total), ahora: "Cancelada, ya no cuenta" }],
+      (c.correcciones ??= []).push({ t: v.canceladaEn!.getTime(), titulo: "Venta cancelada", grupo: { folio: v.folio, desc: "" }, cambios: [{ que: `Venta ${v.folio}`, antes: formatoDinero(v.total), ahora: "Cancelada, ya no cuenta" }],
         quien: primero(v.quien), cuando: cuandoFue(v.canceladaEn!), motivo: v.motivo ?? undefined });
     for (const m of ventasMod.filter((x) => x.turnoId === c.id && x.creadoEn.getTime() > fin)) {
       const d = m.detalle as { folio?: string; antes?: string; ahora?: string; motivo?: string; efectivoCorte?: number; negocioAntes?: number; negocioAhora?: number };
@@ -271,7 +271,9 @@ export async function armarCortes(barberiaId: string, turnos: Turno[], o: { zona
         c.movimientos.push({ t: fin, tipo: "retiro", hora: horaCorta(tc.cerradoEn, zona), titulo: "Negocio, pendiente de depositar", detalle: `Por la venta ${d.folio ?? ""} corregida`, monto: -cambio } as Corte["movimientos"][number]);
         c.movimientos.sort((a, b) => ((a as { t?: number }).t ?? 0) - ((b as { t?: number }).t ?? 0));
       }
-      (c.correcciones ??= []).push({ t: m.creadoEn.getTime(), titulo: "Venta modificada", cambios: [{ que: `Venta ${d.folio ?? ""}`, antes: d.antes ?? "", ahora: d.ahora ?? "" },
+      // Las correcciones de una misma venta se agrupan bajo su folio, con lo que se vendió (sin la forma de pago).
+      const desc = (d.antes ?? d.ahora ?? "").split(". Pago: ")[0];
+      (c.correcciones ??= []).push({ t: m.creadoEn.getTime(), titulo: "Venta modificada", grupo: { folio: d.folio ?? "", desc }, cambios: [{ que: `Venta ${d.folio ?? ""}`, antes: d.antes ?? "", ahora: d.ahora ?? "" },
         ...(cambio && d.negocioAntes !== undefined && d.negocioAhora !== undefined ? [{ que: "Para depositar al negocio", antes: formatoDinero(d.negocioAntes), ahora: formatoDinero(d.negocioAhora) }] : [])],
         quien: primero(m.quien), cuando: cuandoFue(m.creadoEn), motivo: d.motivo });
     }

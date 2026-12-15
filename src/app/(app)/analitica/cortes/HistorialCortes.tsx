@@ -31,7 +31,7 @@ export type Corte = {
   negocioRes?: { tipo: "pendiente"; monto: number; desdeTxt: string; recorrido: PasoRecorrido[] }[];
   ajustes: string[];
   /** Lo que se corrigió después de cerrar, cada cosa por separado: qué cambió (antes y ahora), quién, cuándo y por qué. */
-  correcciones?: { t: number; titulo: string; monto?: string; cambios?: { que: string; antes: string; ahora: string }[]; quien: string; cuando: string; motivo?: string }[];
+  correcciones?: { t: number; titulo: string; monto?: string; /** Correcciones de una misma venta: se muestran juntas bajo su folio. */ grupo?: { folio: string; desc: string }; cambios?: { que: string; antes: string; ahora: string }[]; quien: string; cuando: string; motivo?: string }[];
   /** Lo que le tocó a cada quien de lo vendido en este turno y cómo le llegó. */
   reparto?: {
     personas: { nombre: string; vendio: number; toca: number; caja: number; transf: number; pendiente: number; enTurno?: number; /** Lo que tomó del fondo (dinero para depositar al negocio). */ fondo?: number; propEf?: number; propCaja?: number; propTransf?: number }[];
@@ -57,6 +57,17 @@ const primer = (n: string) => n.split(" ")[0];
 function Estado({ d }: { d: number }) {
   if (d === 0) return <span className="chip-p">Cuadró</span>;
   return <span className={`chip-p ${d < 0 ? "alerta" : ""}`}>{d < 0 ? "Faltaron" : "Sobraron"} {$(Math.abs(d))}</span>;
+}
+
+/** Junta las correcciones de una misma venta (en el orden en que pasaron); las demás van cada una sola. */
+function gruposCorr(cs: NonNullable<Corte["correcciones"]>) {
+  const out: { grupo?: { folio: string; desc: string }; items: typeof cs }[] = [];
+  for (const x of cs) {
+    const ya = x.grupo?.folio ? out.find((g) => g.grupo?.folio === x.grupo!.folio) : undefined;
+    if (ya) { ya.items.push(x); if (!ya.grupo!.desc && x.grupo!.desc) ya.grupo!.desc = x.grupo!.desc; }
+    else out.push({ grupo: x.grupo, items: [x] });
+  }
+  return out;
 }
 
 /** Cortes con faltante que nadie ha revisado. Solo aquí se marcan como revisados. */
@@ -253,7 +264,7 @@ function Detalle({ c, cerrar, ajustar }: { c: Corte | null; cerrar: () => void; 
   // Cómo se repartió: a cada quien cuánto le toca, cuánto recibió y cuánto falta, con un renglón por cada forma en que lo recibió.
   const rep = c.reparto && (c.reparto.personas.length > 0 || c.reparto.negocio.toca > 0) ? c.reparto : null;
   type Linea = { t: string; v?: number; col?: "rec" | "falta" };
-  const filas: { n: string; toca: number; rec: number; falta: number; lineas: Linea[] }[] = [];
+  const filas: { n: string; vendio?: number; toca: number; rec: number; falta: number; lineas: Linea[] }[] = [];
   const yaPagado: { t: string; sub: string; v: number }[] = [];
   const saldadoEq = (nombre: string, dias?: string) => (c.historialEq ?? []).some((h) => h.saldado && h.nombre === nombre && (h.dias ?? "") === (dias ?? ""));
   const delDia = (d?: string) => (d ? ` del ${d}` : "");
@@ -281,7 +292,7 @@ function Detalle({ c, cerrar, ajustar }: { c: Corte | null; cerrar: () => void; 
       const antes = !rep?.negocio.conCuenta;
       if (sinRegistro) lineas.push(antes ? { t: "Sin detalle, de antes de llevar la cuenta", v: sinRegistro } : { t: "No quedó registrado cómo se le dio", v: sinRegistro, col: "falta" });
       const hueco = antes ? 0 : sinRegistro;
-      filas.push({ n: p.nombre, toca: p.toca, rec: rec - hueco, falta: falta + hueco, lineas });
+      filas.push({ n: p.nombre, vendio: p.vendio, toca: p.toca, rec: rec - hueco, falta: falta + hueco, lineas });
     } else {
       for (const [t, v] of fuentes) if (v > 0) yaPagado.push({ t: p.nombre, sub: `Pendiente de días anteriores. ${t.replace("Del dinero del fondo", "Del fondo")}`, v });
     }
@@ -333,15 +344,20 @@ function Detalle({ c, cerrar, ajustar }: { c: Corte | null; cerrar: () => void; 
             <span className="cd-t">2. Cómo se repartió</span>
             <div className="ct-hoja">
               <div className="cd-tb">
-                <span /><span className="cd-hh">Le toca</span><span className="cd-hh">Recibió</span><span className="cd-hh">Falta</span>
+                <span /><span className="cd-hh">Vendió</span><span className="cd-hh">Le toca</span><span className="cd-hh">Recibió</span><span className="cd-hh">Falta</span>
                 {filas.map((f) => (
                   <div key={f.n} className="cd-fl">
-                    <b className="cd-n">{f.n}</b><span className="cd-x num">{$(f.toca)}</span><span className="cd-x num">{$(f.rec)}</span><Num v={f.falta} am />
+                    <b className="cd-n">{f.n}</b><span className="cd-x num">{f.vendio !== undefined ? $(f.vendio) : ""}</span><span className="cd-x num">{$(f.toca)}</span><span className="cd-x num">{$(f.rec)}</span><Num v={f.falta} am />
                     {f.lineas.map((l, i) => l.v === undefined
                       ? <span key={i} className="cd-li cd-li-t">{l.t}</span>
                       : <span key={i} className="cd-li"><span>{l.t}</span>{l.col === "falta" ? <><span /><b className="num">{$(l.v)}</b></> : <><b className="num">{$(l.v)}</b><span /></>}</span>)}
                   </div>
                 ))}
+                {/* Lo vendido es el total del corte; lo que le toca a todos junto debe sumar lo mismo. */}
+                <div className="cd-fl cd-tot">
+                  <b className="cd-n">Total</b><span className="cd-x num">{$(c.total)}</span><span className="cd-x num">{$(filas.reduce((a, f) => a + f.toca, 0))}</span>
+                  <span className="cd-x num">{$(filas.reduce((a, f) => a + f.rec, 0))}</span><span className="cd-x num">{$(filas.reduce((a, f) => a + f.falta, 0))}</span>
+                </div>
               </div>
             </div>
           </>
@@ -413,18 +429,31 @@ function Detalle({ c, cerrar, ajustar }: { c: Corte | null; cerrar: () => void; 
           <>
             <span className="cd-t">Correcciones después del corte</span>
             <div className="ct-hoja cd-corrs">
-              {c.correcciones!.map((x, i) => (
+              {gruposCorr(c.correcciones!).map((g, i) => (
                 <div key={i} className="cd-corr">
-                  <div className="cd-corr-h"><b>{x.titulo}</b>{x.monto && <span className="num">{x.monto}</span>}</div>
-                  {x.cambios?.map((y, j) => (
-                    <div key={j} className="cd-corr-c">
-                      <span className="cd-corr-q">{y.que}</span>
-                      {y.antes && <span className="cd-corr-a">Antes: <s>{y.antes}</s></span>}
-                      <span className="cd-corr-n">Ahora: <b>{y.ahora}</b></span>
+                  {g.grupo
+                    ? <div className="cd-corr-h"><span><b>{g.grupo.folio ? `Venta ${g.grupo.folio}` : g.items[0].titulo}</b>{g.grupo.desc && <small>{g.grupo.desc}</small>}</span></div>
+                    : <div className="cd-corr-h"><b>{g.items[0].titulo}</b>{g.items[0].monto && <span className="num">{g.items[0].monto}</span>}</div>}
+                  {g.items.map((x, k) => (
+                    <div key={k} className="cd-corr-u">
+                      {x.cambios?.map((y, j) => {
+                        const corto = /^\$[\d,.]+$/.test(y.antes) && /^\$[\d,.]+$/.test(y.ahora);
+                        if (corto) return <span key={j} className="cd-corr-r"><span>{y.que.replace(/ al negocio$/, "")}</span><span className="num"><s>{y.antes}</s> {y.ahora}</span></span>;
+                        // En una venta agrupada no se repite lo que se vendió si no cambió: solo cómo se pagó.
+                        const pre = (t: string) => t.split(". Pago: ")[0];
+                        const soloPago = g.grupo && y.que.startsWith("Venta ") && y.antes && pre(y.antes) === pre(y.ahora) && y.ahora.includes(". Pago: ");
+                        const txt = (t: string) => (soloPago ? t.split(". Pago: ")[1] : t);
+                        return (
+                          <div key={j} className="cd-corr-c">
+                            {!(g.grupo && y.que.startsWith("Venta ")) && <span className="cd-corr-q">{y.que}</span>}
+                            {y.antes && <s className="cd-corr-a">{txt(y.antes)}</s>}
+                            <span className="cd-corr-n">{txt(y.ahora)}</span>
+                          </div>
+                        );
+                      })}
+                      <small className="cd-corr-p">{x.motivo ? `"${x.motivo}". ` : ""}{x.quien}, {x.cuando}</small>
                     </div>
                   ))}
-                  {x.motivo && <p className="cd-corr-m">Motivo: {x.motivo}</p>}
-                  <small className="cd-corr-p">{x.quien}, {x.cuando}</small>
                 </div>
               ))}
             </div>
