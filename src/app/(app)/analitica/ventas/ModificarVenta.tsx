@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useState } from "react";
+import { useActionState, useEffect, useRef, useState } from "react";
 import { Fl, Icono } from "@/components/Icono";
 import { Modal, Selector } from "@/components/ui";
 import { avisarGuardado } from "@/components/Envio";
@@ -22,6 +22,9 @@ export function ModificarVenta({ id, folio, datos, opciones }: { id: string; fol
   const [cs, setCs] = useState(() => datos.conceptos.map((c) => ({ ...c, precio: pesos(c.precio) })));
   const [ps, setPs] = useState(() => (datos.pagos.length ? datos.pagos : [{ metodoId: opciones.metodos[0]?.id ?? "", monto: 0 }]).map((p) => ({ ...p, monto: pesos(p.monto) })));
   useEffect(() => { if (e.ok) { avisarGuardado(e.mensaje); setAbierto(false); } }, [e.ok, e.n, e.mensaje]);
+  // Si no se pudo guardar, el motivo se lleva a la vista (en el celular puede quedar abajo, detrás del botón).
+  const error = useRef<HTMLParagraphElement>(null);
+  useEffect(() => { if (e.error) error.current?.scrollIntoView({ block: "center", behavior: "smooth" }); }, [e]);
   const total = cs.reduce((a, c) => a + (leerPesos(c.precio) ?? 0), 0);
   const pagado = ps.reduce((a, p) => a + (leerPesos(p.monto) ?? 0), 0);
   const equipo = opciones.equipo.map((x) => ({ valor: x.id, texto: x.nombre.split(" ").slice(0, 2).join(" ") }));
@@ -50,12 +53,14 @@ export function ModificarVenta({ id, folio, datos, opciones }: { id: string; fol
             </div>
           ))}
           {ps.length < 3 && <button type="button" className="enlace" style={{ justifySelf: "start" }} onClick={() => setPs([...ps, { metodoId: opciones.metodos[0]?.id ?? "", monto: pesos(Math.max(total - pagado, 0)) }])}>Agregar otra forma de pago</button>}
-          <div className={`aviso ${pagado === total ? "" : "error"}`} style={{ margin: 0 }}>Total de la venta {formatoDinero(total)}. Pagos {formatoDinero(pagado)}.</div>
+          {pagado === total
+            ? <p className="ayuda-txt" style={{ margin: 0 }}>Los pagos suman {formatoDinero(pagado)}, igual que la venta.</p>
+            : <div className="aviso" role="status" style={{ margin: 0 }}>Los pagos suman {formatoDinero(pagado)} y la venta es de {formatoDinero(total)}. {pagado < total ? `Faltan ${formatoDinero(total - pagado)}.` : `Sobran ${formatoDinero(pagado - total)}.`} Así no se puede guardar.</div>}
           <label className="campo"><span>Motivo del cambio</span><input className="input" name="motivo" placeholder="Ejemplo: se registró con el barbero equivocado" required /></label>
-          {e.error && <p className="aviso error">{e.error}</p>}
+          {e.error && <p ref={error} className="aviso error">{e.error}</p>}
           <p className="ayuda-txt">Queda en el historial con el antes y el después.</p>
           <div className="acciones">
-            <button className="bt" disabled={guardando}>{guardando ? "Guardando…" : "Guardar cambios"}<Fl /></button>
+            <button className="bt" disabled={guardando || pagado !== total}>{guardando ? "Guardando…" : pagado !== total ? "Revisa los pagos" : "Guardar cambios"}<Fl /></button>
           </div>
         </form>
       </Modal>
