@@ -19,6 +19,8 @@ export type CitaVista = {
   fecha: string; hora: string; horaFin: string; inicioMs: number; duracion: number; servicios: string[]; total: number;
   pagado: number | null; metodo: string | null; estadoPago: string | null; estado: string; observaciones: string; origen: string; creada: string; ventaId: string | null;
   /** Llegó hace poco, la registró otra persona (o el cliente en línea) y quien ve la agenda aún no la abre. */ nueva: boolean;
+  /** Correo que dejó el cliente al reservar en línea y si ya se le mandó el comprobante ("sin": reservó en línea y no lo dejó). */
+  correo?: { direccion: string; estado: "enviado" | "pendiente" | "omitido" | "fallo" | "sin"; enviado?: string };
 };
 export type Bloqueo = { id: string; personaId: string; persona: string; fecha: string; desde: string; hasta: string; motivo: string };
 export type Persona = { id: string; nombre: string; avatar: string; horario: Horario | null };
@@ -58,6 +60,14 @@ export function DetalleCita({ c, cerrar, puede, equipo, avisar }: { c: CitaVista
           </span></div>
           <div className="datos resumen-cfg">
             <div><span>Teléfono</span><b>{c.telefono}</b></div>
+            {c.correo && (
+              <div><span>Correo</span>
+                {c.correo.estado === "sin" ? <b className="muted" style={{ fontWeight: 500 }}>No dejó correo</b>
+                  : <b className="cita-correo"><a href={`mailto:${c.correo.direccion}`}>{c.correo.direccion}</a>
+                    <small>{c.correo.estado === "enviado" ? `Comprobante enviado${c.correo.enviado ? ` el ${fechaTxt(c.correo.enviado.slice(0, 10))}, ${c.correo.enviado.slice(11)}` : ""}`
+                      : c.correo.estado === "omitido" ? "No se le mandó el comprobante" : c.correo.estado === "fallo" ? "No se pudo mandar el comprobante" : "Comprobante por mandar"}</small></b>}
+              </div>
+            )}
             <div><span>Servicios</span><b>{c.servicios.join(", ")}</b></div>
             <div><span>Atiende</span><b>{c.barbero}{c.indiferente ? " (eligió cualquiera disponible)" : ""}</b></div>
             <div><span>Fecha</span><b>{fechaTxt(c.fecha)}</b></div>

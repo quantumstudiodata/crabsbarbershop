@@ -1,8 +1,9 @@
-import { and, asc, eq, gt, gte, lt, ne, notInArray, inArray, or } from "drizzle-orm";
+import { and, asc, desc, eq, gt, gte, lt, ne, notInArray, inArray, or } from "drizzle-orm";
 import { redirect } from "next/navigation";
 import { requerirSesion } from "@/lib/auth";
 import { esMovil } from "@/lib/dispositivo";
 import { instante, leerConfig, type Horario } from "@/lib/agenda";
+import { TIPO_CORREO_CLIENTE } from "@/lib/correoCliente";
 import { equipoAgenda, rotacionesDe } from "@/lib/citas";
 import { db, schema } from "@/lib/db";
 import { fechaLocal, horaCorta, inicioDeMes, lunesDe, sumarDias } from "@/lib/fechas";
@@ -47,6 +48,18 @@ export default async function Citas({ searchParams }: { searchParams: Promise<Q>
   const vistas = recientes.length ? await db.select({ id: schema.citasVistas.citaId }).from(schema.citasVistas)
     .where(and(eq(schema.citasVistas.usuarioId, yo), inArray(schema.citasVistas.citaId, recientes)))
     .then((r) => new Set(r.map((x) => x.id))).catch(() => null) : new Set<string>();
+  // El correo que dejó el cliente al reservar viaja con su comprobante (cola de avisos): se lee de ahí, con si ya se le mandó.
+  const n = schema.notificacionesCita;
+  const correos = filas.length ? await db.select({ citaId: n.citaId, destino: n.destino, estado: n.estado, enviadaEn: n.enviadaEn, creadoEn: n.creadoEn }).from(n)
+    .where(and(eq(n.barberiaId, b.id), eq(n.tipo, TIPO_CORREO_CLIENTE), inArray(n.citaId, filas.map((c) => c.id)))).orderBy(desc(n.creadoEn)) : [];
+  // Lo pendiente solo se intenta mandar durante 2 horas: después ya no sale.
+  // El campo de correo al reservar existe desde el 13 de diciembre de 2026 (19:14 en Tampico); antes no se podía dejar.
+  const conCampo = new Date("2026-12-14T01:14:00Z").getTime();
+  const correoDe = (c: (typeof filas)[number]): CitaVista["correo"] => {
+    const x = correos.find((y) => y.citaId === c.id);
+    if (x) return { direccion: x.destino, estado: x.estado === "enviada" ? "enviado" : x.estado === "omitida" ? "omitido" : x.creadoEn.getTime() < Date.now() - 2 * 3600e3 ? "fallo" : "pendiente", enviado: x.enviadaEn ? `${fechaLocal(x.enviadaEn, zona)} ${horaCorta(x.enviadaEn, zona)}` : undefined };
+    return c.origen === "linea" && c.creadoEn.getTime() >= conCampo ? { direccion: "", estado: "sin" } : undefined;
+  };
   const verPagos = s.puede("citas.pagos");
   // Citas de alguien que ya no atiende citas (o se dio de baja): su nombre se lee aparte para que la cita no se pierda.
   const faltan = [...new Set(filas.map((c) => c.barberoId))].filter((id) => !equipo.some((e) => e.id === id));
@@ -59,7 +72,7 @@ export default async function Citas({ searchParams }: { searchParams: Promise<Q>
     servicios: c.servicios.map((x) => x.nombre), total: c.total, pagado: verPagos ? c.pagado : null, metodo: verPagos ? c.metodoPago : null,
     estadoPago: verPagos ? c.estadoPago : null, estado: c.estado, observaciones: c.observaciones, origen: c.origen,
     creada: `${fechaLocal(c.creadoEn, zona)} ${horaCorta(c.creadoEn, zona)}`, ventaId: c.ventaId,
-    nueva: !!vistas && recientes.includes(c.id) && !vistas.has(c.id),
+    nueva: !!vistas && recientes.includes(c.id) && !vistas.has(c.id), correo: correoDe(c),
   }));
   const config = leerConfig(b.citasConfig);
   const finDia = (x: { inicio: Date; fin: Date }) => (fechaLocal(x.fin, zona) > fechaLocal(x.inicio, zona) ? "24:00" : horaCorta(x.fin, zona));
