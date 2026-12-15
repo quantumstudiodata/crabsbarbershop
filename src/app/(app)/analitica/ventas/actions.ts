@@ -94,7 +94,7 @@ export async function cancelarVenta(form: FormData) {
   volver(regreso, { aviso: "cancelada" });
 }
 
-export type EstadoModificar = { ok?: boolean; error?: string; n?: number };
+export type EstadoModificar = { ok?: boolean; error?: string; mensaje?: string; n?: number };
 
 /**
  * Modifica una venta ya cobrada: quién atendió, el precio de cada servicio y cómo se pagó.
@@ -182,7 +182,10 @@ export async function modificarVenta(_: EstadoModificar, form: FormData): Promis
   await reajustarComisiones(s.barberia.id, [...conceptosAntes.map((c) => c.barberoId ?? ""), ...nuevos.map((c) => c.barberoId)], fechaLocal(v.venta.creadoEn, s.barberia.zonaHoraria),
     { usuarioId: s.usuario.id, turnoId: v.turno.id, folio: v.venta.folio, motivo: `se modificó la venta ${v.venta.folio}` }).catch((e) => console.error("reajustar_comisiones", e));
   revalidatePath("/", "layout");
-  return { ok: true, n: Date.now() };
+  const aviso = cambioEfectivo && negocioAntes !== undefined
+    ? `Venta ${v.venta.folio} modificada. Por depositar de ese corte: antes ${formatoDinero(negocioAntes)}, ahora ${formatoDinero(negocioAntes + cambioEfectivo)}.`
+    : `Venta ${v.venta.folio} modificada.`;
+  return { ok: true, mensaje: aviso, n: Date.now() };
 }
 
 export type ConsultaStripe = { estado: "cobrado" | "reembolsado" | "parcial" | "pendiente" | "error"; monto?: number; reembolsado?: number; tarjeta?: string; referencia?: string; consultado?: string };

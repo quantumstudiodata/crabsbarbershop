@@ -2,7 +2,7 @@
 
 import { useActionState, useEffect, useState } from "react";
 import { Modal } from "@/components/ui";
-import { anularDeposito, corregirDeposito, type EstadoCaja } from "../../caja/actions";
+import { anularDeposito, corregirDeposito, restaurarDeposito, type EstadoCaja } from "../../caja/actions";
 import { Vacio } from "@/components/Vacio";
 import { Icono } from "@/components/Icono";
 import { FilaVentaVista, type FilaVenta } from "@/components/HistorialVentas";
@@ -14,7 +14,7 @@ import { avisarGuardado, useUnEnvio } from "@/components/Envio";
 
 export type Movimiento = {
   id: string; tipo: "egreso" | "pago" | "renta" | "caja" | "propina" | "gasto" | "deposito"; titulo: string; sub: string; monto: number; hora: string; cancelado?: boolean; /** Liquidado pero sin entregar todavía. */ pendiente?: boolean;
-  detalle: [string, string][]; comprobante?: { id: string; nombre: string; url?: string }; egreso?: FilaEgreso; /** Depósito a la dueña que se puede anular. */ deposito?: string; /** Lo que Titular dio por saldado: solo se puede anular. */ saldado?: string;
+  detalle: [string, string][]; comprobante?: { id: string; nombre: string; url?: string }; egreso?: FilaEgreso; /** Depósito a la dueña que se puede anular. */ deposito?: string; /** Lo que Titular dio por saldado: solo se puede anular. */ saldado?: string; /** Depósito anulado que se puede volver a contar. */ restaurar?: string;
 };
 /** Todo lo que pasó en el negocio, en un solo historial: ventas, cortes de caja y movimientos de dinero. */
 /** `corte`: el corte de caja al que pertenece (propinas y pagos que se entregaron al cerrar); se muestra justo debajo de ese corte. */
@@ -99,8 +99,10 @@ function hijo(m: Movimiento): HijoCorte {
 function FilaMov({ m, abierto, alternar, cancelar }: { m: Movimiento; abierto: boolean; alternar: () => void; cancelar: (f: FilaEgreso) => void }) {
   const [anular, setAnular] = useState(false);
   const [corregir, setCorregir] = useState(false);
+  const [restaurar, setRestaurar] = useState(false);
   return (
     <>
+    {restaurar && m.restaurar && <RestaurarDeposito id={m.restaurar} monto={Math.abs(m.monto)} cerrar={() => setRestaurar(false)} />}
     {anular && (m.deposito || m.saldado) && <AnularDeposito id={(m.deposito || m.saldado)!} saldado={!!m.saldado} monto={Math.abs(m.monto)} cerrar={() => setAnular(false)} />}
     {corregir && m.deposito && <CorregirDeposito id={m.deposito} monto={Math.abs(m.monto)} cerrar={() => setCorregir(false)} />}
     <div className={`hist-fila mov-h ${m.tipo} ${TONO[m.tipo]} ${m.pendiente ? "pendiente" : ""} ${m.cancelado ? "cancelada" : ""} ${abierto ? "abierta" : ""}`}>
@@ -120,6 +122,7 @@ function FilaMov({ m, abierto, alternar, cancelar }: { m: Movimiento; abierto: b
             <button type="button" className="bt sec chico" onClick={() => setCorregir(true)}><Icono n="editar" />Corregir el monto</button>
             <button type="button" className="bt sec solo chico" onClick={() => setAnular(true)}>Anular depósito</button>
           </span>}
+          {m.restaurar && m.cancelado && <span className="anular"><button type="button" className="bt sec chico" onClick={() => setRestaurar(true)}><Icono n="regresar" />Volver a contar</button></span>}
           {m.saldado && !m.cancelado && <span className="anular"><button type="button" className="bt sec solo chico" onClick={() => setAnular(true)}>Anular</button></span>}
         </div>
       )}
@@ -142,6 +145,24 @@ function CorregirDeposito({ id, monto, cerrar }: { id: string; monto: number; ce
         <label className="campo"><span>¿Por qué se corrige?</span><input className="input" name="motivo" maxLength={200} required placeholder={`Ejemplo: se registró ${formatoDinero(monto)} y se transfirió menos`} /></label>
         {e.error && <p className="aviso error">{e.error}</p>}
         <div className="acciones"><button className="bt" disabled={guardando}>{guardando ? "Guardando…" : "Guardar corrección"}</button></div>
+      </form>
+    </Modal>
+  );
+}
+
+/** Volver a contar un depósito que se anuló por error: queda con su fecha y lo pendiente de depositar baja. */
+function RestaurarDeposito({ id, monto, cerrar }: { id: string; monto: number; cerrar: () => void }) {
+  const [e, accion, guardando] = useActionState<EstadoCaja, FormData>(restaurarDeposito, {});
+  const unEnvio = useUnEnvio(guardando);
+  useEffect(() => { if (e.ok) { avisarGuardado(e.mensaje); cerrar(); } }, [e.ok, e.n, e.mensaje, cerrar]);
+  return (
+    <Modal abierto cerrar={cerrar} etiqueta="Depósito al negocio" titulo={`Volver a contar ${formatoDinero(monto)}`}>
+      <form action={accion} onSubmit={unEnvio} className="pila">
+        <input type="hidden" name="id" value={id} />
+        <p className="ayuda-txt" style={{ margin: 0 }}>Úsalo si este depósito sí se hizo y se anuló por error. Vuelve a contar con su misma fecha y lo pendiente de depositar baja. La anulación sigue en el historial.</p>
+        <label className="campo"><span>¿Por qué se vuelve a contar?</span><input className="input" name="motivo" maxLength={200} required placeholder="Ejemplo: se anuló por error, el depósito sí se hizo" /></label>
+        {e.error && <p className="aviso error">{e.error}</p>}
+        <div className="acciones"><button className="bt" disabled={guardando}>{guardando ? "Guardando…" : "Volver a contar"}</button></div>
       </form>
     </Modal>
   );

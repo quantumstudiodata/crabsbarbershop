@@ -189,6 +189,9 @@ Lee esto completo antes de trabajar. Resume los gustos de la usuaria, el negocio
 - Con la caja cerrada y cambio de efectivo, solo se cambia la forma de pago (precio y persona en otro guardado). Bloquea si el corte no lleva la cuenta del negocio (`acumulado`), si al bajar el efectivo ya se depositó lo de ese corte o si no se apartó tanto efectivo (`puedeCambiarEfectivo` en `lib/duena.ts`). `negocio_duena.en_caja` del acumulado sube o baja igual.
 - El detalle del corte lo muestra en "Correcciones después del corte" (venta antes tachada y ahora, más "Para depositar al negocio" antes y ahora), con `detalle.efectivoCorte`, `negocioAntes`, `negocioAhora` en el historial.
 - Caso real: venta del lunes de $220 que fue $200 efectivo + $20 transferencia; el corte C-000026 pasa a $1,210 para depositar.
+- Al guardar sale el aviso "Venta CRB-… modificada" (con lo de antes y ahora por depositar si cambió el efectivo).
+- 15 dic: en producción Madeleine cambió por error CRB-000125, que ya era efectivo ($1,010 → $990). La Titular dice que al regresarla no se guarda y no sale mensaje; no se pudo reproducir localmente (allá sí guarda). Pendiente confirmar con el aviso nuevo.
+- **Volver a contar un depósito anulado** (`restaurarDeposito` en `caja/actions.ts`): en Movimientos, el depósito anulado tiene "Volver a contar" con motivo. No toca el anulado: crea uno nuevo con el mismo monto, fecha y persona, y lo guarda en historial `depositoRestaurado`. Solo si lo pendiente de hoy alcanza; si al anularlo una parte regresó a una caja que sigue abierta, pide registrarlo otra vez. En Movimientos el anulado ya no se repite y el nuevo dice "Se había anulado, se volvió a contar" con quién anuló, quién lo volvió a contar y el motivo.
 
 ## Último cambio (30 nov 2026)
 

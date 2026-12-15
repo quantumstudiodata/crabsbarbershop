@@ -486,7 +486,12 @@ export default async function MovimientosPagina({ searchParams }: { searchParams
   const corrDep = verCaja && ver("caja") && duena ? (await db.select({ detalle: t.historial.detalle, creadoEn: t.historial.creadoEn, usuarioId: t.historial.usuarioId }).from(t.historial)
     .where(and(eq(t.historial.barberiaId, bId), sql`${t.historial.detalle} ? 'depositoCorregido'`)))
     .map((x) => ({ ...(x.detalle as { depositoCorregido: DepCorr }).depositoCorregido, creadoEn: x.creadoEn, usuarioId: x.usuarioId })) : [];
-  const corregidos = new Set(corrDep.map((x) => x.original));
+  // Depósitos anulados por error que se volvieron a contar: el anulado no se repite y el nuevo dice quién lo anuló y quién lo volvió a contar.
+  type DepRest = { original: string; nuevo: string; motivo: string };
+  const restDep = verCaja && ver("caja") && duena ? (await db.select({ detalle: t.historial.detalle, creadoEn: t.historial.creadoEn, usuarioId: t.historial.usuarioId }).from(t.historial)
+    .where(and(eq(t.historial.barberiaId, bId), sql`${t.historial.detalle} ? 'depositoRestaurado'`)))
+    .map((x) => ({ ...(x.detalle as { depositoRestaurado: DepRest }).depositoRestaurado, creadoEn: x.creadoEn, usuarioId: x.usuarioId })) : [];
+  const corregidos = new Set([...corrDep.map((x) => x.original), ...restDep.map((x) => x.original)]);
   const raizDe = (id: string): string => { const c = corrDep.find((x) => x.nuevo === id); return c ? raizDe(c.original) : id; };
   // Cada depósito a la dueña es un renglón propio con los cortes que cubre.
   // Lo que Titular dio por saldado, con su motivo (se guarda en el historial).
@@ -521,16 +526,21 @@ export default async function MovimientosPagina({ searchParams }: { searchParams
       continue;
     }
     const corr = corrDep.find((x) => x.nuevo === d.id);
-    const raiz = corr ? duena.anulados.find((x) => x.id === raizDe(d.id)) : undefined;
+    const rest = restDep.find((x) => x.nuevo === d.id);
+    const orig = rest ? duena.anulados.find((x) => x.id === rest.original) : undefined;
+    const raiz = corr ? duena.anulados.find((x) => x.id === raizDe(d.id)) : orig;
     const corrigio = corr ? gente.find((g) => g.id === corr.usuarioId)?.nombre.split(" ")[0] ?? "" : "";
+    const nombreDe = (id: string | null | undefined) => gente.find((g) => g.id === id)?.nombre.split(" ")[0] ?? "";
+    const cuandoDe = (x: Date) => `${diaCortoDe(fechaLocal(x, zona), hoy)} ${horaCorta(x, zona)}`;
     items.push({ k: "mov", dia, t: d.creadoEn.getTime(), m: {
-      id: `d${d.id}`, tipo: "deposito", titulo: "Depósito al negocio", hora: horaCorta(d.creadoEn, zona), sub: corr ? `Corregido, antes ${formatoDinero(corr.antes)}. ${sub}` : sub, monto: -d.monto,
+      id: `d${d.id}`, tipo: "deposito", titulo: "Depósito al negocio", hora: horaCorta(d.creadoEn, zona), sub: corr ? `Corregido, antes ${formatoDinero(corr.antes)}. ${sub}` : rest ? `Se había anulado, se volvió a contar. ${sub}` : sub, monto: -d.monto,
       // Lo que cubrió (lo más reciente arriba), lo que quedó pendiente después de este depósito y de qué cortes es.
       detalle: [...[...cub].reverse().map((x) => [x.t ? etiquetaCorte(x.t) : "Corte", formatoDinero(x.monto)] as [string, string]),
         ["Pendiente", formatoDinero(quedan.reduce((a, x) => a + x.monto, 0))],
         ...[...quedan].reverse().map((x) => ["Sigue pendiente", `${x.t ? etiquetaCorte(x.t) : "Un corte"}, ${formatoDinero(x.monto)}`] as [string, string]),
         ["Registró", `${quien}${quien ? ", " : ""}${horaCorta(d.creadoEn, zona)}`],
-        ...(corr ? [["Corrigió", `${corrigio}${corrigio ? ", " : ""}${diaCortoDe(fechaLocal(corr.creadoEn, zona), hoy)} ${horaCorta(corr.creadoEn, zona)}. Antes ${formatoDinero(corr.antes)}`], ["Motivo", corr.motivo]] as [string, string][] : [])],
+        ...(corr ? [["Corrigió", `${corrigio}${corrigio ? ", " : ""}${diaCortoDe(fechaLocal(corr.creadoEn, zona), hoy)} ${horaCorta(corr.creadoEn, zona)}. Antes ${formatoDinero(corr.antes)}`], ["Motivo", corr.motivo]] as [string, string][] : []),
+        ...(rest ? [...(orig?.anuladoEn ? [["Anuló", `${nombreDe(orig.anuladoPor)}, ${cuandoDe(orig.anuladoEn)}`]] : []), ["Lo volvió a contar", `${nombreDe(rest.usuarioId)}, ${cuandoDe(rest.creadoEn)}`], ["Motivo", rest.motivo]] as [string, string][] : [])],
       comprobante: d.comprobanteNombre ? { id: d.id, nombre: d.comprobanteNombre, url: `/api/deposito/${d.id}` }
         : raiz?.comprobanteNombre ? { id: raiz.id, nombre: raiz.comprobanteNombre, url: `/api/deposito/${raiz.id}` } : undefined,
       deposito: d.id,
@@ -547,6 +557,8 @@ export default async function MovimientosPagina({ searchParams }: { searchParams
       id: `d${d.id}`, tipo: "deposito", titulo: d.tipo === "saldado" ? "Dado por saldado" : "Depósito al negocio", hora: horaCorta(d.creadoEn, zona), sub: `Anulado${anulo ? ` por ${anulo}` : ""}. No cuenta`, monto: -d.monto, cancelado: true,
       detalle: [["Registró", `${quien}${quien ? ", " : ""}${horaCorta(d.creadoEn, zona)}`], ["Anuló", `${anulo}${anulo && d.anuladoEn ? ", " : ""}${d.anuladoEn ? horaCorta(d.anuladoEn, zona) : ""}`]],
       comprobante: d.comprobanteNombre ? { id: d.id, nombre: d.comprobanteNombre, url: `/api/deposito/${d.id}` } : undefined,
+      // Un depósito anulado por error se puede volver a contar (lo que se dio por saldado no).
+      restaurar: d.tipo === "deposito" ? d.id : undefined,
     } });
   }
   for (const { p, nombre } of pagos) {

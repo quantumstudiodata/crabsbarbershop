@@ -233,6 +233,42 @@ export async function anularDeposito(_: EstadoCaja, form: FormData): Promise<Est
 }
 
 /**
+ * Vuelve a contar un depósito al negocio que se anuló por error. No se borra ni se cambia nada: el anulado se queda como estaba
+ * y se registra uno nuevo con el mismo monto, fecha, hora y persona. Solo si hoy hay al menos ese monto pendiente de depositar.
+ */
+export async function restaurarDeposito(_: EstadoCaja, form: FormData): Promise<EstadoCaja> {
+  const s = await requerirSesion();
+  const id = texto(form, "id", 40);
+  const motivo = texto(form, "motivo", 200).trim();
+  if (!/^[0-9a-f-]{36}$/.test(id)) return { error: "No se encontró el depósito." };
+  if (!motivo) return { error: "Escribe por qué se vuelve a contar." };
+  const [orig] = await db.select().from(schema.negocioDuena)
+    .where(and(eq(schema.negocioDuena.id, id), eq(schema.negocioDuena.barberiaId, s.barberia.id), eq(schema.negocioDuena.tipo, "deposito"))).limit(1);
+  if (!orig) return { error: "No se encontró el depósito." };
+  if (!orig.anuladoEn) return { error: "Ese depósito no está anulado: ya cuenta." };
+  const ya = await db.select({ id: schema.historial.id }).from(schema.historial).where(and(eq(schema.historial.barberiaId, s.barberia.id),
+    sql`(${schema.historial.detalle} -> 'depositoRestaurado' ->> 'original' = ${id} or ${schema.historial.detalle} -> 'depositoCorregido' ->> 'original' = ${id})`)).limit(1);
+  if (ya.length) return { error: "Ese depósito ya se volvió a contar o se corrigió con otro monto." };
+  // La parte que salió de una caja que sigue abierta regresó a ella al anularlo: esa parte se vuelve a depositar desde la caja.
+  if (orig.enCaja > 0 && orig.turnoId) {
+    const [t] = await db.select({ estado: schema.turnosCaja.estado }).from(schema.turnosCaja).where(eq(schema.turnosCaja.id, orig.turnoId)).limit(1);
+    if (t?.estado === "abierto") return { error: `Al anularlo, ${formatoDinero(orig.enCaja)} regresaron a la caja, que sigue abierta. Regístralo otra vez con "Deposité al negocio".` };
+  }
+  const { saldo } = await cuentaDuena(s.barberia.id);
+  if (orig.monto > saldo) return { error: `Hoy hay ${formatoDinero(saldo)} pendientes de depositar y el depósito es de ${formatoDinero(orig.monto)}. Primero corrige lo que falta (por ejemplo, una venta registrada con otra forma de pago) y luego vuelve a contarlo.` };
+  await db.transaction(async (tx) => {
+    // El comprobante no se copia: se sigue viendo desde el registro original.
+    const [nuevo] = await tx.insert(schema.negocioDuena).values({ barberiaId: s.barberia.id, tipo: "deposito", monto: orig.monto, usuarioId: orig.usuarioId, creadoEn: orig.creadoEn })
+      .returning({ id: schema.negocioDuena.id });
+    await registrar(tx, { barberiaId: s.barberia.id, usuarioId: s.usuario.id, tipo: "caja",
+      accion: `${s.usuario.nombre} volvió a contar un depósito al negocio de ${formatoDinero(orig.monto)} que se había anulado`,
+      detalle: { depositoRestaurado: { original: id, nuevo: nuevo.id, monto: orig.monto, motivo } } });
+  });
+  const queda = saldo - orig.monto;
+  return listo(`Depósito de ${formatoDinero(orig.monto)} contado otra vez. ${queda > 0 ? `Quedan ${formatoDinero(queda)} pendientes de depositar.` : "Ya no hay nada pendiente de depositar."}`);
+}
+
+/**
  * Corrige el monto de un depósito al negocio que se registró con otra cantidad. No se borra nada: el registro original queda anulado
  * y en su lugar queda uno nuevo con el monto correcto, con la misma fecha, hora y persona que lo registró. Lo pendiente se recalcula solo.
  */

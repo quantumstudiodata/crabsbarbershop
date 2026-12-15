@@ -3,6 +3,7 @@
 import { useActionState, useEffect, useState } from "react";
 import { Fl, Icono } from "@/components/Icono";
 import { Modal, Selector } from "@/components/ui";
+import { avisarGuardado } from "@/components/Envio";
 import { formatoDinero, leerPesos } from "@/lib/money";
 import { type EstadoModificar, modificarVenta } from "./actions";
 
@@ -20,7 +21,7 @@ export function ModificarVenta({ id, folio, datos, opciones }: { id: string; fol
   const [e, accion, guardando] = useActionState<EstadoModificar, FormData>(modificarVenta, {});
   const [cs, setCs] = useState(() => datos.conceptos.map((c) => ({ ...c, precio: pesos(c.precio) })));
   const [ps, setPs] = useState(() => (datos.pagos.length ? datos.pagos : [{ metodoId: opciones.metodos[0]?.id ?? "", monto: 0 }]).map((p) => ({ ...p, monto: pesos(p.monto) })));
-  useEffect(() => { if (e.ok) setAbierto(false); }, [e.ok, e.n]);
+  useEffect(() => { if (e.ok) { avisarGuardado(e.mensaje); setAbierto(false); } }, [e.ok, e.n, e.mensaje]);
   const total = cs.reduce((a, c) => a + (leerPesos(c.precio) ?? 0), 0);
   const pagado = ps.reduce((a, p) => a + (leerPesos(p.monto) ?? 0), 0);
   const equipo = opciones.equipo.map((x) => ({ valor: x.id, texto: x.nombre.split(" ").slice(0, 2).join(" ") }));
