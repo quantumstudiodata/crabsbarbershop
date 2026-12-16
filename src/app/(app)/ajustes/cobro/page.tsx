@@ -16,19 +16,13 @@ import { CuentaTransferencia } from "./CuentaTransferencia";
 import { CajaConfig, MetaMensual, ReglasCobro } from "./Reglas";
 import { ModeloCaja } from "./Secciones";
 import { Bloque, CategoriasEgresos, GastosFrecuentes, OpcionesRegistro, Resumen } from "./Bloques";
-import { datosPersonas } from "../datosPersonas";
-import { Personas } from "../Personas";
 
 export const metadata = { title: "Configurar negocio" };
 
-export default async function ConfigurarNegocio({ searchParams }: { searchParams: Promise<{ aviso?: string; error?: string; stripe?: string; usuarios?: string; editar?: string; restablecer?: string }> }) {
+export default async function ConfigurarNegocio({ searchParams }: { searchParams: Promise<{ aviso?: string; error?: string; stripe?: string }> }) {
   const s = await requerirSesion();
-  const config = PERMISOS_CONFIG.some((p) => s.puede(p));
-  if (!config && !s.puede("usuarios.ver")) redirect("/?aviso=sin-permiso");
+  if (!PERMISOS_CONFIG.some((p) => s.puede(p))) redirect("/?aviso=sin-permiso");
   const q = await searchParams;
-  // Apartado 1: Usuarios (antes era su propia pestaña de Ajustes).
-  const usuarios = s.puede("usuarios.ver") ? await datosPersonas(s, q) : null;
-  const n0 = usuarios ? 1 : 0;
   const b = s.barberia;
   const [metodos, gente, cats, conceptos] = await Promise.all([
     db.select().from(schema.metodosPago).where(eq(schema.metodosPago.barberiaId, b.id)).orderBy(asc(schema.metodosPago.orden)),
@@ -69,20 +63,8 @@ export default async function ConfigurarNegocio({ searchParams }: { searchParams
         <p className="sub">Abre cada apartado para ver cómo está configurado.</p>
       </div>
 
-      {usuarios && (() => {
-        const activos = usuarios.personas.filter((x) => x.activo);
-        return (
-          <div id="usuarios" style={{ scrollMarginTop: 80 }}>
-            <Bloque numero={1} titulo="Usuarios" puedeEditar={false} abierto={!!(q.usuarios || q.editar || q.restablecer)} anclas={["usuarios"]}
-              resumen={`${activos.length} ${activos.length === 1 ? "usuario activo" : "usuarios activos"}${usuarios.puestos.length ? `, ${usuarios.puestos.length} ${usuarios.puestos.length === 1 ? "puesto propio" : "puestos propios"}` : ""}`}
-              detalle={<div className="pila" style={{ gap: 14 }}><Personas {...usuarios} incrustado /></div>} />
-          </div>
-        );
-      })()}
 
-      {config && <>
-      <div id="cobros" style={{ scrollMarginTop: 80 }}>
-      <Bloque numero={n0 + 1} titulo="Cobros y métodos de pago" puedeEditar={edita("cobros")} abierto={!!q.stripe || qr === "pendiente"} anclas={["cobros", "transferencias", "stripe"]}
+      <Bloque numero={1} titulo="Cobros y métodos de pago" puedeEditar={edita("cobros")} abierto={!!q.stripe || qr === "pendiente"}
         resumen={`${activos.length + (qr === "activa" ? 1 : 0)} ${activos.length + (qr === "activa" ? 1 : 0) === 1 ? "forma de pago" : "formas de pago"}, descuentos hasta ${b.limiteDescuentoPct}% sin autorización, promociones ${b.usaPromociones ? "permitidas" : "apagadas"}`}
         detalle={<><Resumen filas={[
           ["Formas de pago activas", [...activos.map((m) => m.nombre), ...(qr === "activa" ? ["Pago con QR"] : [])].join(", ") || "Ninguna"],
@@ -102,9 +84,8 @@ export default async function ConfigurarNegocio({ searchParams }: { searchParams
           { clave: "reembolsos", nombre: "Aceptar reembolsos", activa: b.aceptaReembolsos, encendida: "Al cancelar una cita o venta pagada en línea, el dinero se devuelve al cliente desde la app.", apagada: "Lo pagado en línea no se devuelve: la cita se cambia de día. Solo la titular puede hacer una excepción." },
         ]} />
       </Bloque>
-      </div>
 
-      <Bloque numero={n0 + 2} titulo="Caja" puedeEditar={edita("caja")} anclas={["caja"]}
+      <Bloque numero={2} titulo="Caja" puedeEditar={edita("caja")}
         resumen={`${b.modeloCaja === "individual" ? "Una caja por trabajador" : "Caja compartida"}, ${b.aperturaManual ? "se abre contando el fondo" : "se abre sola"}`}
         detalle={<Resumen filas={[
           ["Modelo de caja", b.modeloCaja === "individual" ? "Individual por trabajador" : "Compartida"],
@@ -118,7 +99,7 @@ export default async function ConfigurarNegocio({ searchParams }: { searchParams
         <ModeloCaja actual={b.modeloCaja} />
       </Bloque>
 
-      <Bloque numero={n0 + 3} titulo="Metas" puedeEditar={edita("metas")} anclas={["metas"]}
+      <Bloque numero={3} titulo="Metas" puedeEditar={edita("metas")}
         resumen={b.usaMetas ? (b.metaMensual ? `Ganancia buscada al mes ${$(b.metaMensual)}` : "Activas, sin objetivo mensual") : "Apagadas"}
         detalle={<Resumen filas={[["Metas de ventas", si(b.usaMetas)], ["Ganancia buscada al mes", b.metaMensual ? $(b.metaMensual) : "Sin definir"]]} />}>
         <Funciones funciones={[
@@ -127,7 +108,7 @@ export default async function ConfigurarNegocio({ searchParams }: { searchParams
         <MetaMensual metaMensual={Math.round(b.metaMensual / 100)} datosMeta={await datosParaMeta(b.id, b.zonaHoraria, fechaLocal(new Date(), b.zonaHoraria))} />
       </Bloque>
 
-      <Bloque numero={n0 + 4} titulo="Egresos y finanzas" puedeEditar={edita("egresos")} anclas={["egresos"]}
+      <Bloque numero={4} titulo="Egresos y finanzas" puedeEditar={edita("egresos")}
         resumen={`${cats.filter((c) => c.activo).length} categorías, ${conceptos.length} ${conceptos.length === 1 ? "gasto frecuente" : "gastos frecuentes"}, pagos al equipo ${b.pagosEquipoAuto ? "automáticos" : "a mano"}, renta ${b.rentasAuto ? "automática" : "a mano"}`}
         detalle={
           <div className="pila">
@@ -143,7 +124,6 @@ export default async function ConfigurarNegocio({ searchParams }: { searchParams
             <OpcionesRegistro metodos={b.metodosEgreso} comprobantes={b.usaComprobantes} obligatorio={b.comprobanteObligatorio} periodicidad={b.usaPeriodicidad} puede={edita("egresos")} />
           </div>
         } />
-      </>}
     </>
   );
 }

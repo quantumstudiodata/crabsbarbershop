@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useRef, useState, useTransition } from "react";
+import { useActionState, useEffect, useState, useTransition } from "react";
 import { alternarCategoria, crearCategoria, eliminarCategoriaGasto, renombrarCategoriaGasto, type EstadoGasto } from "@/app/(app)/analitica/gastos/actions";
 import { MenuPuntos } from "@/components/MenuPuntos";
 import { Fl, Icono } from "@/components/Icono";
@@ -12,29 +12,14 @@ import { agregarConcepto, alternarFuncion, alternarMetodoEgreso, type EstadoAjus
  * Un apartado de Configurar negocio: se despliega para ver cómo está configurado
  * y los cambios se hacen en una ventana, sin salir de la pantalla.
  */
-export function Bloque({ numero, titulo, resumen, detalle, puedeEditar, children, abierto, anclas }: {
+export function Bloque({ numero, titulo, resumen, detalle, puedeEditar, children, abierto }: {
   numero: number; titulo: string; resumen: string; detalle?: React.ReactNode; puedeEditar: boolean; children?: React.ReactNode; abierto?: boolean;
-  /** Si se llega con una de estas anclas (#usuarios, #cobros…), se abre solo y se va hasta él. */
-  anclas?: string[];
 }) {
   const [editar, setEditar] = useState(false);
   // Abierto solo al entrar (por ejemplo, al regresar de Stripe): recargar la página no lo vuelve a cerrar.
   const [inicial] = useState(abierto);
-  const caja = useRef<HTMLDetailsElement>(null);
-  const lista = anclas?.join(",") ?? "";
-  useEffect(() => {
-    const ir = () => {
-      const h = decodeURIComponent(window.location.hash.slice(1));
-      if (!h || !lista.split(",").includes(h) || !caja.current) return;
-      caja.current.open = true;
-      window.setTimeout(() => (document.getElementById(h) ?? caja.current)?.scrollIntoView({ behavior: "smooth", block: "start" }), 60);
-    };
-    ir();
-    window.addEventListener("hashchange", ir);
-    return () => window.removeEventListener("hashchange", ir);
-  }, [lista]);
   return (
-    <details className="glass bloque-cfg subir" open={inicial} ref={caja}>
+    <details className="glass bloque-cfg subir" open={inicial}>
       <summary>
         <span className="num-cfg">{numero}</span>
         <span className="tit-cfg"><b>{titulo}</b><small>{resumen}</small></span>

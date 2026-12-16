@@ -204,10 +204,8 @@ Lee esto completo antes de trabajar. Resume los gustos de la usuaria, el negocio
 
 ## Ajustes como en Gestaly (16 dic 2026)
 
-- **Usuarios** ya no es pestaña: es el apartado 1 de Configuración del negocio (`/ajustes` redirige a `/ajustes/cobro?usuarios=1`, conserva `?editar` y `?restablecer`; datos en `ajustes/datosPersonas.ts`, `Personas` con `incrustado`). Quien solo tiene `usuarios.ver` también entra a Configuración del negocio y solo ve Usuarios.
-- Los apartados se abren con ancla (`#usuarios`, `#cobros`, `#transferencias`, `#stripe`, `#caja`, `#metas`, `#egresos`; prop `anclas` de `Bloque`).
-- En celular el menú de Ajustes es una fila que se desliza, con nombres cortos ("Negocio") y la pestaña elegida en negro; se centra sola.
-- No se copió de Gestaly: Mi perfil, planes, Tu página, cambiar precio al cobrar (necesita SQL) ni apagar Transferencia sin CLABE.
+- En celular el menú de Ajustes es una fila que se desliza, con nombres cortos ("Negocio" para Configuración del negocio) y la pestaña elegida en negro; se centra sola (`NavAjustes.tsx`, `.aj-corto`/`.aj-largo`).
+- Usuarios se queda como pestaña propia (ella no quiso moverlo a Configuración del negocio como en Gestaly).
 
 ## Último cambio (30 nov 2026)
 
