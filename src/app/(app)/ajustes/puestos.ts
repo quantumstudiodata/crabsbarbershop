@@ -48,7 +48,7 @@ export async function guardarPuesto(_: EstadoPuesto, form: FormData): Promise<Es
     await tx.insert(schema.puestos).values({ barberiaId: s.barberia.id, nombre, descripcion, plantilla, permisos });
     await registrar(tx, { barberiaId: s.barberia.id, usuarioId: s.usuario.id, tipo: "usuario", accion: `${s.usuario.nombre} creó el puesto ${nombre}`, detalle: { permisos: permisos.length } });
   });
-  revalidatePath("/ajustes");
+  revalidatePath("/ajustes", "layout");
   return { ok: true, mensaje: `Puesto ${nombre} creado.`, n: Date.now() };
 }
 

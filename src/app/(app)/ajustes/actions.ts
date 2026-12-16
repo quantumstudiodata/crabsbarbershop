@@ -179,7 +179,7 @@ export async function darDeAlta(_: EstadoPersona, form: FormData): Promise<Estad
     if (rem) await guardarRemuneracion(tx, s.barberia.id, nuevo.id, rem);
     await registrar(tx, { barberiaId: s.barberia.id, usuarioId: s.usuario.id, tipo: "usuario", accion: `${s.usuario.nombre} dio de alta a ${nombre} como ${puesto.nombre}`, detalle: { usuario, formaDePago: forma ? describirRegla(forma, formatoDinero) : undefined, remuneracion: rem ? describirRemuneracion(rem, formatoDinero) : undefined } });
   });
-  revalidatePath("/ajustes");
+  revalidatePath("/ajustes", "layout");
   return { ok: true, clave: { nombre, usuario, clave, expira: expira.getTime() }, n: Date.now() };
 }
 
@@ -195,7 +195,7 @@ export async function restablecer(id: string): Promise<EstadoPersona> {
   await cerrarSesionesDe(u.id);
   await atenderSolicitudes(u.id);
   await registrar(db, { barberiaId: s.barberia.id, usuarioId: s.usuario.id, tipo: "usuario", accion: `${s.usuario.nombre} restableció la contraseña de ${u.nombre}` });
-  revalidatePath("/ajustes");
+  revalidatePath("/ajustes", "layout");
   return { ok: true, clave: { nombre: u.nombre, usuario: u.usuario, clave, expira: expira.getTime() }, n: Date.now() };
 }
 

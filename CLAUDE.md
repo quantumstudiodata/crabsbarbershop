@@ -202,6 +202,13 @@ Lee esto completo antes de trabajar. Resume los gustos de la usuaria, el negocio
 - La fecha de una promoción (desde/hasta) cuenta desde el **día en que se reserva**: si estaba vigente ese día se respeta aunque la cita caiga después de que termine. Días de la semana y horario siguen contando con los de la cita (`Momento.reserva` en `lib/promociones.ts`, `serviciosDeCita`).
 - Al **cobrar una cita**, Cobro usa el día en que se creó la cita (`reserva`), respeta el descuento que se le guardó (`conPromosDeCita`) y, si se reservó en línea, acepta promociones "en línea" además de las de cobro (canal `ambos`). Caso real: A-00004 de Carlos Vargas (Paquete deluxe, guardada en $600) se cobra con la promoción porque reservó antes del 15 dic.
 
+## Ajustes como en Gestaly (16 dic 2026)
+
+- **Usuarios** ya no es pestaña: es el apartado 1 de Configuración del negocio (`/ajustes` redirige a `/ajustes/cobro?usuarios=1`, conserva `?editar` y `?restablecer`; datos en `ajustes/datosPersonas.ts`, `Personas` con `incrustado`). Quien solo tiene `usuarios.ver` también entra a Configuración del negocio y solo ve Usuarios.
+- Los apartados se abren con ancla (`#usuarios`, `#cobros`, `#transferencias`, `#stripe`, `#caja`, `#metas`, `#egresos`; prop `anclas` de `Bloque`).
+- En celular el menú de Ajustes es una fila que se desliza, con nombres cortos ("Negocio") y la pestaña elegida en negro; se centra sola.
+- No se copió de Gestaly: Mi perfil, planes, Tu página, cambiar precio al cobrar (necesita SQL) ni apagar Transferencia sin CLABE.
+
 ## Último cambio (30 nov 2026)
 
 - Pagos al equipo desde Movimiento de caja, transferencia sin tope por caja y Modificar pagos (ver Lógica del dinero). Falta que la Titular registre lo del sábado 28 con Modificar pagos (Berenice $310 de la caja; Leonardo $250 de la caja y $780 por transferencia).

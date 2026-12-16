@@ -23,6 +23,8 @@ type Persona = {
 type Props = {
   personas: Persona[]; plantillas: OpcionPuesto[]; puestos: PuestoNegocio[]; grupos: GrupoPermisos[]; editoTotal: boolean;
   restablecerId: string | null; editarId?: string | null; puedeEditar: boolean; descuentoLibre: boolean;
+  /** Dentro de Configuración del negocio: sin el título de la página. */
+  incrustado?: boolean;
 };
 
 const esBarbero = (r: string) => r === "barbera" || r === "encargada";
@@ -279,8 +281,8 @@ export function Personas(props: Props) {
 
   return (
     <>
-      <div className="entre">
-        <h1 className="titulo">Usuarios</h1>
+      <div className={props.incrustado ? "fila" : "entre"} style={props.incrustado ? { justifyContent: "flex-end" } : undefined}>
+        {!props.incrustado && <h1 className="titulo">Usuarios</h1>}
         {props.puedeEditar && (
           <span className="fila" style={{ gap: 8 }}>
             <button type="button" className="bt sec solo ag-puesto" aria-label="Agregar puesto" onClick={() => setNuevoPuesto((n) => n + 1)}><Icono n="mas" /><span>Agregar puesto</span></button>

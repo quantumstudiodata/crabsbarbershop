@@ -777,6 +777,18 @@ input[type="range"]::-moz-range-thumb { width: 20px; height: 20px; border-radius
 @media (max-width: 820px) { .ajustes-nav { position: static; } }
 .ajustes-nav a { display: flex; align-items: center; gap: 10px; padding: 10px 11px; border-radius: 12px; color: var(--muted); font-weight: 500; text-decoration: none; }
 .ajustes-nav a[aria-current="page"] { background: #fff; color: var(--fg); box-shadow: 0 6px 14px -8px rgba(20,35,50,.35); }
+.ajustes-nav .aj-corto { display: none; }
+/* En el celular el menú de Ajustes es una sola fila que se desliza, no una lista. */
+@media (max-width: 820px) {
+  .ajustes { gap: 12px; }
+  .ajustes > .ajustes-nav { display: flex; gap: 2px; padding: 4px; border-radius: 999px; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; }
+  .ajustes > .ajustes-nav::-webkit-scrollbar { display: none; }
+  .ajustes > .ajustes-nav > .lab, .ajustes-nav .aj-largo { display: none; }
+  .ajustes > .ajustes-nav .aj-corto { display: inline; }
+  .ajustes > .ajustes-nav a { flex: none; gap: 6px; padding: 8px 13px; border-radius: 999px; font-size: 13.5px; white-space: nowrap; }
+  .ajustes > .ajustes-nav a svg { width: 15px; height: 15px; }
+  .ajustes > .ajustes-nav a[aria-current="page"] { background: var(--ink, #13171c); color: #fff; box-shadow: none; }
+}
 .grupo { font: 500 10.5px var(--f-mono); letter-spacing: .14em; text-transform: uppercase; color: var(--faint); padding: 16px 6px 6px; }
 .fila-p { display: grid; grid-template-columns: 46px minmax(0, 1fr) 170px auto; gap: 14px; align-items: center; padding: 11px 10px; border-radius: 14px; }
 .fila-p:hover { background: rgba(255,255,255,.7); }
