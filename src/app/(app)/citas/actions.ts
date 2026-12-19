@@ -1,12 +1,16 @@
 "use server";
 
+import { avisarAlNegocio } from "@/lib/avisosNegocio";
+import { encolarCorreoCambio, TIPO_CORREO_CAMBIO, TIPO_CORREO_CANCELADA } from "@/lib/correoCliente";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { formatoDinero } from "@/lib/money";
 import { reembolsarCita } from "@/lib/pagos";
 import { revalidatePath } from "next/cache";
 import { darPorRecibida } from "@/lib/transferencias";
 import { requerirSesion } from "@/lib/auth";
-import { aMin, instante, leerConfig, type Horario, type ModoPago } from "@/lib/agenda";
+import { aMin, instante, leerAvisos, leerConfig, leerCorreoCliente, notaCorreo, SALUDO_CORREO, type Horario, type ModoPago } from "@/lib/agenda";
+import { correoComprobante, datosEjemplo, mandarCorreoCliente } from "@/lib/correoCliente";
+import { mandarCorreo, mandarWhatsApp } from "@/lib/avisosNegocio";
 import { crearCita, disponibilidadDia, encolarAviso, equipoAgenda, serviciosDeCita, telefonoValido, textoCita } from "@/lib/citas";
 import { db, schema } from "@/lib/db";
 import { registrar } from "@/lib/historial";
@@ -72,6 +76,30 @@ export async function cambiarEstadoCita(id: string, estado: string): Promise<Res
   return {};
 }
 
+/**
+ * Una cita atendida que se cobró aparte (desde Cobro, sin abrir la cita): se liga con su venta y deja de salir "Falta cobrar".
+ * No cambia la venta ni el dinero; solo dice qué venta fue el cobro de esa cita.
+ */
+export async function ligarVentaCita(citaId: string, ventaId: string): Promise<Res> {
+  const s = await requerirSesion();
+  if (!s.puede("ventas.registrar") && !s.puede("ventas.registrar_otros")) return { error: "No tienes permiso para registrar cobros." };
+  if (s.vista) return { error: "En la vista previa no se guardan cambios." };
+  const [c] = await db.select().from(schema.citas).where(and(eq(schema.citas.id, citaId), eq(schema.citas.barberiaId, s.barberia.id))).limit(1);
+  if (!c) return { error: "No se encontró la cita." };
+  if (c.ventaId) return { error: "Esa cita ya tiene su cobro." };
+  const [v] = await db.select({ id: schema.ventas.id, folio: schema.ventas.folio, estado: schema.ventas.estado }).from(schema.ventas)
+    .where(and(eq(schema.ventas.id, ventaId), eq(schema.ventas.barberiaId, s.barberia.id))).limit(1);
+  if (!v || v.estado !== "pagada") return { error: "No se encontró esa venta." };
+  const [otra] = await db.select({ id: schema.citas.id }).from(schema.citas).where(eq(schema.citas.ventaId, ventaId)).limit(1);
+  if (otra) return { error: "Esa venta ya es el cobro de otra cita." };
+  await db.transaction(async (tx) => {
+    await tx.update(schema.citas).set({ ventaId, estado: "completada", actualizadoEn: new Date() }).where(and(eq(schema.citas.id, citaId), isNull(schema.citas.ventaId)));
+    await registrar(tx, { barberiaId: s.barberia.id, usuarioId: s.usuario.id, tipo: "venta", accion: `${s.usuario.nombre} marcó la cita ${c.folio} de ${c.clienteNombre} como cobrada con la venta ${v.folio}`, detalle: { folio: v.folio, cita: c.folio } });
+  });
+  revalidatePath("/", "layout");
+  return {};
+}
+
 export async function cancelarCita(id: string, motivo: string): Promise<Res> {
   const s = await requerirSesion("citas.cancelar");
   if (s.vista) return { error: "En la vista previa no se guardan cambios." };
@@ -90,8 +118,10 @@ export async function cancelarCita(id: string, motivo: string): Promise<Res> {
     await tx.update(schema.citas).set({ estado: "cancelada", motivoCancelacion: String(motivo ?? "").slice(0, 200) || "Cancelada por el negocio", actualizadoEn: new Date() }).where(eq(schema.citas.id, id));
     await tx.update(schema.notificacionesCita).set({ estado: "omitida" }).where(and(eq(schema.notificacionesCita.citaId, id), eq(schema.notificacionesCita.estado, "pendiente")));
     await encolarAviso(tx, { barberiaId: s.barberia.id, citaId: id, tipo: "cita_cancelada", para: "cliente", destino: c.clienteTelefono, mensaje: `Tu cita ${c.folio} en ${s.barberia.nombre} fue cancelada.` });
+    await encolarCorreoCambio(tx, s.barberia, c, TIPO_CORREO_CANCELADA);
     await registrar(tx, { barberiaId: s.barberia.id, usuarioId: s.usuario.id, tipo: "venta", accion: `${s.usuario.nombre} canceló la cita ${c.folio} de ${c.clienteNombre}`, detalle: { motivo } });
   });
+  avisarAlNegocio(s.barberia.id);
   revalidatePath("/citas");
   return { mensaje: `Cita cancelada.${nota}` };
 }
@@ -111,9 +141,11 @@ export async function reprogramarCita(id: string, fecha: string, minuto: number,
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`citas:${b.id}`}))`);
     const libres = await disponibilidadDia(b, fecha, c.duracionMin, persona, tx, { ignorarCita: id, sinAnticipacion: true });
     if (!libres.some((x) => x.minuto === minuto)) return false;
-    await tx.update(schema.citas).set({ inicio, fin: new Date(inicio.getTime() + c.duracionMin * 60000), barberoId: persona, indiferente: false, actualizadoEn: new Date() }).where(eq(schema.citas.id, id));
+    // Si el cliente eligió "Cualquiera disponible" y sigue con la misma persona, se queda así.
+    await tx.update(schema.citas).set({ inicio, fin: new Date(inicio.getTime() + c.duracionMin * 60000), barberoId: persona, indiferente: c.indiferente && persona === c.barberoId, actualizadoEn: new Date() }).where(eq(schema.citas.id, id));
+    if (inicio.getTime() !== c.inicio.getTime()) await encolarCorreoCambio(tx, b, c, TIPO_CORREO_CAMBIO);
     await tx.update(schema.notificacionesCita).set({ estado: "omitida" }).where(and(eq(schema.notificacionesCita.citaId, id), eq(schema.notificacionesCita.estado, "pendiente"), eq(schema.notificacionesCita.tipo, "recordatorio")));
-    const quien = equipo.find((e) => e.id === persona)!.nombre.split(" ")[0];
+    const quien = c.indiferente && persona === c.barberoId ? "quien esté disponible" : equipo.find((e) => e.id === persona)!.nombre.split(" ")[0];
     const txt = textoCita(b, { inicio, folio: c.folio }, quien, c.servicios.map((x) => x.nombre).join(", "));
     await encolarAviso(tx, { barberiaId: b.id, citaId: id, tipo: "cita_modificada", para: "cliente", destino: c.clienteTelefono, mensaje: `Tu cita en ${b.nombre} cambió: ${txt}` });
     const antes = inicio.getTime() - Date.now() > 26 * 3600e3 ? 24 * 3600e3 : 2 * 3600e3;
@@ -122,6 +154,7 @@ export async function reprogramarCita(id: string, fecha: string, minuto: number,
     return true;
   });
   if (!ok) return { error: "Ese horario no está libre. Elige otro." };
+  avisarAlNegocio(b.id);
   revalidatePath("/citas");
   return { mensaje: "Cita cambiada." };
 }
@@ -221,6 +254,42 @@ export async function bloquearHorario(d: { usuarioId: string | null; fecha: stri
   return { mensaje: "Horario bloqueado." };
 }
 
+/** Bloqueo rápido de días completos (descanso de hoy, cerrar mañana, vacaciones): un bloqueo por día, de 00:00 a 24:00. */
+export async function bloquearDias(d: { usuarioId: string | null; desde: string; hasta: string; motivo: string }): Promise<Res> {
+  const s = await requerirSesion("citas.horarios");
+  if (s.vista) return { error: "En la vista previa no se guardan cambios." };
+  if (!FECHA.test(d.desde) || !FECHA.test(d.hasta) || d.hasta < d.desde) return { error: "Revisa las fechas." };
+  const dias: string[] = [];
+  for (let f = d.desde; f <= d.hasta && dias.length <= 62; ) {
+    dias.push(f);
+    const x = new Date(`${f}T12:00:00Z`); x.setUTCDate(x.getUTCDate() + 1); f = x.toISOString().slice(0, 10);
+  }
+  if (dias.length > 62) return { error: "Se pueden bloquear hasta 62 días seguidos." };
+  if (d.usuarioId) {
+    const equipo = await equipoAgenda(s.barberia.id);
+    if (!equipo.some((e) => e.id === d.usuarioId)) return { error: "Elige a quién se le bloquea." };
+  }
+  const z = s.barberia.zonaHoraria;
+  const motivo = String(d.motivo ?? "").slice(0, 120);
+  await db.insert(schema.bloqueosAgenda).values(dias.map((f) => ({ barberiaId: s.barberia.id, usuarioId: d.usuarioId, inicio: new Date(instante(f, 0, z)), fin: new Date(instante(f, 24 * 60, z)), motivo, creadoPor: s.usuario.id })));
+  revalidatePath("/citas");
+  return { mensaje: dias.length === 1 ? "Día bloqueado." : `${dias.length} días bloqueados.` };
+}
+
+/** Los bloqueos que vienen (de hoy en adelante), para "Ver mis bloqueos". */
+export async function misBloqueos(): Promise<{ id: string; personaId: string; fecha: string; desde: string; hasta: string; motivo: string }[]> {
+  const s = await requerirSesion("citas.horarios");
+  const z = s.barberia.zonaHoraria;
+  const filas = await db.select().from(schema.bloqueosAgenda)
+    .where(and(eq(schema.bloqueosAgenda.barberiaId, s.barberia.id), sql`${schema.bloqueosAgenda.fin} > now()`)).orderBy(schema.bloqueosAgenda.inicio).limit(120);
+  const fmt = (x: Date, t: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat("en-CA", { timeZone: z, ...t }).format(x);
+  return filas.map((b) => {
+    const hasta = fmt(b.fin, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+    const finDia = b.fin.getTime() - b.inicio.getTime() >= 23 * 3600000;
+    return { id: b.id, personaId: b.usuarioId ?? "", fecha: fmt(b.inicio, { year: "numeric", month: "2-digit", day: "2-digit" }), desde: fmt(b.inicio, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }), hasta: finDia ? "24:00" : hasta, motivo: b.motivo };
+  });
+}
+
 export async function quitarBloqueo(id: string): Promise<Res> {
   const s = await requerirSesion("citas.horarios");
   if (s.vista) return { error: "En la vista previa no se guardan cambios." };
@@ -236,7 +305,9 @@ export async function guardarConfigCitas(d: {
   anticipacionMinHoras: string; anticipacionMaxDias: string; margenMin: string; pasoMin?: string; clienteCancela?: boolean; maxCitasCliente?: string;
   elegirBarbero: boolean; cualquierBarbero: boolean; variosServicios: boolean;
   pagoModo: ModoPago; pagoValor: string; cancelarHorasAntes: string; politicaCancelacion: string; politicaReembolso: string;
-  instagram?: string; facebook?: string;
+  instagram?: string; facebook?: string; tiktok?: string; direccion?: string;
+  avisoWhatsapp?: string; avisoClave?: string; avisoCorreo?: string;
+  correoActivo?: boolean; correoSaludo?: string; correoNota?: string;
 }): Promise<Res> {
   const s = await requerirSesion("configuracion.citas");
   if (s.vista) return { error: "En la vista previa no se guardan cambios." };
@@ -253,6 +324,13 @@ export async function guardarConfigCitas(d: {
   let valor = 0;
   if (d.pagoModo === "anticipo_pct") { const v = n(d.pagoValor, 1, 100); if (v === null) return { error: "El porcentaje de anticipo va de 1 a 100." }; valor = Math.round(v * 100); }
   if (d.pagoModo === "anticipo_fijo") { const v = leerPesos(d.pagoValor); if (!v || v <= 0) return { error: "Escribe la cantidad del anticipo." }; valor = v; }
+  // Avisos de reservaciones nuevas. La clave de CallMeBot no se muestra: si no se escribe otra, se queda la guardada.
+  const antes = leerConfig(s.barberia.citasConfig).avisos;
+  const pedidos = { whatsapp: String(d.avisoWhatsapp ?? antes.whatsapp).trim(), clave: String(d.avisoClave ?? "").trim() || antes.clave, correo: String(d.avisoCorreo ?? antes.correo).trim() };
+  const avisos = leerAvisos(pedidos);
+  if (pedidos.whatsapp && !avisos.whatsapp) return { error: "El WhatsApp de los avisos va a 10 dígitos." };
+  if (d.avisoClave?.trim() && !avisos.clave) return { error: "Revisa la clave de CallMeBot: son letras y números, sin espacios." };
+  if (pedidos.correo && !avisos.correo) return { error: "Revisa el correo de los avisos." };
   const config = leerConfig({
     ...leerConfig(s.barberia.citasConfig), enLinea: !!d.enLinea,
     anticipacionMinMin: Math.round(antMin * 60), anticipacionMaxDias: antMax, margenMin: margen, pasoMin: paso, clienteCancela: !!d.clienteCancela,
@@ -260,7 +338,12 @@ export async function guardarConfigCitas(d: {
     elegirBarbero: !!d.elegirBarbero, cualquierBarbero: !!d.cualquierBarbero, variosServicios: !!d.variosServicios,
     pago: { modo: d.pagoModo, valor }, cancelarHorasAntes: cancelar,
     politicaCancelacion: String(d.politicaCancelacion ?? "").trim(), politicaReembolso: String(d.politicaReembolso ?? "").trim(),
-    ...(d.instagram !== undefined ? { instagram: d.instagram } : {}), ...(d.facebook !== undefined ? { facebook: d.facebook } : {}),
+    ...(d.instagram !== undefined ? { instagram: d.instagram } : {}), ...(d.facebook !== undefined ? { facebook: d.facebook } : {}), ...(d.direccion !== undefined ? { direccion: d.direccion } : {}), ...(d.tiktok !== undefined ? { tiktok: d.tiktok } : {}),
+    avisos,
+    // Si dejan el texto de siempre se guarda vacío: así la nota sigue las horas para cambiar la cita.
+    ...(d.correoActivo !== undefined ? { correoCliente: leerCorreoCliente({ activo: !!d.correoActivo,
+      saludo: String(d.correoSaludo ?? "").trim() === SALUDO_CORREO ? "" : d.correoSaludo,
+      nota: String(d.correoNota ?? "").trim() === notaCorreo(cancelar) ? "" : d.correoNota }) } : {}),
   });
   if (!config.elegirBarbero && !config.cualquierBarbero) return { error: "Deja al menos una forma de elegir quién atiende." };
   await db.update(schema.barberias).set({ usaCitas: !!d.usaCitas, slug, horario, diasCerrados: cerrados, citasConfig: config }).where(eq(schema.barberias.id, s.barberia.id));
@@ -312,4 +395,40 @@ export async function verComprobante(citaId: string): Promise<{ error?: string; 
   const [c] = await db.select({ datos: schema.comprobantesCita.datos, nombre: schema.comprobantesCita.nombre }).from(schema.comprobantesCita)
     .where(and(eq(schema.comprobantesCita.citaId, citaId), eq(schema.comprobantesCita.barberiaId, s.barberia.id))).limit(1);
   return c ? { datos: c.datos, nombre: c.nombre } : { error: "El cliente todavía no sube su comprobante." };
+}
+
+/** Manda un aviso de prueba al WhatsApp y al correo configurados, para saber si quedó bien. */
+export async function probarAvisos(): Promise<Res> {
+  const s = await requerirSesion("configuracion.citas");
+  if (s.vista) return { error: "En la vista previa no se mandan avisos." };
+  const a = leerConfig(s.barberia.citasConfig).avisos;
+  const conWa = !!(a.whatsapp && a.clave), conCorreo = !!(a.correo && process.env.RESEND_API_KEY);
+  if (!conWa && !conCorreo) return { error: "Primero guarda el WhatsApp con su clave o el correo." };
+  const texto = `Prueba de avisos de ${s.barberia.nombre}. Así te llegará cada reservación nueva de tu página.`;
+  const [wa, correo] = await Promise.all([conWa ? mandarWhatsApp(a, texto) : false, conCorreo ? mandarCorreo(a, "Prueba de avisos de reservaciones", texto) : false]);
+  const partes = [conWa ? (wa ? "WhatsApp enviado" : "el WhatsApp no salió (revisa el número y la clave)") : "", conCorreo ? (correo ? "correo enviado" : "el correo no salió") : ""].filter(Boolean);
+  const txt = partes.join(" y ");
+  const frase = txt.charAt(0).toUpperCase() + txt.slice(1) + ".";
+  return (conWa && !wa) || (conCorreo && !correo) ? { error: frase } : { mensaje: frase };
+}
+
+/** Manda al correo de los avisos un ejemplo del comprobante que le llega al cliente, con lo que está guardado. */
+export async function probarCorreoCliente(): Promise<Res> {
+  const s = await requerirSesion("configuracion.citas");
+  if (s.vista) return { error: "En la vista previa no se mandan correos." };
+  if (!process.env.RESEND_API_KEY) return { error: "El servicio de correos de la plataforma no está conectado." };
+  const a = leerConfig(s.barberia.citasConfig).avisos;
+  if (!a.correo) return { error: "Primero guarda tu correo en Avisos de reservaciones nuevas: ahí llega el ejemplo." };
+  const ok = await mandarCorreoCliente(a.correo, s.barberia.nombre, "", correoComprobante(await datosEjemplo(s.barberia)));
+  return ok ? { mensaje: `Ejemplo enviado a ${a.correo}.` } : { error: "El correo no salió. Intenta otra vez en un momento." };
+}
+
+/** Quien ve la agenda abrió una cita nueva: deja de marcarse como NUEVO para esa persona (cada quien tiene las suyas). */
+export async function marcarVista(citaId: string): Promise<void> {
+  const s = await requerirSesion("citas.ver");
+  if (s.vista || !/^[0-9a-f-]{36}$/i.test(citaId)) return;
+  const [c] = await db.select({ id: schema.citas.id }).from(schema.citas).where(and(eq(schema.citas.id, citaId), eq(schema.citas.barberiaId, s.barberia.id))).limit(1);
+  if (!c) return;
+  // Sin el SQL 0037 la tabla no existe: no pasa nada, solo no se recuerda.
+  await db.insert(schema.citasVistas).values({ usuarioId: s.usuario.id, citaId }).onConflictDoNothing().catch(() => {});
 }

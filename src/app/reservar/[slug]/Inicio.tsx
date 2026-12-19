@@ -5,16 +5,23 @@ import { Icono } from "@/components/Icono";
 import { Cangrejo } from "./Cangrejo";
 import { aHora } from "@/lib/agenda";
 import { formatoDinero } from "@/lib/money";
-import { CartaModal, Redes } from "./Carta";
+import { CartaModal } from "./Carta";
 import type { ServicioPublico as Servicio } from "./datos";
 import type { ResenaGoogle } from "./resenasGoogle";
+import type { Foto } from "./galeria";
+import { Galeria } from "./Galeria";
+import { DejarResena, ESTRELLA, TextoPixel } from "./Resena";
+import { Flotantes, Redes, Ubicacion } from "./Ubicacion";
 
 type Persona = { id: string; nombre: string; avatar: string };
 export type DatosInicio = {
   horario: Record<string, [string, string]>; cerrados: string[]; zona: string; whatsapp: string;
   resenas: { promedio: number; n: number; comentario: string } | null;
-  secciones: { nombre: string; descripcion: string }[]; populares: string[]; instagram: string; facebook: string;
+  secciones: { nombre: string; descripcion: string }[]; populares: string[]; instagram: string; facebook: string; tiktok: string;
   google: { resenas: ResenaGoogle[]; enlace: string } | null;
+  propias: { id: string; nombre: string; texto: string; estrellas: number; fecha: string }[];
+  fotos: Foto[];
+  direccion: string; mapa: string;
 };
 
 const DIAS_L = ["Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"];
@@ -84,6 +91,15 @@ export function Inicio(p: {
         )}
       </div>
 
+      <Redes instagram={p.datos.instagram} facebook={p.datos.facebook} tiktok={p.datos.tiktok} whatsapp={wa} />
+
+      {p.datos.direccion && <Ubicacion negocio={p.negocio} direccion={p.datos.direccion} enlace={p.datos.mapa} />}
+
+      <div className="fx-ini-sec">
+        <span className="fx-lab">Horario</span>
+        <div className="fx-ini-info">{filas.map((f) => <div key={f.dias}><span>{f.dias}</span><b>{f.horas}</b></div>)}</div>
+      </div>
+
       {p.servicios.length > 0 && (() => {
         // Lo más pedido según lo cobrado; si todavía no hay suficientes ventas, los primeros de la carta.
         const pop = p.datos.populares.length > 0;
@@ -112,14 +128,10 @@ export function Inicio(p: {
         </div>
       )}
 
-      {p.datos.google && p.datos.google.resenas.length > 0 && <ResenasGoogle {...p.datos.google} />}
+      {p.datos.fotos.length > 0 && <Galeria fotos={p.datos.fotos} />}
 
-      <div className="fx-ini-sec">
-        <span className="fx-lab">Horario y contacto</span>
-        <div className="fx-ini-info">{filas.map((f) => <div key={f.dias}><span>{f.dias}</span><b>{f.horas}</b></div>)}</div>
-        <Redes instagram={p.datos.instagram} facebook={p.datos.facebook} negocio={p.negocio} />
-        {wa && <a className="fx-ini-wa" href={`https://wa.me/${wa.length === 10 ? `52${wa}` : wa}`} target="_blank" rel="noreferrer">Escríbenos por WhatsApp</a>}
-      </div>
+      <Resenas google={p.datos.google && p.datos.google.resenas.length > 0 ? p.datos.google : null} propias={p.datos.propias} slug={p.slug} />
+      <Flotantes whatsapp={wa} facebook={p.datos.facebook} />
       {carta && (
         <CartaModal negocio={p.negocio} slug={p.slug} servicios={p.servicios} secciones={p.datos.secciones} populares={p.datos.populares}
           elegir={(id) => { cerrarCarta(); p.conServicio(id); }} cerrar={cerrarCarta} reservar={() => { cerrarCarta(); p.empezar(); }} />
@@ -128,32 +140,44 @@ export function Inicio(p: {
   );
 }
 
-const ESTRELLA = "M12 3.5l2.6 5.3 5.9.9-4.2 4.1 1 5.8L12 16.9l-5.3 2.7 1-5.8-4.2-4.1 5.9-.9z";
 
-/** Reseñas de Google: las primeras 3, el resto al tocar "Ver más", y el enlace a la ficha de Google. */
-function ResenasGoogle({ resenas, enlace }: { resenas: ResenaGoogle[]; enlace: string }) {
+/** Reseñas: las que dejaron en esta página (ya publicadas) y las de Google. Se ven 3 y el resto con "Ver más". */
+function Resenas({ google, propias, slug }: { google: { resenas: ResenaGoogle[]; enlace: string } | null; propias: { id: string; nombre: string; texto: string; estrellas: number; fecha: string }[]; slug: string }) {
   const [todas, setTodas] = useState(false);
-  const vistas = todas ? resenas : resenas.slice(0, 3);
+  const [dejar, setDejar] = useState(false);
+  const xs = [
+    ...propias.map((r) => ({ k: r.id, nombre: r.nombre, texto: r.texto, estrellas: r.estrellas, fecha: r.fecha })),
+    ...(google?.resenas ?? []).map((r) => ({ k: `g-${r.nombre}`, nombre: r.nombre, texto: r.texto, estrellas: r.estrellas, fecha: "" })),
+  ];
+  const vistas = todas ? xs : xs.slice(0, 3);
   return (
     <div className="fx-ini-sec">
-      <span className="fx-lab">Reseñas en Google</span>
-      <div className="fx-rs">
-        {vistas.map((r) => (
-          <figure key={r.nombre} className="fx-rs-it">
-            <figcaption>
-              <i aria-hidden="true">{r.nombre.charAt(0).toUpperCase()}</i><b>{r.nombre}</b>
-              <span className="fx-rs-est" role="img" aria-label={`${r.estrellas} de 5 estrellas`}>
-                {[0, 1, 2, 3, 4].map((k) => <svg key={k} viewBox="0 0 24 24" className={k < r.estrellas ? "" : "no"} aria-hidden="true"><path d={ESTRELLA} /></svg>)}
-              </span>
-            </figcaption>
-            <blockquote>{r.texto}</blockquote>
-          </figure>
-        ))}
-      </div>
-      <div className="fx-rs-acc">
-        {!todas && resenas.length > 3 && <button type="button" onClick={() => setTodas(true)}>Ver {resenas.length - 3} reseñas más</button>}
-        <a href={enlace} target="_blank" rel="noreferrer">Ver todas en Google</a>
-      </div>
+      <span className="fx-lab">Reseñas</span>
+      {xs.length > 0 && (
+        <div className="fx-rs">
+          {vistas.map((r) => (
+            <figure key={r.k} className="fx-rs-it">
+              <figcaption>
+                <i aria-hidden="true">{r.nombre.charAt(0).toUpperCase()}</i><b>{r.nombre}{r.fecha && <small>{r.fecha}</small>}</b>
+                {r.estrellas > 0 && (
+                  <span className="fx-rs-est" role="img" aria-label={`${r.estrellas} de 5 estrellas`}>
+                    {[0, 1, 2, 3, 4].map((k) => <svg key={k} viewBox="0 0 24 24" className={k < r.estrellas ? "" : "no"} aria-hidden="true"><path d={ESTRELLA} /></svg>)}
+                  </span>
+                )}
+              </figcaption>
+              <blockquote><TextoPixel texto={r.texto} /></blockquote>
+            </figure>
+          ))}
+        </div>
+      )}
+      <button type="button" className="fx-rs-dejar" onClick={() => setDejar(true)}>Deja tu reseña</button>
+      {(xs.length > 3 && !todas) || google ? (
+        <div className="fx-rs-acc">
+          {!todas && xs.length > 3 && <button type="button" onClick={() => setTodas(true)}>Ver {xs.length - 3} reseñas más</button>}
+          {google && <a href={google.enlace} target="_blank" rel="noreferrer">Ver todas en Google</a>}
+        </div>
+      ) : null}
+      {dejar && <DejarResena slug={slug} cerrar={() => setDejar(false)} />}
     </div>
   );
 }

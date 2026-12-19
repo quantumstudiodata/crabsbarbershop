@@ -30,7 +30,18 @@ export type ConfigCitas = {
   // Redes del negocio en la página de reservaciones: solo el nombre de usuario o de la página.
   instagram: string;
   facebook: string;
+  tiktok: string;
+  // Dirección del negocio: sale con el mapa en la página de reservaciones.
+  direccion: string;
+  // Avisos al negocio cuando un cliente reserva en línea: WhatsApp (por CallMeBot, gratis) y correo.
+  avisos: AvisosNegocio;
+  // Comprobante por correo al cliente que deja su correo al reservar. Saludo y nota vacíos: se usan los de siempre.
+  correoCliente: CorreoCliente;
 };
+
+export type CorreoCliente = { activo: boolean; saludo: string; nota: string };
+
+export type AvisosNegocio = { whatsapp: string; clave: string; correo: string };
 
 export type DescansoFijo = { persona: string; dias: number[] };
 
@@ -42,8 +53,14 @@ export const CONFIG_CITAS: ConfigCitas = {
   politicaCancelacion: "Puedes cambiar tu cita hasta 2 horas antes. Si llegas tarde, esperas tu turno o te atiende quien esté libre. Si no llegas, te contactamos para reagendar.",
   politicaReembolso: "", apartarMin: 10, maxCitasCliente: 3,
   usaHorarioPersona: true, usaRotacion: true, usaBloqueos: true, usaDescansoFijo: true, descansosFijos: [],
-  instagram: "", facebook: "",
+  instagram: "", facebook: "", tiktok: "", direccion: "",
+  avisos: { whatsapp: "", clave: "", correo: "" },
+  correoCliente: { activo: true, saludo: "", nota: "" },
 };
+
+/** Lo que dice el correo al cliente si el negocio no escribió otra cosa. */
+export const SALUDO_CORREO = "te esperamos";
+export const notaCorreo = (horas: number) => (horas > 0 ? `Puedes cambiar tu cita hasta ${horas} ${horas === 1 ? "hora" : "horas"} antes.` : "Puedes cambiar tu cita desde el botón de arriba.");
 
 export function leerConfig(raw: unknown): ConfigCitas {
   const r = (raw ?? {}) as Partial<ConfigCitas>;
@@ -76,13 +93,42 @@ export function leerConfig(raw: unknown): ConfigCitas {
       : [],
     instagram: usuarioRed(r.instagram),
     facebook: usuarioRed(r.facebook),
+    tiktok: usuarioRed(r.tiktok),
+    direccion: typeof r.direccion === "string" ? r.direccion.replace(/\s+/g, " ").trim().slice(0, 160) : "",
+    avisos: leerAvisos(r.avisos),
+    correoCliente: leerCorreoCliente(r.correoCliente),
   };
+}
+
+/** Los avisos de reservaciones nuevas: teléfono a 10 dígitos (o con lada de país), clave de CallMeBot y correo. */
+export function leerAvisos(v: unknown): AvisosNegocio {
+  const r = (v ?? {}) as Partial<AvisosNegocio>;
+  const tel = typeof r.whatsapp === "string" ? r.whatsapp.replace(/\D/g, "") : "";
+  const clave = typeof r.clave === "string" ? r.clave.trim() : "";
+  const correo = typeof r.correo === "string" ? r.correo.trim().toLowerCase() : "";
+  return {
+    whatsapp: tel.length >= 10 && tel.length <= 13 ? tel : "",
+    clave: /^[A-Za-z0-9_-]{4,40}$/.test(clave) ? clave : "",
+    correo: /^[^\s@]{1,64}@[^\s@]{1,100}\.[a-z]{2,}$/.test(correo) ? correo.slice(0, 160) : "",
+  };
+}
+
+export function leerCorreoCliente(v: unknown): CorreoCliente {
+  const r = (v ?? {}) as Partial<CorreoCliente>;
+  const texto = (x: unknown, max: number) => (typeof x === "string" ? x.replace(/\s+/g, " ").trim().slice(0, max) : "");
+  return { activo: r.activo ?? true, saludo: texto(r.saludo, 60), nota: texto(r.nota, 300) };
+}
+
+/** El correo que deja un cliente al reservar, limpio; vacío si no parece correo. */
+export function correoValido(v: unknown): string {
+  const c = typeof v === "string" ? v.trim().toLowerCase() : "";
+  return c.length <= 160 && /^[^\s@]{1,64}@[^\s@]{1,100}\.[a-z]{2,}$/.test(c) ? c : "";
 }
 
 /** Deja solo el usuario de una red: acepta "@crabs", "instagram.com/crabs/" o el enlace completo. */
 export function usuarioRed(v: unknown): string {
   if (typeof v !== "string") return "";
-  const t = v.trim().replace(/^https?:\/\//i, "").replace(/^(www\.|m\.)?(instagram\.com|facebook\.com|fb\.com)\//i, "").replace(/^@/, "");
+  const t = v.trim().replace(/^https?:\/\//i, "").replace(/^(www\.|m\.)?(instagram\.com|facebook\.com|fb\.com|tiktok\.com)\//i, "").replace(/^@/, "");
   // Páginas de Facebook sin nombre: profile.php?id=123
   const perfil = /^profile\.php\?id=(\d{1,30})/i.exec(t);
   if (perfil) return `profile.php?id=${perfil[1]}`;

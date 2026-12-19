@@ -7,8 +7,9 @@ import { Avatar } from "@/components/Avatar";
 import { Fl, Icono } from "@/components/Icono";
 import { Interruptor, Modal, Selector } from "@/components/ui";
 import type { ConfigCitas as Config, Horario, ModoPago } from "@/lib/agenda";
+import { notaCorreo, SALUDO_CORREO } from "@/lib/agenda";
 import { formatoDinero } from "@/lib/money";
-import { guardarConfigCitas, guardarDescansosFijos, guardarInterruptorHorarios, quitarBloqueo, type Res } from "../../citas/actions";
+import { guardarConfigCitas, guardarDescansosFijos, guardarInterruptorHorarios, probarAvisos, probarCorreoCliente, quitarBloqueo, type Res } from "../../citas/actions";
 import { EditarHorario, EditarRotacion, EditorSemana, NuevoBloqueo, type Bloqueo, type Persona, type Rot } from "../../citas/PantallaCitas";
 
 const DIAS = ["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"];
@@ -23,6 +24,8 @@ type Tab = "horarios" | "reservaciones";
 export function AjustesCitas(p: {
   tab: Tab; negocio: string; origen: string; puedeConfig: boolean; puedeHorarios: boolean; cobraEnLinea: boolean;
   inicial: { usaCitas: boolean; slug: string; horario: Horario; cerrados: string[]; config: Config };
+  /** Avisos de reservaciones nuevas: si ya hay clave de CallMeBot guardada (no se muestra) y si el servidor puede mandar correos. */
+  avisos: { claveGuardada: boolean; correoListo: boolean; whatsappNegocio: string };
   equipo: Persona[]; rotacion: Rot | null; bloqueos: Bloqueo[]; hoy: string; servicios: { nombre: string; precio: number }[]; quien: [string, string][];
 }) {
   const router = useRouter();
@@ -33,7 +36,9 @@ export function AjustesCitas(p: {
     elegirBarbero: c.elegirBarbero, cualquierBarbero: c.cualquierBarbero, variosServicios: c.variosServicios,
     pagoModo: c.pago.modo, pagoValor: c.pago.modo === "anticipo_pct" || c.pago.modo === "anticipo_fijo" ? String(c.pago.valor / 100) : "",
     cancelarHorasAntes: String(c.cancelarHorasAntes), clienteCancela: c.clienteCancela, politicaCancelacion: c.politicaCancelacion, politicaReembolso: c.politicaReembolso,
-    instagram: c.instagram, facebook: c.facebook,
+    instagram: c.instagram, facebook: c.facebook, tiktok: c.tiktok, direccion: c.direccion,
+    avisoWhatsapp: c.avisos.whatsapp, avisoClave: "", avisoCorreo: c.avisos.correo,
+    correoActivo: c.correoCliente.activo, correoSaludo: c.correoCliente.saludo || SALUDO_CORREO, correoNota: c.correoCliente.nota || notaCorreo(c.cancelarHorasAntes),
   });
   const [d, setD] = useState(base);
   const [sucio, setSucio] = useState(false);
@@ -77,11 +82,19 @@ export function AjustesCitas(p: {
               )}
             </section>
             <section className="glass ac-card">
+              <span className="lab">Dirección del negocio</span>
+              <input className="input" value={d.direccion} onChange={(e) => cambia({ direccion: e.target.value })} maxLength={160} placeholder="Calle, número, colonia y ciudad" aria-label="Dirección del negocio" />
+              <small className="ac-nota">Sale con un mapa y el botón Cómo llegar en tu página de reservaciones. Si la dejas vacía, no aparece.</small>
+            </section>
+            <section className="glass ac-card">
               <span className="lab">Redes sociales</span>
               <span className="con-prefijo"><em>instagram.com/</em><input className="input" value={d.instagram} onChange={(e) => cambia({ instagram: e.target.value.trim() })} maxLength={120} placeholder="usuario" aria-label="Usuario de Instagram" /></span>
               <span className="con-prefijo"><em>facebook.com/</em><input className="input" value={d.facebook} onChange={(e) => cambia({ facebook: e.target.value.trim() })} maxLength={120} placeholder="página" aria-label="Página de Facebook" /></span>
-              <small className="ac-nota">Salen como botones en tu página de reservaciones. Si dejas uno vacío, no aparece. Puedes pegar el enlace completo.</small>
+              <span className="con-prefijo"><em>tiktok.com/@</em><input className="input" value={d.tiktok} onChange={(e) => cambia({ tiktok: e.target.value.trim() })} maxLength={120} placeholder="usuario" aria-label="Usuario de TikTok" /></span>
+              <small className="ac-nota">Salen como botones en tu página de reservaciones, junto con WhatsApp y Messenger. Si dejas uno vacío, no aparece. Puedes pegar el enlace completo.</small>
             </section>
+            <Avisos d={d} cambia={cambia} sucio={sucio} {...p.avisos} />
+            <CorreoCliente d={d} cambia={cambia} sucio={sucio} correoListo={p.avisos.correoListo} correoAvisos={d.avisoCorreo} horas={Number(d.cancelarHorasAntes) || 0} />
             <section className="glass ac-card">
               <span className="lab">Cuándo se puede reservar</span>
               <Num etiqueta="Con al menos" valor={d.anticipacionMinHoras} unidad="horas de anticipación" onChange={(v) => cambia({ anticipacionMinHoras: v })} />
@@ -121,7 +134,7 @@ export function AjustesCitas(p: {
             <section className="glass ac-card">
               <span className="lab">Cómo reservan</span>
               <div className="ac-sw"><span>El cliente elige quién lo atiende</span><Interruptor etiqueta="Elegir quién atiende" checked={d.elegirBarbero} onChange={() => cambia({ elegirBarbero: !d.elegirBarbero })} /></div>
-              <div className="ac-sw"><span>Puede reservar con quien esté libre</span><Interruptor etiqueta="Quien esté libre" checked={d.cualquierBarbero} onChange={() => cambia({ cualquierBarbero: !d.cualquierBarbero })} /></div>
+              <div className="ac-sw"><span>Puede reservar con cualquiera disponible</span><Interruptor etiqueta="Cualquiera disponible" checked={d.cualquierBarbero} onChange={() => cambia({ cualquierBarbero: !d.cualquierBarbero })} /></div>
               <div className="ac-sw"><span>Puede reservar varios servicios</span><Interruptor etiqueta="Varios servicios" checked={d.variosServicios} onChange={() => cambia({ variosServicios: !d.variosServicios })} /></div>
               <label className="ac-fila"><span>Pago al reservar</span>
                 <Selector etiqueta="Forma de pago al reservar" valor={d.pagoModo} onChange={(v) => cambia({ pagoModo: v as ModoPago })} opciones={MODOS.map(([k, t]) => ({ valor: k, texto: t }))} /></label>
@@ -315,5 +328,73 @@ function EditarDescansoFijo({ actual, opciones, lista: todos, cerrar, avisar }: 
         </div>
       </div>
     </Modal>
+  );
+}
+
+/** Avisos de reservaciones nuevas al WhatsApp (por CallMeBot) y al correo del negocio. Solo avisan: no se contesta desde ahí. */
+function Avisos({ d, cambia, sucio, claveGuardada, correoListo, whatsappNegocio }: {
+  d: { avisoWhatsapp: string; avisoClave: string; avisoCorreo: string }; cambia: (x: Partial<{ avisoWhatsapp: string; avisoClave: string; avisoCorreo: string }>) => void;
+  sucio: boolean; claveGuardada: boolean; correoListo: boolean; whatsappNegocio: string;
+}) {
+  const [res, setRes] = useState<Res>({});
+  const [probando, iniciar] = useTransition();
+  const [pasos, setPasos] = useState(false);
+  const listo = (!!d.avisoWhatsapp && (claveGuardada || !!d.avisoClave)) || (!!d.avisoCorreo && correoListo);
+  return (
+    <section className="glass ac-card">
+      <span className="lab">Avisos de reservaciones nuevas</span>
+      <small className="ac-nota">Cuando un cliente reserva en tu página, te llega un aviso con su nombre, el servicio, quién lo atiende y la hora. Solo es aviso: no se contesta desde ahí.</small>
+      <label className="campo"><span>WhatsApp que recibe los avisos</span>
+        <input className="input" inputMode="numeric" value={d.avisoWhatsapp} onChange={(e) => cambia({ avisoWhatsapp: e.target.value.replace(/\D/g, "").slice(0, 13) })} placeholder={whatsappNegocio ? `Ejemplo: ${whatsappNegocio}` : "10 dígitos"} /></label>
+      <label className="campo"><span>Clave de CallMeBot</span>
+        <input className="input" value={d.avisoClave} onChange={(e) => cambia({ avisoClave: e.target.value.trim() })} placeholder={claveGuardada ? "Guardada. Escribe otra solo para cambiarla" : "La que te manda CallMeBot"} autoComplete="off" spellCheck={false} /></label>
+      <button type="button" className="bt sec chico" style={{ alignSelf: "flex-start", justifySelf: "start", width: "auto" }} onClick={() => setPasos(!pasos)} aria-expanded={pasos}><Icono n="ayuda" />Cómo conseguir la clave</button>
+      {pasos && (
+        <ol className="ac-ejemplo" style={{ paddingLeft: 28 }}>
+          <li>Entra a callmebot.com, sección WhatsApp.</li>
+          <li>Desde el WhatsApp que recibirá los avisos, agrega el número que aparece ahí y mándale el mensaje que indica la página.</li>
+          <li>En unos minutos te contesta con tu clave (apikey). Pégala aquí y guarda.</li>
+        </ol>
+      )}
+      <label className="campo"><span>Correo que recibe los avisos</span>
+        <input className="input" type="email" value={d.avisoCorreo} onChange={(e) => cambia({ avisoCorreo: e.target.value.trim() })} placeholder="correo@ejemplo.com" autoComplete="off" /></label>
+      {!correoListo && d.avisoCorreo && <small className="ac-nota">El correo empieza a llegar cuando se conecte el servicio de correos de la plataforma.</small>}
+      <div className="fila" style={{ gap: 10, flexWrap: "wrap", alignItems: "center" }}>
+        <button type="button" className="bt sec chico" disabled={probando || sucio || !listo} onClick={() => iniciar(async () => setRes(await probarAvisos()))}><Icono n="enviar" />{probando ? "Enviando…" : "Mandar aviso de prueba"}</button>
+        {sucio && listo && <small className="ac-nota">Guarda los cambios para probar.</small>}
+        {res.error && <small className="ac-err">{res.error}</small>}
+        {res.mensaje && <small className="ac-nota"><Icono n="palomita" />{res.mensaje}</small>}
+      </div>
+    </section>
+  );
+}
+
+/** Comprobante por correo al cliente que deja su correo al reservar. El saludo y la nota se pueden cambiar. */
+function CorreoCliente({ d, cambia, sucio, correoListo, correoAvisos, horas }: {
+  d: { correoActivo: boolean; correoSaludo: string; correoNota: string };
+  cambia: (x: Partial<{ correoActivo: boolean; correoSaludo: string; correoNota: string }>) => void;
+  sucio: boolean; correoListo: boolean; correoAvisos: string; horas: number;
+}) {
+  const [res, setRes] = useState<Res>({});
+  const [probando, iniciar] = useTransition();
+  return (
+    <section className="glass ac-card">
+      <span className="lab">Comprobante por correo al cliente</span>
+      <div className="ac-sw"><span>Mandar el comprobante al correo del cliente<small>Al reservar se le pide su correo, opcional. Le llega con el día, la hora, los servicios y el botón para cambiar su cita.</small></span><Interruptor etiqueta="Comprobante por correo" checked={d.correoActivo} onChange={() => cambia({ correoActivo: !d.correoActivo })} /></div>
+      {d.correoActivo && <>
+        <label className="campo"><span>Saludo, después de “Hola Mariana,”</span>
+          <input className="input" value={d.correoSaludo} onChange={(e) => cambia({ correoSaludo: e.target.value })} maxLength={60} placeholder={SALUDO_CORREO} /></label>
+        <label className="campo"><span>Nota al final</span>
+          <textarea className="input" rows={2} maxLength={300} value={d.correoNota} onChange={(e) => cambia({ correoNota: e.target.value })} placeholder={notaCorreo(horas)} /></label>
+        <small className="ac-nota">El folio de la cita siempre va al final de la nota.</small>
+        {!correoListo && <small className="ac-nota">Los correos empiezan a salir cuando se conecte el servicio de correos de la plataforma.</small>}
+        <div className="fila" style={{ gap: 10, flexWrap: "wrap", alignItems: "center" }}>
+          <button type="button" className="bt sec chico" disabled={probando || sucio || !correoListo || !correoAvisos} onClick={() => iniciar(async () => setRes(await probarCorreoCliente()))}><Icono n="enviar" />{probando ? "Enviando…" : "Mandarme un ejemplo"}</button>
+          {sucio ? <small className="ac-nota">Guarda los cambios para probar.</small> : !correoAvisos ? <small className="ac-nota">El ejemplo llega al correo de los avisos.</small> : null}
+          {res.error && <small className="ac-err">{res.error}</small>}
+          {res.mensaje && <small className="ac-nota"><Icono n="palomita" />{res.mensaje}</small>}
+        </div>
+      </>}
+    </section>
   );
 }

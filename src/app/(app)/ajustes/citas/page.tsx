@@ -2,7 +2,7 @@ import { and, asc, eq, gt } from "drizzle-orm";
 import { cobraEnLinea } from "@/lib/stripe";
 import { redirect } from "next/navigation";
 import { requerirSesion } from "@/lib/auth";
-import { aMin, descansosDeSemana, instante, leerConfig, type Horario } from "@/lib/agenda";
+import { aMin, descansosDeSemana, instante, leerConfig, type ConfigCitas, type Horario } from "@/lib/agenda";
 import { equipoAgenda, rotacionesDe } from "@/lib/citas";
 import { db, schema } from "@/lib/db";
 import { fechaLocal, horaCorta } from "@/lib/fechas";
@@ -10,6 +10,9 @@ import { permisosDe, type Permiso } from "@/lib/permisos";
 import { AjustesCitas } from "./AjustesCitas";
 
 export const metadata = { title: "Citas y agenda" };
+
+/** La clave de CallMeBot no viaja a la pantalla: solo se sabe si ya hay una guardada. */
+const sinClave = (c: ConfigCitas): ConfigCitas => ({ ...c, avisos: { ...c.avisos, clave: "" } });
 
 /** Ajustes, Citas y agenda: Horarios, Reservaciones y Página de citas. */
 export default async function AjustesCitasPagina({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
@@ -43,7 +46,8 @@ export default async function AjustesCitasPagina({ searchParams }: { searchParam
   return (
     <AjustesCitas
       tab={tab} negocio={b.nombre} origen="crabsbarber.shop" puedeConfig={puedeConfig} puedeHorarios={puedeHorarios} hoy={hoy} cobraEnLinea={cobraEnLinea(b)}
-      inicial={{ usaCitas: b.usaCitas, slug: b.slug ?? "", horario: b.horario as Horario, cerrados: b.diasCerrados, config: leerConfig(b.citasConfig) }}
+      inicial={{ usaCitas: b.usaCitas, slug: b.slug ?? "", horario: b.horario as Horario, cerrados: b.diasCerrados, config: sinClave(leerConfig(b.citasConfig)) }}
+      avisos={{ claveGuardada: !!leerConfig(b.citasConfig).avisos.clave, correoListo: !!process.env.RESEND_API_KEY, whatsappNegocio: b.whatsapp ?? "" }}
       equipo={equipo.map((e) => ({ id: e.id, nombre: e.nombre, avatar: e.avatar, horario: e.horario as Horario | null }))}
       rotacion={rots[0] ? { ...rots[0], estaSemana: descansosDeSemana(rots[0], hoy) } : null}
       bloqueos={bloqueos.map((x) => ({ id: x.id, personaId: x.usuarioId ?? "", persona: x.usuarioId ? nombre(x.usuarioId) : "Todo el negocio", fecha: fechaLocal(x.inicio, zona), desde: horaCorta(x.inicio, zona), hasta: horaCorta(x.fin, zona), motivo: x.motivo }))}

@@ -1,0 +1,1 @@
+ALTER TABLE "resenas_pagina" ADD COLUMN "calificacion" integer DEFAULT 5 NOT NULL;

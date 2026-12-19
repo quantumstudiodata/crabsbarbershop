@@ -1,6 +1,6 @@
 import "server-only";
 import { cache } from "react";
-import { and, asc, eq, inArray, like, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, like, sql } from "drizzle-orm";
 import { instante } from "./agenda";
 import { elegirRegla } from "./comisiones";
 import { reglasDe, ventasEntre } from "./datos";
@@ -94,4 +94,67 @@ export async function esAutomatico(ids: string[]) {
   if (!ids.length) return new Set<string>();
   const filas = await db.select({ id: s.pagosComision.id }).from(s.pagosComision).where(and(inArray(s.pagosComision.id, ids), like(s.pagosComision.nota, `%${MARCA_AUTO}%`)));
   return new Set(filas.map((x) => x.id));
+}
+
+/**
+ * Una venta que se cancela o se modifica después de que su comisión ya se liquidó (al cerrar el corte):
+ * la comisión de cada persona se vuelve a calcular en ese momento y lo pendiente se ajusta solo.
+ * Si ahora le toca menos, baja lo que tiene pendiente de entregar; si ya se le había entregado, queda anotado lo que se le dio de más.
+ * Si le toca más, se agrega lo que falta como pendiente. Nada se borra: el cambio queda en el historial con el antes y el ahora.
+ */
+export async function reajustarComisiones(barberiaId: string, barberoIds: string[], fecha: string, ctx: { usuarioId: string; turnoId: string | null; folio: string; motivo: string }) {
+  const [b] = await db.select({ auto: s.barberias.pagosEquipoAuto, desdePago: s.barberias.pagosEquipoDesde, zona: s.barberias.zonaHoraria })
+    .from(s.barberias).where(eq(s.barberias.id, barberiaId)).limit(1);
+  if (!b?.auto || !b.desdePago || fecha < b.desdePago) return [];
+  const ids = [...new Set(barberoIds.filter(Boolean))];
+  if (!ids.length) return [];
+  const reglas = await reglasDe(barberiaId);
+  const gente = await db.select({ id: s.usuarios.id, nombre: s.usuarios.nombre }).from(s.usuarios).where(and(eq(s.usuarios.barberiaId, barberiaId), inArray(s.usuarios.id, ids)));
+  const hechos: { nombre: string; antes: number; ahora: number; deMas: number }[] = [];
+  for (const p of gente) {
+    const r = elegirRegla(reglas, p.id, null, new Date());
+    if (!r || r.tipo === "renta") continue;
+    const per = periodoDePago(r, fecha);
+    const desde = per.desde < b.desdePago ? b.desdePago : per.desde;
+    const enPeriodo = and(eq(s.pagosComision.barberiaId, barberiaId), eq(s.pagosComision.barberoId, p.id), eq(s.pagosComision.tipo, "pago"),
+      sql`${s.pagosComision.semana} >= ${desde}`, sql`${s.pagosComision.semana} <= ${per.hasta}`);
+    // Si ese periodo todavía no se liquida, no hay nada que ajustar: se calcula bien en su corte.
+    const [ya] = await db.select({ id: s.pagosComision.id }).from(s.pagosComision).where(and(enPeriodo, like(s.pagosComision.nota, `%${MARCA_AUTO}%`))).limit(1);
+    if (!ya) continue;
+    const { ventas } = await ventasEntre(barberiaId, desde, per.hasta, { zona: b.zona, barberoId: p.id });
+    const c = await cuentaDe(barberiaId, p.id, desde, per.hasta, ventas.filter((v) => v.estado === "pagada"));
+    const dif = Math.round((c.corresponde - c.pagado - c.faltantes) / 100) * 100;
+    if (dif === 0) continue;
+    const periodo = desde === per.hasta ? fechaCorta(desde) : `del ${fechaCorta(desde)} al ${fechaCorta(per.hasta)}`;
+    const nombre = p.nombre.split(" ")[0];
+    const r2 = await db.transaction(async (tx) => {
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`auto-${p.id}`}))`);
+      const pend = await tx.select({ id: s.pagosComision.id, monto: s.pagosComision.monto, nota: s.pagosComision.nota }).from(s.pagosComision)
+        .where(and(enPeriodo, like(s.pagosComision.nota, `${POR_ENTREGAR}:%`), sql`${s.pagosComision.monto} > 0`)).orderBy(desc(s.pagosComision.creadoEn));
+      const antes = pend.reduce((a, x) => a + x.monto, 0);
+      if (dif > 0) {
+        const efectivo = (r.formaPago ?? "efectivo") === "efectivo";
+        const forma = efectivo ? POR_ENTREGAR : NOMBRE_FORMA_PAGO[r.formaPago ?? "efectivo"] ?? "Efectivo de caja";
+        await tx.insert(s.pagosComision).values({ barberiaId, barberoId: p.id, tipo: "pago", monto: dif, semana: per.hasta, nota: `${forma}: ${MARCA_AUTO} ${periodo}`.slice(0, 200), usuarioId: ctx.usuarioId });
+        return { antes, ahora: efectivo ? antes + dif : antes, deMas: 0 };
+      }
+      // Le toca menos: baja lo pendiente, empezando por lo más reciente. Lo que ya se le entregó no se puede quitar: se anota.
+      let falta = -dif;
+      for (const x of pend) {
+        if (falta <= 0) break;
+        const baja = Math.min(x.monto, falta);
+        falta -= baja;
+        await tx.update(s.pagosComision).set(baja === x.monto ? { monto: 0, nota: `${x.nota} (ajustado: ${ctx.motivo}; era ${formatoDinero(x.monto)})`.slice(0, 200) } : { monto: x.monto - baja })
+          .where(and(eq(s.pagosComision.id, x.id), eq(s.pagosComision.monto, x.monto)));
+      }
+      return { antes, ahora: antes - (-dif - falta), deMas: falta };
+    });
+    hechos.push({ nombre, ...r2 });
+    await registrar(db, {
+      barberiaId, usuarioId: ctx.usuarioId, tipo: "equipo",
+      accion: `La comisión de ${p.nombre} se ajustó sola por la venta ${ctx.folio}: pendiente ${formatoDinero(r2.antes)}, ahora ${formatoDinero(r2.ahora)}${r2.deMas ? `. Ya se le habían entregado ${formatoDinero(r2.deMas)} de más` : ""}`,
+      detalle: { comisionAjustada: { turnoId: ctx.turnoId, barberoId: p.id, nombre, antes: r2.antes, ahora: r2.ahora, deMas: r2.deMas, periodo, folio: ctx.folio, motivo: ctx.motivo } },
+    });
+  }
+  return hechos;
 }

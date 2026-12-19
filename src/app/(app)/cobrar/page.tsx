@@ -1,19 +1,19 @@
 import { and, eq, gt, inArray, isNull, ne, sql } from "drizzle-orm";
-import { efectivoUsable, esPagoAnulado, esPagoEquipo, esPropinaEntregada } from "@/lib/caja";
+import { CONCEPTO_DEPOSITO_CAJA, depositoCajaNeto, efectivoUsable, esDepositoCaja, esDepositoCajaAnulado, esPagoAnulado, esPagoEquipo, esPropinaEntregada } from "@/lib/caja";
 import { asentarCitasPagadas, esCategoriaComisiones } from "@/lib/pagos";
 import { cobraEnLinea } from "@/lib/stripe";
 import { requerirSesion } from "@/lib/auth";
 import { cajaOAbrir, categoriasGasto, equipoQueAtiende, folioCorte, metodosActivos, movimientosDeTurno, serviciosActivos } from "@/lib/datos";
 import { db, schema } from "@/lib/db";
 import { debeAvisarCorte } from "@/lib/avisoCorte";
-import { desdeElDia, fechaLarga, fechaLocal, horaCorta } from "@/lib/fechas";
+import { desdeElDia, diaCortoDe, fechaLarga, fechaLocal, horaCorta, sumarDias } from "@/lib/fechas";
 import { BarraCaja, CajaCerrada, CajaModal, CajaPendiente, type Turno } from "./CajaModal";
 import { FormCobro } from "./FormCobro";
 import type { Promo } from "@/lib/promociones";
 import { ModoFoco } from "./ModoFoco";
 import { comisionesDeTurno, entregasDeCorte, propinasDeTurno } from "@/lib/comisionesCorte";
 import { datosDuena, leTocaAlNegocio } from "@/lib/duena";
-import { pendientesCaja, textoPendiente } from "@/lib/pendientesCaja";
+import { efectoPendientes, pendientesCaja, textoPendiente } from "@/lib/pendientesCaja";
 import { personasConPendiente } from "../equipo/datos";
 
 export const metadata = { title: "Cobro" };
@@ -27,19 +27,24 @@ export default async function Cobrar({ searchParams }: { searchParams: Promise<{
   const [t, servicios, equipo, metodos, cats] = await Promise.all([
     cajaOAbrir(s), serviciosActivos(s.barberia.id), equipoQueAtiende(s.barberia.id), metodosActivos(s.barberia.id), categoriasGasto(s.barberia.id),
   ]);
-  // Promociones que se pueden usar en el cobro (las vencidas o pausadas no se mandan).
-  const promos = s.barberia.usaPromociones
-    ? (await db.select().from(schema.promociones).where(eq(schema.promociones.barberiaId, s.barberia.id))).filter((x) => x.enCobro && !x.pausada && (!x.hasta || x.hasta >= fechaLocal(new Date(), zona)))
-    : [];
   const opera = s.puede("caja.operar");
   // Cobrar una cita: llega con sus servicios y su barbero; la venta queda ligada a la cita.
   const [cita] = q.cita && /^[0-9a-f-]{36}$/.test(q.cita)
     ? await db.select().from(schema.citas).where(and(eq(schema.citas.id, q.cita), eq(schema.citas.barberiaId, s.barberia.id))).limit(1)
     : [];
-  const desdeCita = cita && !cita.ventaId && !["cancelada", "no_asistio", "expirada"].includes(cita.estado)
-    ? { id: cita.id, folio: cita.folio, cliente: cita.clienteNombre, barberoId: cita.barberoId, servicioIds: cita.servicios.map((x) => x.servicioId),
+  const citaViva = cita && !cita.ventaId && !["cancelada", "no_asistio", "expirada"].includes(cita.estado) ? cita : null;
+  // Una cita respeta las promociones vigentes el día en que se reservó.
+  const reserva = citaViva ? fechaLocal(citaViva.creadoEn, zona) : undefined;
+  const todasPromos = s.barberia.usaPromociones ? await db.select().from(schema.promociones).where(eq(schema.promociones.barberiaId, s.barberia.id)) : [];
+  // Promociones que se pueden usar en el cobro (las vencidas o pausadas no se mandan).
+  const desdeFecha = reserva && reserva < fechaLocal(new Date(), zona) ? reserva : fechaLocal(new Date(), zona);
+  const promos = todasPromos.filter((x) => (x.enCobro || (citaViva?.origen === "linea" && x.enLinea)) && !x.pausada && (!x.hasta || x.hasta >= desdeFecha));
+  const desdeCita = citaViva
+    ? { id: citaViva.id, folio: citaViva.folio, cliente: citaViva.clienteNombre, barberoId: citaViva.barberoId, servicioIds: citaViva.servicios.map((x) => x.servicioId), reserva, enLinea: citaViva.origen === "linea",
+      promos: citaViva.servicios.filter((x) => x.promocionId && x.descuento > 0)
+        .map((x) => ({ servicioId: x.servicioId, descuento: x.descuento, promocionId: x.promocionId, nombre: todasPromos.find((y) => y.id === x.promocionId)?.nombre ?? "Promoción" })),
       // Una transferencia por confirmar se da por hecha al cobrar.
-      pagado: Math.min(cita.pagado + (cita.estadoPago === "transferencia" ? cita.transferenciaMonto : 0), cita.total) }
+      pagado: Math.min(citaViva.pagado + (citaViva.estadoPago === "transferencia" ? citaViva.transferenciaMonto : 0), citaViva.total) }
     : null;
   // Si un servicio de la cita se eliminó después de agendarla, igual aparece para cobrarla.
   const faltantes = desdeCita ? desdeCita.servicioIds.filter((id) => !servicios.some((x) => x.id === id)) : [];
@@ -72,7 +77,7 @@ export default async function Cobrar({ searchParams }: { searchParams: Promise<{
     const antesDeAbrir = datos.movimientos.filter((x) => x.creadoEn < t.abiertoEn).reduce((a, x) => a + (x.tipo === "entrada" ? x.monto : -x.monto), 0)
       - datos.gastos.filter((g) => g.creadoEn < t.abiertoEn).reduce((a, g) => a + g.monto, 0);
     turno = {
-      leToca, duena, contadoAlAbrir: antesDeAbrir ? t.fondoInicial + antesDeAbrir : undefined,
+      leToca, duena, depositoCaja: s.puede("caja.operar") || s.puede("caja.retiros") ? Math.min(leToca, usable) : 0, contadoAlAbrir: antesDeAbrir ? t.fondoInicial + antesDeAbrir : undefined,
       esTitular: s.usuario.rol === "duena",
       desde: horaCorta(t.abiertoEn, zona), abrio: abrio?.nombre.split(" ")[0] ?? "", abrioAvatar: abrio?.avatar ?? "iniciales", abiertoEn: t.abiertoEn.toISOString(), dia: fechaLarga(t.fechaOperativa).toLowerCase(),
       deOtroDia: t.fechaOperativa < fechaLocal(new Date(), zona), folioCorte: folio, m: datos.m, esperado: datos.esperado,
@@ -84,9 +89,13 @@ export default async function Cobrar({ searchParams }: { searchParams: Promise<{
       propinasEquipo: mio(propinasEq),
       detalle: {
         gastos: datos.gastos.map((g) => ({ concepto: g.concepto, monto: g.monto })),
-        sacado: datos.movimientos.filter((x) => x.tipo === "retiro" && !esPagoEquipo(x.concepto) && !esPropinaEntregada(x.concepto)).map((x) => ({ concepto: x.concepto, monto: x.monto })),
-        puesto: datos.movimientos.filter((x) => x.tipo === "entrada" && !esPagoAnulado(x.concepto)).map((x) => ({ concepto: x.concepto, monto: x.monto })),
+        // Lo depositado de la caja abierta va en una sola línea, ya sin lo que se anuló y regresó a la caja.
+        sacado: [...datos.movimientos.filter((x) => x.tipo === "retiro" && !esPagoEquipo(x.concepto) && !esPropinaEntregada(x.concepto) && !esDepositoCaja(x.concepto)).map((x) => ({ concepto: x.concepto, monto: x.monto })),
+          ...(depositoCajaNeto(datos.movimientos) > 0 ? [{ concepto: CONCEPTO_DEPOSITO_CAJA, monto: depositoCajaNeto(datos.movimientos) }] : [])],
+        puesto: datos.movimientos.filter((x) => x.tipo === "entrada" && !esPagoAnulado(x.concepto) && !esDepositoCajaAnulado(x.concepto)).map((x) => ({ concepto: x.concepto, monto: x.monto })),
       },
+      // Depósitos de la caja que se anularon con la caja abierta: el efectivo regresó y se descuenta del depósito, no es dinero que alguien puso.
+      depositoAnulado: datos.movimientos.filter((x) => x.tipo === "entrada" && esDepositoCajaAnulado(x.concepto)).reduce((a, x) => a + x.monto, 0),
       pagosAnulados: datos.movimientos.filter((x) => x.tipo === "entrada" && esPagoAnulado(x.concepto)).reduce((a, x) => a + x.monto, 0),
       otrosEgresos: s.puede("gastos.ver") ? (await db.select({ concepto: schema.gastos.concepto, metodo: schema.gastos.metodo, monto: schema.gastos.monto }).from(schema.gastos)
         .where(and(eq(schema.gastos.barberiaId, s.barberia.id), eq(schema.gastos.fecha, t.fechaOperativa), isNull(schema.gastos.turnoId), ne(schema.gastos.metodo, "efectivo"), isNull(schema.gastos.canceladoEn))))
@@ -98,6 +107,16 @@ export default async function Cobrar({ searchParams }: { searchParams: Promise<{
     ? await Promise.all([pendientesCaja(s.barberia.id, s.barberia.modeloCaja === "individual" ? s.usuario.id : null), datosDuena(s.barberia.id, zona)])
     : [[], undefined];
   const pendVista = pendCaja.map((x) => textoPendiente(x, zona));
+  // Lo que dejó el último corte en la caja (menos lo que se registró después con la caja cerrada): al abrir con otra cantidad se pregunta si es correcto.
+  const [ultimoCorte] = !turno && opera ? await db.select({ contado: schema.turnosCaja.efectivoContado, dia: schema.turnosCaja.fechaOperativa }).from(schema.turnosCaja)
+    .where(and(eq(schema.turnosCaja.barberiaId, s.barberia.id), eq(schema.turnosCaja.estado, "cerrado"),
+      s.barberia.modeloCaja === "individual" ? eq(schema.turnosCaja.responsableId, s.usuario.id) : isNull(schema.turnosCaja.responsableId)))
+    .orderBy(sql`${schema.turnosCaja.cerradoEn} desc nulls last`).limit(1) : [];
+  const hoyCaja = fechaLocal(new Date(), zona);
+  const ultimo = ultimoCorte?.contado != null ? {
+    monto: Math.max(0, ultimoCorte.contado - efectoPendientes(pendCaja)),
+    dia: ultimoCorte.dia === hoyCaja ? "Hoy" : ultimoCorte.dia === sumarDias(hoyCaja, -1) ? "Ayer" : `El ${diaCortoDe(ultimoCorte.dia, hoyCaja).toLowerCase()}`,
+  } : undefined;
   // Comisiones pendientes del equipo: en Movimientos se registra que ya se pagaron, de la caja o por transferencia.
   // Egreso con transferencia o tarjeta: se registra aquí mismo, desde Movimientos, sin salir de Cobro.
   const egreso = s.puede("gastos.registrar") ? {
@@ -113,7 +132,7 @@ export default async function Cobrar({ searchParams }: { searchParams: Promise<{
   return (
     <>
       <ModoFoco />
-      {!turno ? <CajaCerrada opera={opera} sugerido={s.barberia.fondoPredeterminado} pendientes={pendVista} mover={s.puede("caja.retiros")} />
+      {!turno ? <CajaCerrada opera={opera} sugerido={s.barberia.fondoPredeterminado} ultimo={ultimo} pendientes={pendVista} mover={s.puede("caja.retiros")} />
         : turno.deOtroDia && s.barberia.corteObligatorio && avisaCorte ? <CajaPendiente dia={turno.dia} opera={opera} />
         : (
           <>

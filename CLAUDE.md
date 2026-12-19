@@ -31,7 +31,7 @@ Lee esto completo antes de trabajar. Resume los gustos de la usuaria, el negocio
 
 ### Base de datos y SQL
 
-- Cambios de esquema: generar `crabs_actualizar_00XX.sql` **idempotente** en la raíz del repo (con su migración de drizzle y el hash en `__drizzle_migrations`), mandarlo a la usuaria y **esperar "listo sql"** antes de subir código que dependa de él. Último aplicado: **0035** (`movimientos_pendientes`). 0033 fue `negocio_duena`.
+- Cambios de esquema: generar `crabs_actualizar_00XX.sql` **idempotente** en la raíz del repo (con su migración de drizzle y el hash en `__drizzle_migrations`), mandarlo a la usuaria y **esperar "listo sql"** antes de subir código que dependa de él. Último aplicado: **0036** (`resenas_pagina` con `calificacion`, migraciones drizzle 0034 y 0035). **0037** (`citas_vistas`, migración drizzle 0036) se mandó el 14 dic; el código funciona sin él (solo no marca NUEVO). 0035 fue `movimientos_pendientes`.
 - Configuración que no necesita columnas nuevas va en JSON (`citasConfig`, etc.).
 - **Nunca leer la base de producción.** Nunca borrar o reiniciar negocios reales.
 - Archivos que no se suben ni se comparten: `crabs_preparar_base.sql`, `crabs_vercel_DATABASE_URL.txt`, `/home/pgtest/deploy/secreto.json`. `crabs_*` y `capturas-guia/` están en `.git/info/exclude`.
@@ -154,6 +154,58 @@ Lee esto completo antes de trabajar. Resume los gustos de la usuaria, el negocio
 - Datos públicos en `src/app/reservar/[slug]/datos.ts` (`cargarCarta`), componente `Carta.tsx`.
 - **Reseñas de Google** (3 dic): fijas en el código, `src/app/reservar/[slug]/resenasGoogle.ts` (solo slugs `crabs`, el real, y `crabs-barberia`, el de prueba). Solo las de 5 estrellas, nombre + inicial, sin fotos ni fechas, sin emojis. Se ven 3 y "Ver N reseñas más"; "Ver todas en Google" abre la ficha. No se actualizan solas ni se editan desde Ajustes (ella lo pidió así).
 - **Pendiente**: fotos de trabajos. Necesita SQL (recomendado: Storage de Supabase, no base64 en la base). Esperando que diga si se hace.
+
+## Cambios del 12 dic 2026 (página de reservas)
+
+- Orden del inicio: encabezado, redes, ubicación, horario, servicios, horarios libres, fotos y reseñas.
+- Redes en una fila (Instagram, Facebook, TikTok, WhatsApp, Messenger), en `Ubicacion.tsx`; TikTok en Ajustes (`citasConfig.tiktok`), fijo `crabs.barbershop` para los slugs de Crabs.
+- **Deja tu reseña**: ventana con estrellas (obligatorias), nombre, comentario y 12 emojis pixel blanco y negro (`emojisPixel.ts`, `Resena.tsx`); se guardan como emoji Unicode. Tabla `resenas_pagina`. Entran **por revisar** (ella lo confirmó) y se publican u ocultan en Clientes > Reseñas. En la página salen con estrellas y fecha, antes que las de Google; emojis de 12 px.
+
+## Cambios del 13 dic 2026 (depósito con la caja abierta)
+
+- "Deposité al negocio" con fecha (Hoy, Ayer, Otro día) y, con la caja abierta, muestra en vivo lo que va del negocio.
+- **Se puede depositar sin cerrar la caja**: primero cubre lo pendiente de cortes anteriores; lo demás sale de la caja abierta en ese momento (retiro `CONCEPTO_DEPOSITO_CAJA`, cuenta como `llevo`, baja lo que debe haber y lo que le toca al negocio al cerrar). Tope: min(lo que va del negocio, efectivo usable). Esa parte va con fecha de hoy. En `negocio_duena` el depósito guarda `enCaja` y `turnoId`; `cuentaDuena` solo descuenta `monto − enCaja`. Anularlo: si la caja sigue abierta, esa parte regresa a la caja (entrada `CONCEPTO_DEPOSITO_CAJA_ANULADO`, resta de `llevo` y no se ve como "dinero que se puso"); si ya se cerró, vuelve a quedar pendiente (fila acumulado). No se puede "corregir" un depósito con parte de caja: se anula y se registra otra vez.
+- Detalle del corte: Negocio "Depositado de la caja, antes del corte" y en La caja "Menos lo que se depositó al negocio".
+
+## Avisos de reservaciones nuevas (13 dic 2026)
+
+- Cuando un cliente reserva en línea, la cola `notificaciones_cita` (tipo `nueva_reserva`, para `negocio`) ahora se envía de verdad: WhatsApp del negocio por **CallMeBot** (gratis; el número se da de alta en callmebot.com y da una clave) y correo por **Resend** (`RESEND_API_KEY` en Vercel; sin dominio verificado solo envía al correo de la cuenta de Resend; remitente `AVISOS_CORREO_DE` = "Crabs Barbería <avisos@crabsbarber.shop>"; dominio verificado en Resend el 13 dic, DNS en Spaceship). Con pago en línea sale cuando entra el pago (`lib/pagos.ts`).
+- `src/lib/avisosNegocio.ts` (`enviarAvisosNegocio`, `avisarAlNegocio` con `after`). Solo avisos de las últimas 2 horas; si no sale por ningún medio vuelve a pendiente y se reintenta con la siguiente reservación.
+- Ajustes > Citas y agenda > Reservaciones en línea > "Avisos de reservaciones nuevas": WhatsApp, clave de CallMeBot (no se muestra una vez guardada), correo y "Mandar aviso de prueba". Se guarda en `citasConfig.avisos` (sin SQL).
+- (14 dic) La opción de no elegir persona se llama **"Cualquiera disponible"** en todos lados (reservas, comprobante, Nueva cita, agenda, Ajustes); el comprobante no muestra a quién se asignó. (15 dic) Tampoco la app: el detalle de la cita dice "Atiende: Cualquiera disponible", la agenda "cualquiera disponible", y Pendientes, recordatorios y avisos "quien esté disponible" (la cita sigue asignada a alguien por dentro para apartar el horario).
+- **Comprobante por correo al cliente** (14 dic, diseño B "claro limpio": fondo gris azulado, tarjeta blanca, hora en grande, botón negro "Ver o cambiar mi cita", dirección y redes abajo con íconos PNG en `public/correo/`). Al reservar hay un campo "Correo" opcional (solo si está activo y hay `RESEND_API_KEY`). Sin SQL: el correo viaja en `notificaciones_cita` (tipo `comprobante_correo`, para `cliente`, `destino` = correo). Sale con `avisarAlNegocio` (`src/lib/correoCliente.ts`, `enviarCorreosCliente`); con pago en línea espera a que entre el pago; cita cancelada o vencida se omite. Remitente: nombre del negocio + dirección de `AVISOS_CORREO_DE`; responder va al correo de avisos. Ajustes > Reservaciones en línea > "Comprobante por correo al cliente": interruptor, saludo (después de "Hola Mariana,"), nota y "Mandarme un ejemplo" (llega al correo de avisos). `citasConfig.correoCliente`; si dejan el texto de siempre se guarda vacío.
+- (15 dic) El detalle de la cita muestra "Correo" (leído de `notificaciones_cita` tipo `comprobante_correo`) con si el comprobante se envió, no salió o está por mandar; en citas en línea desde que existe el campo sin correo dice "No dejó correo".
+- (15 dic) **Correo de cambio y de cancelación** al cliente que dejó correo (si el comprobante por correo está activo): al cambiar el día u hora (desde la app o el cliente) sale "Tu cita cambió" con lo de antes tachado; al cancelar, "Tu cita se canceló" con "Reservar otra vez". Tipos `correo_cambio` y `correo_cancelada` en `notificaciones_cita` (`encolarCorreoCambio`; `mensaje` guarda el día y hora de antes). El detalle de la cita muestra el último correo. Al negocio ahora también le llegan (WhatsApp y correo) los cambios y cancelaciones que hace el cliente (`cita_modificada`, `cita_cancelada`). Cambiar horario con la misma persona conserva "Cualquiera disponible".
+- Recordatorios automáticos al cliente por WhatsApp: se platicó usar la API de Meta (de pago). Pendiente, ella dijo "eso luego".
+
+## Agenda nueva, igual que Gestaly (14 dic 2026)
+
+- Citas y agenda se copió de Gestaly (`quantumstudiodata/gestaly-app`, `src/app/(sistema)/(app)/citas`): `Agenda.tsx` (Día, Semana y Mes; abre en Mes; la lista del día "En vivo" a la derecha en computadora y abajo en celular), `MenuBloqueo.tsx` (un solo botón Nuevo: Nueva cita, Bloquear unas horas, Hoy descanso, Vacaciones, Ver mis bloqueos, Compartir enlace). Tocar una hora vacía abre opciones (Nueva cita a esa hora, bloquear media hora o una hora). Estilos `.am-*` y `.mb-*` al final de `globals.css` (sin bordes punteados).
+- `PantallaCitas.tsx` ya solo guarda piezas compartidas (DetalleCita, Chip, Compartir, Flotante, editores de horario). Los enlaces viejos `?vista=lista|linea|calendario` abren Día.
+- NUEVO: citas creadas en las últimas 48 h por otra persona o por el cliente, hasta que quien ve la agenda la abre (`marcarVista`, tabla `citas_vistas`). Se actualiza sola con `useVivo` (cada 15 s) y avisa arriba con "Ver".
+- No se copió: Reseñas de Gestaly (usa columnas que Crabs no tiene), "Pedir reseña" del plan Agenda ni los atajos del editor de horario.
+
+## Modificar una venta después del corte (15 dic 2026)
+
+- Ya se puede cambiar cómo se pagó una venta aunque su corte esté cerrado (Modificar venta). El efectivo que cambia se aparta con lo del negocio de ese mismo corte: sube o baja "Para depositar" y la caja sigue cuadrando ("Debía quedar" no cambia). Nada se mueve de día.
+- Con la caja cerrada y cambio de efectivo, solo se cambia la forma de pago (precio y persona en otro guardado). Bloquea si el corte no lleva la cuenta del negocio (`acumulado`), si al bajar el efectivo ya se depositó lo de ese corte o si no se apartó tanto efectivo (`puedeCambiarEfectivo` en `lib/duena.ts`). `negocio_duena.en_caja` del acumulado sube o baja igual.
+- El detalle del corte lo muestra en "Correcciones después del corte" (venta antes tachada y ahora, más "Para depositar al negocio" antes y ahora), con `detalle.efectivoCorte`, `negocioAntes`, `negocioAhora` en el historial.
+- Caso real: venta del lunes de $220 que fue $200 efectivo + $20 transferencia; el corte C-000026 pasa a $1,210 para depositar.
+- Al guardar sale el aviso "Venta CRB-… modificada" (con lo de antes y ahora por depositar si cambió el efectivo). Si los pagos no suman lo de la venta, sale en ámbar "Faltan/Sobran $X. Así no se puede guardar" y el botón dice "Revisa los pagos" (apagado). Causa real del 15 dic: puso $200 en vez de $220.
+- 15 dic: en producción Madeleine cambió por error CRB-000125, que ya era efectivo ($1,010 → $990). La Titular dice que al regresarla no se guarda y no sale mensaje; no se pudo reproducir localmente (allá sí guarda). Pendiente confirmar con el aviso nuevo.
+- **Deshacer anulación de un depósito** (`restaurarDeposito` en `caja/actions.ts`; antes se llamaba "Volver a contar", le pareció confuso): en Movimientos, el depósito anulado tiene "Deshacer anulación" con motivo. No toca el anulado: crea uno nuevo con el mismo monto, fecha y persona (historial `depositoRestaurado`). Solo si lo pendiente alcanza; si al anularlo una parte regresó a una caja que sigue abierta, pide registrarlo otra vez. El nuevo dice "Anulación deshecha" con quién anuló y quién la deshizo. Anular o deshacer actualiza solo el corte, Movimientos e Inicio (todo sale de `cuentaDuena`).
+- Detalle del corte (15 dic): "Correcciones después del corte" agrupa por venta (folio una vez, qué se vendió y debajo cada cambio: antes tachado, ahora, "Para depositar ~~antes~~ ahora", y motivo + quién + cuándo en una línea chica; `grupo` en `datos.ts`, `gruposCorr` en `HistorialCortes.tsx`). "2. Cómo se repartió" tiene columna Vendió y renglón Total (opción D).
+- **"Falta cobrar" en Inicio** (`pendientes.ts`): si la cita se cobró aparte desde Cobro, se oculta sola cuando hay una venta pagada del mismo día, misma persona y mismo total sin cita ligada. Si no coincide, "Ya se cobró" muestra las ventas sueltas de ese día de esa persona y liga la elegida (`ligarVentaCita` en `citas/actions.ts`, no cambia la venta ni el dinero).
+
+## Promociones y citas (15 dic 2026)
+
+- La fecha de una promoción (desde/hasta) cuenta desde el **día en que se reserva**: si estaba vigente ese día se respeta aunque la cita caiga después de que termine. Días de la semana y horario siguen contando con los de la cita (`Momento.reserva` en `lib/promociones.ts`, `serviciosDeCita`).
+- Al **cobrar una cita**, Cobro usa el día en que se creó la cita (`reserva`), respeta el descuento que se le guardó (`conPromosDeCita`) y, si se reservó en línea, acepta promociones "en línea" además de las de cobro (canal `ambos`). Caso real: A-00004 de Carlos Vargas (Paquete deluxe, guardada en $600) se cobra con la promoción porque reservó antes del 15 dic.
+
+## Ajustes como en Gestaly (16 dic 2026)
+
+- En celular el menú de Ajustes es una fila que se desliza, con nombres cortos ("Negocio" para Configuración del negocio) y la pestaña elegida en negro; se centra sola (`NavAjustes.tsx`, `.aj-corto`/`.aj-largo`).
+- Usuarios se queda como pestaña propia (ella no quiso moverlo a Configuración del negocio como en Gestaly).
 
 ## Último cambio (30 nov 2026)
 

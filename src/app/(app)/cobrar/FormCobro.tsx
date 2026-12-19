@@ -9,7 +9,7 @@ import { Selector } from "@/components/ui";
 import { formatoDinero, leerPesos } from "@/lib/money";
 import { registrarVenta, type CobroQrAbierto, type EstadoCobro } from "./actions";
 import { CobroQR, TarjetasQr } from "./CobroQR";
-import { aplicarPromos, descuentoDe, momentoEn, participa, vigente, type Promo } from "@/lib/promociones";
+import { aplicarPromos, conPromosDeCita, descuentoDe, momentoEn, participa, vigente, type Promo } from "@/lib/promociones";
 
 type Servicio = { id: string; nombre: string; duracionMin: number; precio: number; categoria: string };
 type Persona = { id: string; nombre: string; avatar: string };
@@ -24,7 +24,8 @@ const iconoMetodo = (m: Metodo) => (m.esEfectivo ? "efectivo" : /tarjeta/i.test(
 export function FormCobro(p: {
   servicios: Servicio[]; equipo: Persona[]; metodos: Metodo[]; yo: string; puedeOtros: boolean; limiteDescuento: number;
   usa: { propinas: boolean; descuentos: boolean; dividir: boolean }; promos?: Promo[]; zona?: string;
-  desdeCita?: { id: string; folio: string; cliente: string; barberoId: string; servicioIds: string[]; pagado?: number } | null;
+  desdeCita?: { id: string; folio: string; cliente: string; barberoId: string; servicioIds: string[]; pagado?: number;
+    reserva?: string; enLinea?: boolean; promos?: { servicioId: string; descuento: number; promocionId: string | null; nombre: string }[] } | null;
   /** El negocio puede cobrar con QR (Stripe conectado). */
   qr?: boolean;
   /** Cuenta propia para transferencias: se muestra al elegir Transferencia. */
@@ -143,11 +144,14 @@ export function FormCobro(p: {
   const detalleVenta = `${conServicio.map((l) => l.s.nombre).join(", ")}${conServicio[0] ? ` con ${(p.equipo.find((e) => e.id === conServicio[0].barberoId)?.nombre ?? "").split(" ")[0]}` : ""}`;
   const lista = conServicio.reduce((a, l) => a + l.s.precio * l.cantidad, 0);
   // Promociones: cada unidad cuenta como un servicio; el servidor vuelve a calcular todo al cobrar.
-  const momento = momentoEn(p.zona ?? "America/Monterrey");
+  // Una cita respeta las promociones vigentes el día en que se reservó y el descuento que se le guardó.
+  const momento = { ...momentoEn(p.zona ?? "America/Monterrey"), reserva: cita?.reserva };
   const unidades = conServicio.flatMap((l) => Array.from({ length: l.cantidad }, () => ({ key: l.key, servicioId: l.servicioId, categoria: l.s.categoria, precio: l.s.precio })));
-  const ap = aplicarPromos(promos, unidades, momento, codigo);
+  const calculadas = aplicarPromos(promos, unidades, momento, codigo, cita?.enLinea ? "ambos" : "cobro");
+  const ap = cita?.promos?.length ? conPromosDeCita(calculadas, unidades, cita.promos) : calculadas;
   const promoPorKey = (key: string) => unidades.reduce((a, u, i) => a + (u.key === key ? ap.porLinea[i]?.descuento ?? 0 : 0), 0);
-  const nombrePromoKey = (key: string) => { const i = unidades.findIndex((u, k) => u.key === key && ap.porLinea[k]); return i < 0 ? "" : promos.find((x) => x.id === ap.porLinea[i]!.promocionId)?.nombre ?? ""; };
+  const nombrePromo = (id: string) => promos.find((x) => x.id === id)?.nombre ?? cita?.promos?.find((x) => x.promocionId === id)?.nombre ?? "";
+  const nombrePromoKey = (key: string) => { const i = unidades.findIndex((u, k) => u.key === key && ap.porLinea[k]); return i < 0 ? "" : nombrePromo(ap.porLinea[i]!.promocionId); };
   const descPromo = ap.porLinea.reduce((a, r) => a + (r?.descuento ?? 0), 0);
   const subtotal = lista - descPromo;
   const hayCodigos = promos.some((x) => x.aplicacion === "codigo" && vigente(x, momento));

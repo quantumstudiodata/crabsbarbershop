@@ -6,7 +6,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Icono } from "@/components/Icono";
 import { prepararPagoReserva } from "../actions";
 
-type Datos = { servicioIds: string[]; persona: string | null; fecha: string; minuto: number; nombre: string; telefono: string; notas: string; sitio?: string };
+type Datos = { servicioIds: string[]; persona: string | null; fecha: string; minuto: number; nombre: string; telefono: string; correo?: string; notas: string; sitio?: string };
 type Props = {
   slug: string; enLinea: { llave: string; cuenta: string }; monto: number; forma: "anticipo" | "total"; apartarMin: number; datos: Datos;
   barra: { t: React.ReactNode; s: string }; atras: () => void;

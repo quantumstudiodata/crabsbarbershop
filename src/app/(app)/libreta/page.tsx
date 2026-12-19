@@ -224,7 +224,10 @@ async function Barberos({ barberiaId, anio, zona }: { barberiaId: string; anio: 
 async function LoDuena({ barberiaId, mes, zona, nombreMes }: { barberiaId: string; mes: string; zona: string; nombreMes: string }) {
   const c = await cuentaDuena(barberiaId);
   const hoy = fechaLocal(new Date(), zona);
-  const delMes = c.depositos.filter((d) => fechaLocal(d.creadoEn, zona).startsWith(mes));
+  const enMes = c.depositos.filter((d) => fechaLocal(d.creadoEn, zona).startsWith(mes));
+  const delMes = enMes.filter((d) => d.tipo === "deposito");
+  // Lo que bajó lo pendiente sin depósito: pagos al equipo con ese dinero y lo que Titular dio por saldado.
+  const sinDeposito = enMes.filter((d) => d.tipo !== "deposito").reduce((a, d) => a + d.monto, 0);
   if (!c.partes.length && !delMes.length) return null;
   const ids = [...new Set([...c.pendientes, ...delMes.flatMap((d) => d.cubre)].map((x) => x.turnoId).filter((x): x is string => !!x))];
   const turnos = ids.length ? await db.select({ id: schema.turnosCaja.id, fecha: schema.turnosCaja.fechaOperativa }).from(schema.turnosCaja)
@@ -241,6 +244,7 @@ async function LoDuena({ barberiaId, mes, zona, nombreMes }: { barberiaId: strin
       <div className="entre"><span className="lab">Lo del negocio</span>{c.saldo > 0 && primero && <span className="muted chico-t">{desdeElDia(primero, hoy).replace(/^./, (x) => x.toUpperCase())}</span>}</div>
       <div className="lb-duena-r"><span>Pendiente de depositar</span><b className={`num ${c.saldo > 0 ? "lb-duena-pend" : ""}`}>{$(c.saldo)}</b></div>
       <div className="lb-duena-r"><span>Depositado en {nombreMes}</span><b className="num">{$(delMes.reduce((a, d) => a + d.monto, 0))}</b></div>
+      {sinDeposito > 0 && <div className="lb-duena-r"><span>Saldado sin depósito en {nombreMes}</span><b className="num">{$(sinDeposito)}</b></div>}
       {delMes.length > 0 && (
         <div className="lb-duena-l">
           {[...delMes].reverse().map((d) => (

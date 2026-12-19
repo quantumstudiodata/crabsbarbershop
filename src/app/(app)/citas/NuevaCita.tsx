@@ -92,7 +92,7 @@ export function NuevaCita({ equipo, servicios, dia, hoy, horario, cerrados, cerr
   const total = sel.reduce((a, s) => a + s.precio, 0);
   const duracion = sel.reduce((a, s) => a + s.duracionMin, 0);
   const cats = [...new Set(servicios.map((s) => s.categoria))];
-  const quien = persona ? primer(equipo.find((e) => e.id === persona)?.nombre ?? "") : "Quien esté libre";
+  const quien = persona ? primer(equipo.find((e) => e.id === persona)?.nombre ?? "") : "Cualquiera disponible";
   const cuandoCorto = minuto === null ? "" : `${DIAS[dow(fecha)]} ${Number(fecha.slice(8))}, ${aHora(minuto)}`;
   const cuando = minuto === null ? "" : `${DIAS_L[dow(fecha)]} ${Number(fecha.slice(8))}, ${aHora(minuto)} a ${aHora(minuto + duracion)}`;
 
@@ -112,7 +112,7 @@ export function NuevaCita({ equipo, servicios, dia, hoy, horario, cerrados, cerr
     const url = listo.enlace ? `${window.location.origin}${listo.enlace}` : "";
     const hora = minuto === null ? "" : aHora(minuto);
     const servicioTxt = lista([...new Set(sel.map((s) => s.nombre))].map((n) => { const k = sel.filter((s) => s.nombre === n).length; return k > 1 ? `${n} x${k}` : n; }));
-    const con = listo.con || quien;
+    const con = persona ? listo.con || quien : "cualquiera disponible";
     const msg = `Tu cita en ${listo.negocio} quedó agendada para el ${DIAS_L[dow(fecha)].toLowerCase()} ${Number(fecha.slice(8))} a las ${hora} con ${con}. ${servicioTxt}, ${formatoDinero(listo.total ?? total)}.${url ? ` Consulta, cambia o cancela tu cita aquí: ${url}` : ""}`;
     const d = tel.replace(/\D/g, "");
     const wa = `https://wa.me/${d.length === 10 ? `52${d}` : d}?text=${encodeURIComponent(msg)}`;
@@ -191,8 +191,8 @@ export function NuevaCita({ equipo, servicios, dia, hoy, horario, cerrados, cerr
             <>
               <div className="nc-campo"><span>Quién atiende</span>
                 <div className="nc-seg" role="radiogroup" aria-label="Quién atiende">
-                  {[{ id: "", nombre: "Cualquiera" }, ...equipo].map((e) => (
-                    <button type="button" key={e.id} role="radio" aria-checked={persona === e.id} className={persona === e.id ? "on" : ""} onClick={() => setPersona(e.id)}>{primer(e.nombre)}</button>
+                  {[{ id: "", nombre: "Cualquiera disponible" }, ...equipo].map((e) => (
+                    <button type="button" key={e.id} role="radio" aria-checked={persona === e.id} className={persona === e.id ? "on" : ""} onClick={() => setPersona(e.id)}>{e.id ? primer(e.nombre) : e.nombre}</button>
                   ))}
                 </div>
               </div>
@@ -218,7 +218,7 @@ export function NuevaCita({ equipo, servicios, dia, hoy, horario, cerrados, cerr
                     )}
                     <div className="nc-horas">{(grupos.find((g) => g.k === tramoV)?.xs ?? []).map((x) => <button type="button" key={x.minuto} className={minuto === x.minuto ? "on" : ""} aria-pressed={minuto === x.minuto} onClick={() => setMinuto(x.minuto)}>{aHora(x.minuto)}</button>)}</div>
                   </>}
-                {!persona && <small className="muted">Con Cualquiera se asigna a quien esté libre a esa hora.</small>}
+                {!persona && <small className="muted">Se asigna a quien tenga lugar a esa hora.</small>}
               </div>
             </>
           )}

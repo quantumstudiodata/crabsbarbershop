@@ -9,6 +9,7 @@ import { cargoEnLinea } from "@/lib/cargo";
 import { formatoDinero } from "@/lib/money";
 import { Cangrejo } from "./Cangrejo";
 import { Inicio, type DatosInicio } from "./Inicio";
+import { avisarCita } from "./Pixel";
 import { PagoTarjeta } from "./PagoReserva";
 import { cotizar, diasPublicos, horariosPublicos, reservar } from "../actions";
 
@@ -56,6 +57,7 @@ export function Reservar(p: {
   inicio?: DatosInicio;
   servicioInicial?: string; // viene de la carta compartida: empieza con ese servicio elegido
   abrirCarta?: boolean; // enlace de "Servicios y precios": la carta se abre sola
+  correo?: boolean; // el negocio manda el comprobante por correo a quien lo deje
 }) {
   const router = useRouter();
   const [paso, setPaso] = useState(0);
@@ -94,6 +96,7 @@ export function Reservar(p: {
   const [minuto, setMinuto] = useState<number | null>(null);
   const [nombre, setNombre] = useState("");
   const [tel, setTel] = useState("");
+  const [correo, setCorreo] = useState("");
   const [notas, setNotas] = useState("");
   const [sitio, setSitio] = useState("");
   const [cot, setCot] = useState<{ filas: { nombre: string; precio: number; descuento: number }[]; total: number; duracion: number } | null>(null);
@@ -163,7 +166,7 @@ export function Reservar(p: {
   const saltaBarbero = (p.opciones.cualquiera ? 1 : 0) + (p.opciones.elegir ? p.equipo.length : 0) <= 1;
   const empezar = () => { setEnInicio(false); setPaso(0); setDir(1); window.scrollTo({ top: 0 }); };
   const ir = (n: number) => { const m = n === 1 && saltaBarbero ? (n > paso ? 2 : 0) : n; setError(null); setDir(m > paso ? 1 : -1); setPaso(m); window.scrollTo({ top: 0, behavior: "smooth" }); };
-  const listo = [svc.length > 0, true, !!fecha, minuto !== null, nombre.trim().length > 1 && tel.replace(/\D/g, "").length >= 10, true][paso];
+  const listo = [svc.length > 0, true, !!fecha, minuto !== null, nombre.trim().length > 1 && tel.replace(/\D/g, "").length >= 10 && (!correo.trim() || /^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(correo.trim())), true][paso];
   const avanzar = (n: number) => setTimeout(() => ir(n), 220);
   const tocar = (id: string) => {
     if (!p.opciones.varios) { setSvc([id]); setTimeout(() => ir(1), 180); return; }
@@ -172,8 +175,9 @@ export function Reservar(p: {
   const mas = (id: string) => setSvc((xs) => (xs.length >= 6 ? xs : [...xs, id]));
   const menos = (id: string) => setSvc((xs) => { const i = xs.lastIndexOf(id); return i < 0 ? xs : [...xs.slice(0, i), ...xs.slice(i + 1)]; });
   const confirmar = () => iniciar(async () => {
-    const r = await reservar(p.slug, { servicioIds: svc, persona, fecha: fecha!, minuto: minuto!, nombre, telefono: tel, notas, sitio, transferencia: forma === "transferencia" });
+    const r = await reservar(p.slug, { servicioIds: svc, persona, fecha: fecha!, minuto: minuto!, nombre, telefono: tel, correo, notas, sitio, transferencia: forma === "transferencia" });
     if (r.error) { setError(r.error); if (r.error.includes("ocup")) { setMinuto(null); ir(3); } return; }
+    avisarCita();
     router.push(`/reservar/${p.slug}/cita/${r.token}`);
   });
 
@@ -186,7 +190,7 @@ export function Reservar(p: {
   const tramoV = grupos.some((g) => g.k === tramo) ? tramo : grupos.find((g) => minuto !== null && g.xs.includes(minuto))?.k ?? grupos[0]?.k;
   const mesVisible = fecha ? MESES[Number(fecha.slice(5, 7)) - 1] : MESES[Number(p.hoy.slice(5, 7)) - 1];
   const cuando = fecha && minuto !== null ? `${DIAS[dow(fecha)]} ${Number(fecha.slice(8))}, ${aHora(minuto)}` : "";
-  const personas = [...(p.opciones.cualquiera ? [{ id: "", nombre: "Quien esté libre", avatar: "" }] : []), ...(p.opciones.elegir ? p.equipo : [])];
+  const personas = [...(p.opciones.cualquiera ? [{ id: "", nombre: "Cualquiera disponible", avatar: "" }] : []), ...(p.opciones.elegir ? p.equipo : [])];
   const visibles = cat ? p.servicios.filter((s) => s.categoria === cat) : p.servicios;
   const anticipa = p.pago.modo === "anticipo_fijo" || p.pago.modo === "anticipo_pct";
   // La transferencia se ofrece siempre que el negocio tenga cuenta registrada, sin importar qué tan pronto sea la cita.
@@ -206,14 +210,14 @@ export function Reservar(p: {
     : paso === 5 && conTarjeta ? { t: <Monto valor={conCargo} />, s: forma === "anticipo" ? "Anticipo, el resto en el negocio" : "Pagas ahora con tarjeta" }
       : paso === 5 && forma === "transferencia" ? { t: <Monto valor={porTransferir} />, s: anticipa ? "Anticipo por transferencia" : "Por transferencia" }
       : paso === 5 ? { t: <Monto valor={total} />, s: "Pagas en el negocio" }
-        : { t: cuando || <Monto valor={total} />, s: cuando ? `${quien ? `con ${quien.nombre}` : "con quien esté libre"}, ${formatoDinero(total)}` : `${nombres(elegidos)}, ${duracion} min` };
+        : { t: cuando || <Monto valor={total} />, s: cuando ? `${quien ? `con ${quien.nombre}` : "con cualquiera disponible"}, ${formatoDinero(total)}` : `${nombres(elegidos)}, ${duracion} min` };
   const boton = paso < 5
     ? <button type="button" className="fx-go" disabled={!listo} onClick={() => ir(paso + 1)}>{(paso === 0 || paso === 3) && <Cangrejo />}Continuar<Icono n="derecha" /></button>
     : <button type="button" className="fx-go" disabled={pend} onClick={confirmar}>{pend ? "Reservando…" : "Reservar"}<Icono n="derecha" /></button>;
 
   const resumen = [
     { k: 0, t: "Servicios", v: svc.length ? nombres(elegidos) : "" },
-    ...(saltaBarbero ? [] : [{ k: 1, t: "Barbero", v: paso > 1 ? (quien ? quien.nombre : "Quien esté libre") : "" }]),
+    ...(saltaBarbero ? [] : [{ k: 1, t: "Barbero", v: paso > 1 ? (quien ? quien.nombre : "Cualquiera disponible") : "" }]),
     { k: 2, t: "Cuándo", v: cuando },
     { k: 4, t: "A nombre de", v: paso > 4 ? nombre : "" },
   ];
@@ -291,14 +295,14 @@ export function Reservar(p: {
 
           {paso === 1 && (
             <>
-              <h1 className="fx-h">¿Quién te atiende?<small>Elige a alguien o a quien esté libre</small></h1>
+              <h1 className="fx-h">¿Quién te atiende?<small>Elige a alguien o a cualquiera disponible</small></h1>
               <div className="fx-barberos" role="radiogroup" aria-label="Quién te atiende"><Cangrejo />
                 {personas.map((e, i) => {
                   const on = (persona ?? "") === e.id;
                   return (
                     <button type="button" key={e.id || "libre"} role="radio" aria-checked={on} className={`fx-bb ${on ? "on" : ""}`} style={{ ["--i" as string]: i }} onClick={() => { setPersona(e.id || null); setMinuto(null); avanzar(2); }}>
                       {e.id ? <Avatar avatar={e.avatar} nombre={e.nombre} t={52} /> : <span className="fx-libre"><Icono n="clientes" /></span>}
-                      <span><b>{e.id ? e.nombre : "Quien esté libre"}</b><small>{e.id ? "Barbero" : "El primero disponible"}</small></span>
+                      <span><b>{e.id ? e.nombre : "Cualquiera disponible"}</b><small>{e.id ? "Barbero" : "Sin preferencia"}</small></span>
                       <Icono n="derecha" />
                     </button>
                   );
@@ -347,12 +351,14 @@ export function Reservar(p: {
 
           {paso === 4 && (
             <>
-              <h1 className="fx-h">¿A nombre de quién?<small>Te mandamos tu comprobante por WhatsApp. No necesitas cuenta.</small></h1>
+              <h1 className="fx-h">¿A nombre de quién?<small>{p.correo ? "No necesitas cuenta. Si dejas tu correo, te mandamos tu comprobante." : "No necesitas cuenta."}</small></h1>
               <div className="fx-campos"><Cangrejo />
                 <label className="fx-campo"><span>Nombre</span><input value={nombre} onChange={(e) => setNombre(e.target.value)} autoComplete="name" maxLength={80} placeholder="Tu nombre" autoFocus /></label>
                 <label className="fx-campo"><span>WhatsApp</span><input type="tel" inputMode="tel" value={tel} onChange={(e) => setTel(e.target.value)} autoComplete="tel" placeholder="10 dígitos" /></label>
+                {p.correo && <label className="fx-campo fx-ancho"><span>Correo</span><input type="email" inputMode="email" value={correo} onChange={(e) => setCorreo(e.target.value)} autoComplete="email" maxLength={160} placeholder="Opcional, para mandarte tu comprobante" /></label>}
                 <label className="fx-campo fx-ancho"><span>Algo que debamos saber</span><input value={notas} onChange={(e) => setNotas(e.target.value)} maxLength={300} placeholder="Opcional" /></label>
               </div>
+              {correo.trim().length > 3 && !/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(correo.trim()) && <p className="fx-nota">Revisa tu correo o déjalo vacío.</p>}
               <input className="rv-trampa" tabIndex={-1} autoComplete="off" value={sitio} onChange={(e) => setSitio(e.target.value)} aria-hidden="true" />
             </>
           )}
@@ -362,7 +368,7 @@ export function Reservar(p: {
               <h1 className="fx-h">Confirma tu cita</h1>
               <div className="fx-when"><Cangrejo />
                 <span className="fx-when-d"><small>{DIAS[dow(fecha)]}</small><b>{Number(fecha.slice(8))}</b></span>
-                <span className="fx-when-t"><b>{aHora(minuto)} a {aHora(minuto + (cot?.duracion ?? duracion))}</b><small>{DIAS_L[dow(fecha)]} {Number(fecha.slice(8))} de {MESES[Number(fecha.slice(5, 7)) - 1]}, {quien ? `con ${quien.nombre}` : "con quien esté libre"}</small></span>
+                <span className="fx-when-t"><b>{aHora(minuto)} a {aHora(minuto + (cot?.duracion ?? duracion))}</b><small>{DIAS_L[dow(fecha)]} {Number(fecha.slice(8))} de {MESES[Number(fecha.slice(5, 7)) - 1]}, {quien ? `con ${quien.nombre}` : "con cualquiera disponible"}</small></span>
                 <button type="button" onClick={() => ir(2)}>Cambiar</button>
               </div>
               <div className="fx-tk">
@@ -391,9 +397,9 @@ export function Reservar(p: {
 
         {paso === 5 && conTarjeta && p.enLinea && fecha && minuto !== null ? (
           <PagoTarjeta slug={p.slug} enLinea={p.enLinea} monto={conCargo} forma={forma === "anticipo" ? "anticipo" : "total"} apartarMin={p.pago.apartarMin}
-            datos={{ servicioIds: svc, persona, fecha, minuto, nombre, telefono: tel, notas, sitio }}
+            datos={{ servicioIds: svc, persona, fecha, minuto, nombre, telefono: tel, correo, notas, sitio }}
             barra={barra} atras={() => ir(4)}
-            alConfirmar={(token) => router.push(`/reservar/${p.slug}/cita/${token}`)}
+            alConfirmar={(token) => { avisarCita(); router.push(`/reservar/${p.slug}/cita/${token}`); }}
             alOcupado={() => { setMinuto(null); ir(3); }} />
         ) : (
           <footer className="fx-barra">

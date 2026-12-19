@@ -239,6 +239,27 @@
       "when": 1795276108378,
       "tag": "0033_movimientos_pendientes",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1797106047090,
+      "tag": "0034_resenas_pagina",
+      "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1797106753368,
+      "tag": "0035_resenas_calificacion",
+      "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1797211623094,
+      "tag": "0036_citas_vistas",
+      "breakpoints": true
     }
   ]
 }

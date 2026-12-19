@@ -59,7 +59,7 @@ export default async function Pagos({ searchParams }: { searchParams: Promise<{ 
     const anulado = /\(anulado: ([^;)]*)/.exec(original)?.[1];
     const nota = original.replace(/\s*\(anulado: [^)]*\)/, "");
     const i = nota.indexOf(": ");
-    const forma = i > 0 ? nota.slice(0, i) : /^(Efectivo|Transferencia|Otro)/.test(nota) ? nota : "";
+    const forma = (i > 0 ? nota.slice(0, i) : /^(Efectivo|Transferencia|Otro)/.test(nota) ? nota : "").replace(/^Dinero del negocio$/, "Dinero del fondo");
     let detalle = i > 0 ? nota.slice(i + 2) : forma ? "" : nota;
     const auto = /^(Pago|Renta) automátic[oa]/.test(detalle);
     if (auto) detalle = detalle.replace(/^(Pago|Renta) automátic[oa]\s*/, "").replace(/^del /, "Periodo del ");

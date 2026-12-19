@@ -1,24 +1,26 @@
 "use client";
 
 import Link from "next/link";
-import { Vacio } from "@/components/Vacio";
-import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { Avatar } from "@/components/Avatar";
 import { Fl, Icono } from "@/components/Icono";
-import { Interruptor, Modal, Selector } from "@/components/ui";
-import { aHora, aMin, type Horario } from "@/lib/agenda";
+import { Modal, Selector } from "@/components/ui";
+import { aHora, type Horario } from "@/lib/agenda";
 import { formatoDinero } from "@/lib/money";
 import {
-  agendarCita, bloquearHorario, cambiarEstadoCita, horariosCita, cancelarCita, guardarHorarioPersona, guardarRotacion, horariosAgenda, quitarBloqueo, quitarRotacion, reprogramarCita, type Res,
+  agendarCita, cambiarEstadoCita, horariosCita, cancelarCita, guardarHorarioPersona, guardarRotacion, horariosAgenda, quitarRotacion, reprogramarCita, type Res,
 } from "./actions";
-import { NuevaCita } from "./NuevaCita";
+import { NuevoBloqueo } from "./MenuBloqueo";
+export { NuevoBloqueo };
 import { CampoFecha, CampoHora } from "@/components/Calendario";
 
 export type CitaVista = {
   id: string; folio: string; cliente: string; telefono: string; barberoId: string; barbero: string; indiferente: boolean;
   fecha: string; hora: string; horaFin: string; inicioMs: number; duracion: number; servicios: string[]; total: number;
   pagado: number | null; metodo: string | null; estadoPago: string | null; estado: string; observaciones: string; origen: string; creada: string; ventaId: string | null;
+  /** Llegó hace poco, la registró otra persona (o el cliente en línea) y quien ve la agenda aún no la abre. */ nueva: boolean;
+  /** Correo que dejó el cliente al reservar en línea y si ya se le mandó el comprobante ("sin": reservó en línea y no lo dejó). */
+  correo?: { direccion: string; aviso?: "comprobante" | "cambio" | "cancelacion"; estado: "enviado" | "pendiente" | "omitido" | "fallo" | "sin"; enviado?: string };
 };
 export type Bloqueo = { id: string; personaId: string; persona: string; fecha: string; desde: string; hasta: string; motivo: string };
 export type Persona = { id: string; nombre: string; avatar: string; horario: Horario | null };
@@ -26,290 +28,21 @@ type Servicio = { id: string; nombre: string; categoria: string; precio: number;
 export type Rot = { persona1: string; persona2: string; dia1: number; dia2: number; semanaInicio: string; activo: boolean; estaSemana: { dia: number; persona: string }[] };
 
 const ESTADO: Record<string, string> = { apartada: "Apartada", en_espera: "En espera", llego: "Llegó", en_atencion: "En atención", completada: "Completada", no_asistio: "No asistió", cancelada: "Cancelada" };
-const PAGO: Record<string, string> = { sin_pago: "Sin pago", anticipo: "Anticipo", pagada: "Pagada", transferencia: "Transferencia por confirmar" };
 const DIAS = ["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"];
 const DIAS_L = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
 const MESES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
 const ORDEN = [1, 2, 3, 4, 5, 6, 0];
 const primer = (n: string) => n.split(" ")[0];
-const sumar = (f: string, n: number) => { const d = new Date(`${f}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 const lunesDe = (f: string) => { const d = new Date(`${f}T12:00:00Z`); d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7)); return d.toISOString().slice(0, 10); };
 const dow = (f: string) => new Date(`${f}T12:00:00Z`).getUTCDay();
 const fechaTxt = (f: string) => `${DIAS_L[dow(f)]} ${Number(f.slice(8))} de ${["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"][Number(f.slice(5, 7)) - 1]}`;
 const activa = (e: string) => ["apartada", "en_espera", "llego", "en_atencion"].includes(e);
 
-export function PantallaCitas(p: {
-  abrirNueva?: boolean; abrirCompartir?: boolean; porDefecto: "linea" | "semana";
-  zona: string; hoy: string; dia: string; vista: "linea" | "lista" | "calendario" | "semana" | "horarios"; persona: string; citas: CitaVista[]; ahora: number;
-  equipo: Persona[]; servicios: Servicio[]; horarioNegocio: Horario; cerrados: string[]; conteo: Record<string, number>;
-  rotacion: Rot | null; bloqueos: Bloqueo[];
-  enlace: string | null; puede: { modificar: boolean; cancelar: boolean; pagos: boolean; horarios: boolean; cobrar: boolean };
-}) {
-  const router = useRouter();
-  const [ver, setVer] = useState<CitaVista | null>(null);
-  const [agendar, setAgendar] = useState<false | { minuto?: number }>(p.abrirNueva && p.puede.modificar ? {} : false);
-  const [bloquear, setBloquear] = useState(false);
-  const [aviso, setAviso] = useState<Res>({});
-  const url = (x: Partial<{ dia: string; vista: string; persona: string }>) => {
-    const u = new URLSearchParams();
-    const d = x.dia ?? p.dia, v = x.vista ?? p.vista, pe = x.persona ?? p.persona;
-    if (d !== p.hoy) u.set("dia", d);
-    if (v !== p.porDefecto) u.set("vista", v);
-    if (pe) u.set("persona", pe);
-    const t = u.toString();
-    return `/citas${t ? `?${t}` : ""}`;
-  };
-  const citas = p.citas.filter((c) => !p.persona || c.barberoId === p.persona);
-  const lunes = lunesDe(p.dia);
-  const semana = Array.from({ length: 7 }, (_, i) => sumar(lunes, i));
-
-  const [compartir, setCompartir] = useState(!!p.abrirCompartir && !!p.enlace);
-  const [verVista, setVerVista] = useState(false);
-  const vistas = ([["linea", "Línea del tiempo", "reloj"], ["lista", "Lista", "lista"], ["calendario", "Día por persona", "persona"], ["semana", "Semana", "calendario"]] as [string, string, string][]);
-  const actual = vistas.find(([k]) => k === p.vista) ?? vistas[0];
-  const MES = (f: string) => ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"][Number(f.slice(5, 7)) - 1];
-  const domingo = semana[6];
-  const etiquetaSemana = lunes.slice(5, 7) === domingo.slice(5, 7) ? `${Number(lunes.slice(8))} al ${Number(domingo.slice(8))} de ${MES(lunes)}` : `${Number(lunes.slice(8))} de ${MES(lunes)} al ${Number(domingo.slice(8))} de ${MES(domingo)}`;
-  const enSemana = p.vista === "semana";
-
-  return (
-    <>
-      <div className="entre cab-citas">
-        <div>
-          <h1 className="titulo">Citas y agenda</h1>
-          <p className="sub">{p.dia === p.hoy ? "Hoy, " : ""}{fechaTxt(p.dia)}</p>
-        </div>
-        <div className="fila acc-citas">
-          {p.enlace && (
-            <div className="ag-pop-w">
-              <button type="button" className="ag-bt" aria-expanded={compartir} onClick={() => setCompartir(!compartir)}><Icono n="enviar" /><span>Compartir reservaciones</span></button>
-              {compartir && <Compartir enlace={p.enlace} cerrar={() => setCompartir(false)} />}
-            </div>
-          )}
-          {p.puede.modificar && p.vista !== "linea" && <button type="button" className="ag-bt pri" onClick={() => setAgendar({})}><Icono n="mas" /><span>Nueva cita</span></button>}
-        </div>
-      </div>
-      {aviso.error && <p className="aviso error">{aviso.error}</p>}
-      {aviso.mensaje && !aviso.error && <p className="aviso ok">{aviso.mensaje}</p>}
-
-      <div className="ag-ctl">
-        <div className="fila ag-izq">
-          <div className="ag-pop-w">
-            <button type="button" className="ag-bt" aria-haspopup="menu" aria-expanded={verVista} onClick={() => setVerVista(!verVista)} aria-label={`Vista: ${actual[1]}`}><Icono n={actual[2]} /><span>{actual[1]}</span><Icono n="abajo" /></button>
-            {verVista && (
-              <Flotante cerrar={() => setVerVista(false)} className="ag-menu" rol="menu">
-                {vistas.map(([k, t, ic]) => <Link key={k} href={url({ vista: k })} scroll={false} role="menuitemradio" aria-checked={p.vista === k} className={`it ${p.vista === k ? "on" : ""}`} onClick={() => setVerVista(false)}><Icono n={ic} />{t}{p.vista === k && <Icono n="palomita" />}</Link>)}
-              </Flotante>
-            )}
-          </div>
-          {enSemana && (
-            <div className="ag-nav">
-              <Link href={url({ dia: sumar(p.dia, -7) })} scroll={false} aria-label="Semana anterior"><Icono n="izquierda" /></Link>
-              <Link href={url({ dia: p.hoy })} scroll={false} className="ag-hoy" title="Ir a esta semana">{etiquetaSemana}</Link>
-              <Link href={url({ dia: sumar(p.dia, 7) })} scroll={false} aria-label="Semana siguiente"><Icono n="derecha" /></Link>
-            </div>
-          )}
-        </div>
-        <div className="fila ag-mov solo-movil">
-          {p.enlace && <button type="button" className="ln-ib" aria-label="Compartir reservaciones" aria-expanded={compartir} onMouseDown={(e) => e.stopPropagation()} onClick={() => setCompartir(!compartir)}><Icono n="enviar" /></button>}
-          {p.puede.modificar && p.vista !== "linea" && <button type="button" className="ln-ib pri" onClick={() => setAgendar({})} aria-label="Nueva cita"><Icono n="mas" /></button>}
-        </div>
-        {p.vista !== "horarios" && p.vista !== "linea" && p.equipo.length > 1 && (
-          <Selector className="sel-equipo" etiqueta="Persona" valor={p.persona} onChange={(v) => router.push(url({ persona: v }), { scroll: false })}
-            opciones={[{ valor: "", texto: "Todo el equipo" }, ...p.equipo.map((e) => ({ valor: e.id, texto: primer(e.nombre), icono: <Avatar avatar={e.avatar} nombre={e.nombre} t={18} /> }))]} />
-        )}
-      </div>
-
-      {(p.vista === "lista" || p.vista === "calendario") && (
-        <div className="tira-dias" role="group" aria-label="Días">
-          <Link href={url({ dia: sumar(lunes, -7) })} scroll={false} className="flecha-d" aria-label="Semana anterior"><Icono n="izquierda" /></Link>
-          {semana.map((d) => (
-            <Link key={d} href={url({ dia: d })} scroll={false} className={`dia-t ${d === p.dia ? "on" : ""} ${d === p.hoy ? "hoy" : ""} ${p.cerrados.includes(d) || !p.horarioNegocio[String(dow(d))] ? "cerrado" : ""}`} aria-current={d === p.dia ? "date" : undefined}>
-              <small>{DIAS[dow(d)]}</small><b>{Number(d.slice(8))}</b>{p.conteo[d] ? <i aria-label={`${p.conteo[d]} citas`} /> : <i className="sin" />}
-            </Link>
-          ))}
-          <Link href={url({ dia: sumar(lunes, 7) })} scroll={false} className="flecha-d" aria-label="Semana siguiente"><Icono n="derecha" /></Link>
-        </div>
-      )}
-
-      {p.vista === "linea" && (
-        <VistaLinea citas={citas} bloqueos={p.bloqueos} equipo={p.equipo} persona={p.persona} dia={p.dia} hoy={p.hoy} horario={p.horarioNegocio} cerrados={p.cerrados} ahora={p.ahora}
-          abrir={setVer} url={url} puede={p.puede} agendar={(m) => setAgendar({ minuto: m })} bloquear={() => setBloquear(true)} avisar={setAviso} />
-      )}
-      {p.vista === "lista" && <VistaLista citas={citas} ahora={p.ahora} esHoy={p.dia === p.hoy} abrir={setVer} puede={p.puede} avisar={setAviso} />}
-      {p.vista === "calendario" && <VistaDia citas={citas} equipo={p.equipo.filter((e) => !p.persona || e.id === p.persona)} horario={p.horarioNegocio} dia={p.dia} abrir={setVer} zona={p.zona} hoy={p.hoy} />}
-      {p.vista === "semana" && <VistaSemana citas={citas} semana={semana} horario={p.horarioNegocio} hoy={p.hoy} abrir={setVer} url={url} zona={p.zona} />}
-
-      {ver && <DetalleCita c={ver} cerrar={() => setVer(null)} puede={p.puede} equipo={p.equipo} avisar={setAviso} />}
-      {agendar && <NuevaCita zona={p.zona} equipo={p.equipo} servicios={p.servicios} dia={p.dia} hoy={p.hoy} horario={p.horarioNegocio} cerrados={p.cerrados} minutoInicial={agendar.minuto} personaInicial={p.persona} cerrar={() => setAgendar(false)} avisar={setAviso} />}
-      {bloquear && <NuevoBloqueo equipo={p.equipo} dia={p.dia < p.hoy ? p.hoy : p.dia} personaInicial={p.persona} cerrar={() => setBloquear(false)} avisar={setAviso} />}
-    </>
-  );
-}
-
-function Chip({ e }: { e: string }) {
+export function Chip({ e }: { e: string }) {
   return <span className={`chip-cita e-${e}`}><i />{ESTADO[e] ?? e}</span>;
 }
 
-/** Botón con el siguiente paso natural de la cita. */
-function SiguientePaso({ c, avisar }: { c: CitaVista; avisar: (r: Res) => void }) {
-  const [pend, iniciar] = useTransition();
-  const paso = c.estado === "en_espera" ? ["llego", "Llegó"] : c.estado === "llego" ? ["en_atencion", "Atender"] : c.estado === "en_atencion" ? ["completada", "Completar"] : null;
-  if (!paso) return null;
-  return <button type="button" className="bt chico paso-c" disabled={pend} onClick={(e) => { e.stopPropagation(); iniciar(async () => { const r = await cambiarEstadoCita(c.id, paso[0]); if (r.error) avisar(r); }); }}>{paso[1]}</button>;
-}
-
-function VistaLista({ citas, ahora, esHoy, abrir, puede, avisar }: { citas: CitaVista[]; ahora: number; esHoy: boolean; abrir: (c: CitaVista) => void; puede: { modificar: boolean; pagos: boolean }; avisar: (r: Res) => void }) {
-  const [filtro, setFiltro] = useState<"todas" | "espera" | "pago">("todas");
-  const pendientes = citas.filter((c) => activa(c.estado));
-  const siguiente = esHoy ? pendientes.find((c) => c.estado === "en_espera" || c.estado === "llego") ?? null : null;
-  const enAtencion = citas.filter((c) => c.estado === "en_atencion");
-  const espera = citas.filter((c) => c.estado === "llego");
-  const lista = citas.filter((c) => filtro === "todas" || (filtro === "espera" ? c.estado === "llego" || c.estado === "en_espera" : c.estadoPago !== "pagada" && activa(c.estado)));
-  return (
-    <>
-      {esHoy && (siguiente || enAtencion.length > 0) && (
-        <section className="glass sig-cita subir">
-          {siguiente && (
-            <div role="button" tabIndex={0} className="sig-c" onClick={() => abrir(siguiente)} onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); abrir(siguiente); } }}>
-              <span className="lab">Sigue</span>
-              <span className="sig-h num">{siguiente.hora}</span>
-              <span className="sig-t"><b>{siguiente.cliente}</b><small>{siguiente.servicios.join(", ")}, con {primer(siguiente.barbero)}</small></span>
-              {puede.modificar ? <SiguientePaso c={siguiente} avisar={avisar} /> : <Chip e={siguiente.estado} />}
-            </div>
-          )}
-          <div className="sig-res">
-            <span><b className="num">{espera.length}</b> en espera</span>
-            <span><b className="num">{enAtencion.length}</b> en atención</span>
-            <span><b className="num">{pendientes.filter((c) => c.inicioMs > ahora).length}</b> por llegar</span>
-          </div>
-        </section>
-      )}
-      <section className="glass lista-citas subir d1">
-        <div className="entre cab-lc">
-          <span className="lab">{citas.length} {citas.length === 1 ? "cita" : "citas"}</span>
-          <nav className="seg chico" aria-label="Filtrar">
-            <button type="button" aria-current={filtro === "todas" ? "page" : undefined} onClick={() => setFiltro("todas")}>Todas</button>
-            <button type="button" aria-current={filtro === "espera" ? "page" : undefined} onClick={() => setFiltro("espera")}>Por atender</button>
-            {puede.pagos && <button type="button" aria-current={filtro === "pago" ? "page" : undefined} onClick={() => setFiltro("pago")}>Pago pendiente</button>}
-          </nav>
-        </div>
-        {lista.length === 0 && <Vacio icono="calendario" titulo={filtro !== "todas" ? "No hay citas con ese filtro" : "No hay citas este día"} texto={filtro !== "todas" ? "Prueba con otro filtro o con otro día." : "Cuando alguien reserve o agendes una cita, aparecerá aquí con su hora y su cliente."} />}
-        {lista.map((c) => (
-          <div key={c.id} role="button" tabIndex={0} className={`fila-cita ${activa(c.estado) ? "" : "pasada"}`} onClick={() => abrir(c)} onKeyDown={(e) => { if (e.key === "Enter") abrir(c); }}>
-            <span className="h-c num">{c.hora}<small>{c.duracion} min</small></span>
-            <span className="t-c">
-              <b>{c.cliente}</b>
-              <small><Avatar avatar="iniciales" nombre={c.barbero} t={16} />{primer(c.barbero)}{c.indiferente ? " (asignado)" : ""}, {c.servicios.join(", ")}</small>
-              <span className="chips-c"><Chip e={c.estado} />{c.estadoPago && <span className={`chip-pago p-${c.estadoPago}`}>{PAGO[c.estadoPago]}</span>}{c.origen === "linea" && <span className="chip-pago">En línea</span>}</span>
-            </span>
-            <span className="d-c"><b className="num">{formatoDinero(c.total)}</b>{puede.modificar && activa(c.estado) && <SiguientePaso c={c} avisar={avisar} />}</span>
-          </div>
-        ))}
-      </section>
-    </>
-  );
-}
-
-function rango(h: Horario) {
-  const ds = Object.values(h);
-  if (!ds.length) return [600, 1200];
-  return [Math.min(...ds.map((x) => aMin(x[0]))), Math.max(...ds.map((x) => aMin(x[1])))];
-}
-
-/** Línea de la hora actual: baja poco a poco sobre el calendario. Se actualiza cada 30 segundos. */
-function LineaAhora({ zona, ini, fin, px, col }: { zona: string; ini: number; fin: number; px: number; col?: { i: number; de: number } }) {
-  const leer = () => { const x = new Intl.DateTimeFormat("en-GB", { timeZone: zona, hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false }).formatToParts(new Date()); const v = (t: string) => Number(x.find((y) => y.type === t)?.value ?? 0); return (v("hour") % 24) * 60 + v("minute") + v("second") / 60; };
-  const [m, setM] = useState<number | null>(null);
-  useEffect(() => { setM(leer()); const t = setInterval(() => setM(leer()), 30000); return () => clearInterval(t); }, [zona]); // eslint-disable-line react-hooks/exhaustive-deps
-  if (m === null) return null;
-  const hh = Math.floor(m), txt = `${String(Math.floor(hh / 60)).padStart(2, "0")}:${String(hh % 60).padStart(2, "0")}`;
-  // Fuera del horario la línea se queda en la orilla (arriba antes de abrir, abajo ya cerrado) para saber dónde va el día.
-  const fuera = m < ini ? "antes" : m > fin ? "despues" : "";
-  const pos = Math.min(Math.max(m, ini), fin);
-  return (
-    <div className={`cal-ahora ${fuera ? `fuera ${fuera}` : ""}`} style={{ top: (pos - ini) * px, ["--x" as string]: col ? `calc(46px + (100% - 46px) * ${col.i} / ${col.de})` : "46px", ["--w" as string]: col ? `calc((100% - 46px) / ${col.de})` : "calc(100% - 46px)" }} aria-label={`Ahora, ${txt}`}>
-      <span title={fuera === "antes" ? "Aún no abre" : fuera === "despues" ? "Ya cerró" : undefined}>{txt}</span><i />
-    </div>
-  );
-}
-
-function VistaDia({ citas, equipo, horario, dia, abrir, zona, hoy }: { citas: CitaVista[]; equipo: Persona[]; horario: Horario; dia: string; abrir: (c: CitaVista) => void; zona: string; hoy: string }) {
-  const [ini, fin] = rango(horario);
-  const horas = Array.from({ length: Math.ceil((fin - ini) / 60) + 1 }, (_, i) => ini + i * 60).filter((m) => m <= fin);
-  const px = 1.1; // píxeles por minuto
-  void dia;
-  return (
-    <section className="glass cal-dia subir d1" style={{ ["--cols" as string]: equipo.length }}>
-      <div className="cal-cab"><span />{equipo.map((e) => <span key={e.id} className="persona"><Avatar avatar={e.avatar} nombre={e.nombre} t={22} />{primer(e.nombre)}</span>)}</div>
-      <div className="cal-cuerpo" style={{ height: (fin - ini) * px }}>
-        {dia === hoy && <LineaAhora zona={zona} ini={ini} fin={fin} px={px} />}
-        <div className="cal-horas">{horas.map((m) => <span key={m} style={{ top: (m - ini) * px }}>{aHora(m)}</span>)}</div>
-        {equipo.map((e) => (
-          <div key={e.id} className="cal-col">
-            {horas.map((m) => <i key={m} className="linea-h" style={{ top: (m - ini) * px }} />)}
-            {citas.filter((c) => c.barberoId === e.id).map((c) => {
-              const m = aMin(c.hora);
-              return (
-                <button type="button" key={c.id} className={`blq-c e-${c.estado}`} style={{ top: (m - ini) * px, height: Math.max(c.duracion * px - 2, 22) }} onClick={() => abrir(c)}>
-                  <b>{c.hora} {c.cliente}</b><small>{c.servicios.join(", ")}</small>
-                </button>
-              );
-            })}
-          </div>
-        ))}
-      </div>
-    </section>
-  );
-}
-
-/** Citas que se cruzan en el tiempo: en la semana se juntan en un solo bloque legible en vez de columnas angostas. */
-function grupos(cs: CitaVista[]) {
-  const xs = [...cs].sort((a, b) => aMin(a.hora) - aMin(b.hora));
-  const res: { ini: number; fin: number; citas: CitaVista[] }[] = [];
-  for (const c of xs) {
-    const i = aMin(c.hora), f = i + c.duracion, g = res[res.length - 1];
-    if (g && i < g.fin) { g.citas.push(c); g.fin = Math.max(g.fin, f); } else res.push({ ini: i, fin: f, citas: [c] });
-  }
-  return res;
-}
-
-function VistaSemana({ citas, semana, horario, hoy, abrir, url, zona }: { zona: string; citas: CitaVista[]; semana: string[]; horario: Horario; hoy: string; abrir: (c: CitaVista) => void; url: (x: { dia?: string; vista?: string }) => string }) {
-  const [ini, fin] = rango(horario);
-  const px = 1.4;
-  return (
-    <section className="glass cal-dia cal-semana subir d1" style={{ ["--cols" as string]: 7 }}>
-      <div className="cal-cab"><span />{semana.map((d) => <Link key={d} href={url({ dia: d, vista: "calendario" })} className={d === hoy ? "hoy" : ""}>{DIAS[dow(d)]} {Number(d.slice(8))}</Link>)}</div>
-      <div className="cal-cuerpo" style={{ height: (fin - ini) * px }}>
-        {semana.includes(hoy) && <LineaAhora zona={zona} ini={ini} fin={fin} px={px} col={{ i: semana.indexOf(hoy), de: semana.length }} />}
-        <div className="cal-horas">{Array.from({ length: Math.floor((fin - ini) / 120) + 1 }, (_, i) => ini + i * 120).map((m) => <span key={m} style={{ top: (m - ini) * px }}>{aHora(m)}</span>)}</div>
-        {semana.map((d) => (
-          <div key={d} className="cal-col">
-            {grupos(citas.filter((c) => c.fecha === d)).map((g) => {
-              const estilo = { top: (g.ini - ini) * px, height: Math.max((g.fin - g.ini) * px - 2, 24) };
-              if (g.citas.length === 1) {
-                const c = g.citas[0];
-                return (
-                  <button type="button" key={c.id} className={`blq-c mini e-${c.estado}`} style={estilo} onClick={() => abrir(c)} title={`${c.hora} ${c.cliente}, ${primer(c.barbero)}`}>
-                    <b>{c.hora} {c.cliente.split(" ").slice(0, 2).map((x, i) => (i ? `${x[0]}.` : x)).join(" ")}</b><small><i className="est-p" aria-hidden="true" />{ESTADO[c.estado] ?? c.estado}, {primer(c.barbero)}</small>
-                  </button>
-                );
-              }
-              return (
-                <Link key={g.citas[0].id} href={url({ dia: d, vista: "calendario" })} className="blq-c mini blq-grupo" style={estilo} title={g.citas.map((c) => `${c.hora} ${c.cliente} con ${primer(c.barbero)}`).join("\n")}>
-                  <b>{aHora(g.ini)} <span className="blq-n">{g.citas.length} citas</span></b>
-                  {g.citas.slice(0, Math.max(1, Math.floor(estilo.height / 16) - 1)).map((c) => <small key={c.id}>{c.hora} {primer(c.cliente)}, {primer(c.barbero)}</small>)}
-                </Link>
-              );
-            })}
-          </div>
-        ))}
-      </div>
-    </section>
-  );
-}
-
-function DetalleCita({ c, cerrar, puede, equipo, avisar }: { c: CitaVista; cerrar: () => void; puede: { modificar: boolean; cancelar: boolean; pagos: boolean; cobrar: boolean }; equipo: Persona[]; avisar: (r: Res) => void }) {
+export function DetalleCita({ c, cerrar, puede, equipo, avisar }: { c: CitaVista; cerrar: () => void; puede: { modificar: boolean; cancelar: boolean; pagos: boolean; cobrar: boolean }; equipo: Persona[]; avisar: (r: Res) => void }) {
   const [pend, iniciar] = useTransition();
   const [modo, setModo] = useState<"ver" | "cancelar" | "cambiar">("ver");
   const [motivo, setMotivo] = useState("");
@@ -327,8 +60,20 @@ function DetalleCita({ c, cerrar, puede, equipo, avisar }: { c: CitaVista; cerra
           </span></div>
           <div className="datos resumen-cfg">
             <div><span>Teléfono</span><b>{c.telefono}</b></div>
+            {c.correo && (
+              <div><span>Correo</span>
+                {c.correo.estado === "sin" ? <b className="muted" style={{ fontWeight: 500 }}>No dejó correo</b>
+                  : <b className="cita-correo"><a href={`mailto:${c.correo.direccion}`}>{c.correo.direccion}</a>
+                    <small>{(() => {
+                      const q = c.correo.aviso === "cambio" ? "Aviso del cambio" : c.correo.aviso === "cancelacion" ? "Aviso de la cancelación" : "Comprobante";
+                      const el = c.correo.aviso === "comprobante" || !c.correo.aviso ? "el comprobante" : c.correo.aviso === "cambio" ? "el aviso del cambio" : "el aviso de la cancelación";
+                      return c.correo.estado === "enviado" ? `${q} enviado${c.correo.enviado ? ` el ${fechaTxt(c.correo.enviado.slice(0, 10))}, ${c.correo.enviado.slice(11)}` : ""}`
+                        : c.correo.estado === "omitido" ? `No se le mandó ${el}` : c.correo.estado === "fallo" ? `No se pudo mandar ${el}` : `${q} por mandar`;
+                    })()}</small></b>}
+              </div>
+            )}
             <div><span>Servicios</span><b>{c.servicios.join(", ")}</b></div>
-            <div><span>Atiende</span><b>{c.barbero}{c.indiferente ? " (eligió cualquier barbero)" : ""}</b></div>
+            <div><span>Atiende</span><b>{c.indiferente ? "Cualquiera disponible" : c.barbero}</b></div>
             <div><span>Fecha</span><b>{fechaTxt(c.fecha)}</b></div>
             <div><span>Hora</span><b>{c.hora} a {c.horaFin}, {c.duracion} min</b></div>
             <div><span>Precio</span><b>{formatoDinero(c.total)}</b></div>
@@ -417,7 +162,7 @@ function Agendar({ equipo, servicios, dia, hoy, cerrar, avisar, cambiar }: { equ
         )}
         <div className="fila-eg">
           <div className="campo"><span>Atiende</span>
-            <Selector etiqueta="Quién atiende" valor={persona} onChange={setPersona} opciones={[...(cambiar ? [] : [{ valor: "", texto: "Cualquiera" }]), ...equipo.map((e) => ({ valor: e.id, texto: primer(e.nombre), icono: <Avatar avatar={e.avatar} nombre={e.nombre} t={18} /> }))]} />
+            <Selector etiqueta="Quién atiende" valor={persona} onChange={setPersona} opciones={[...(cambiar ? [] : [{ valor: "", texto: "Cualquiera disponible" }]), ...equipo.map((e) => ({ valor: e.id, texto: primer(e.nombre), icono: <Avatar avatar={e.avatar} nombre={e.nombre} t={18} /> }))]} />
           </div>
           <div className="campo"><span>Día</span><CampoFecha valor={fecha} min={hoy} cambiar={setFecha} etiqueta="Día" /></div>
         </div>
@@ -532,39 +277,8 @@ export function EditarRotacion({ equipo: todos, actual, dia, cerrar, avisar, exc
   );
 }
 
-export function NuevoBloqueo({ equipo, dia, cerrar, avisar, personaInicial = "" }: { equipo: Persona[]; dia: string; cerrar: () => void; avisar: (r: Res) => void; personaInicial?: string }) {
-  const [quien, setQuien] = useState(personaInicial);
-  const [fecha, setFecha] = useState(dia);
-  const [desde, setDesde] = useState("14:00");
-  const [hasta, setHasta] = useState("15:00");
-  const [todoDia, setTodoDia] = useState(false);
-  const [motivo, setMotivo] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [pend, iniciar] = useTransition();
-  return (
-    <Modal abierto cerrar={cerrar} etiqueta="Horarios" titulo="Bloquear horario o día">
-      <div className="pila" style={{ gap: 12 }}>
-        <div className="fila-eg">
-          <div className="campo"><span>A quién</span><Selector etiqueta="A quién" valor={quien} onChange={setQuien} opciones={[{ valor: "", texto: "Todo el negocio" }, ...equipo.map((e) => ({ valor: e.id, texto: primer(e.nombre) }))]} /></div>
-          <div className="campo"><span>Día</span><CampoFecha valor={fecha} cambiar={setFecha} etiqueta="Día" /></div>
-        </div>
-        <div className="ac-sw"><span><b>Todo el día</b><small>Para días festivos, vacaciones o cuando el negocio no abre.</small></span><Interruptor etiqueta="Todo el día" checked={todoDia} onChange={setTodoDia} /></div>
-        {!todoDia && (
-          <div className="fila-eg horario-p">
-            <div className="campo"><span>De</span><CampoHora valor={desde} cambiar={setDesde} etiqueta="Desde" /></div>
-            <div className="campo"><span>A</span><CampoHora valor={hasta} cambiar={setHasta} etiqueta="Hasta" /></div>
-          </div>
-        )}
-        <label className="campo"><span>Motivo (opcional)</span><input className="input" value={motivo} onChange={(e) => setMotivo(e.target.value)} maxLength={120} placeholder={todoDia ? "Ejemplo: día festivo, vacaciones" : "Ejemplo: comida, cita médica"} /></label>
-        {error && <p className="aviso error" style={{ margin: 0 }}>{error}</p>}
-        <div className="acciones"><button type="button" className="bt" disabled={pend} onClick={() => iniciar(async () => { const r = await bloquearHorario({ usuarioId: quien || null, fecha, desde: todoDia ? "00:00" : desde, hasta: todoDia ? "23:59" : hasta, motivo }); if (r.error) setError(r.error); else { avisar(r); cerrar(); } })}>Bloquear<Fl /></button></div>
-      </div>
-    </Modal>
-  );
-}
-
 /** Capa flotante que se cierra al tocar fuera o con Escape. */
-function Flotante({ cerrar, className, rol, children }: { cerrar: () => void; className: string; rol: "menu" | "dialog"; children: React.ReactNode }) {
+export function Flotante({ cerrar, className, rol, children }: { cerrar: () => void; className: string; rol: "menu" | "dialog"; children: React.ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const fuera = (e: MouseEvent) => { if (!ref.current?.parentElement?.contains(e.target as Node)) cerrar(); };
@@ -577,7 +291,7 @@ function Flotante({ cerrar, className, rol, children }: { cerrar: () => void; cl
 }
 
 /** Compartir reservaciones: código QR a la vista, el enlace y las formas de enviarlo. */
-function Compartir({ enlace: base, cerrar }: { enlace: string; cerrar: () => void }) {
+export function Compartir({ enlace: base, cerrar }: { enlace: string; cerrar: () => void }) {
   const [copiado, setCopiado] = useState(false);
   const [qr, setQr] = useState<string | null>(null);
   // Qué se comparte: la página para reservar o solo la carta de servicios y precios (cuando un cliente pregunta precios).
@@ -620,112 +334,3 @@ function Compartir({ enlace: base, cerrar }: { enlace: string; cerrar: () => voi
   );
 }
 
-/** Línea del tiempo del día (teléfono): horas a la izquierda, la hora actual marcada, huecos libres para agendar y bloqueos. */
-function VistaLinea(p: {
-  citas: CitaVista[]; bloqueos: Bloqueo[]; equipo: Persona[]; persona: string; dia: string; hoy: string; horario: Horario; cerrados: string[]; ahora: number;
-  abrir: (c: CitaVista) => void; url: (x: Partial<{ dia: string; vista: string; persona: string }>) => string;
-  puede: { modificar: boolean; horarios: boolean }; agendar: (minuto: number) => void; bloquear: () => void; avisar: (r: Res) => void;
-}) {
-  const router = useRouter();
-  const [quitar, setQuitar] = useState<Bloqueo | null>(null);
-  const [pend, iniciar] = useTransition();
-  const h = p.cerrados.includes(p.dia) ? null : p.horario[String(dow(p.dia))];
-  const PX = 1.2;
-  const etiqueta = p.dia === p.hoy ? `Hoy, ${DIAS_L[dow(p.dia)]} ${Number(p.dia.slice(8))}` : `${DIAS_L[dow(p.dia)].replace(/^./, (x) => x.toUpperCase())} ${Number(p.dia.slice(8))}`;
-  // Minutos de ahora en la hora local del negocio: la diferencia entre la hora de las citas y su instante da la zona.
-  const ahoraMin = (() => {
-    if (p.dia !== p.hoy) return null;
-    const ref = p.citas[0];
-    const d = new Date(p.ahora);
-    if (ref) return Math.round(aMin(ref.hora) + (p.ahora - ref.inicioMs) / 60000);
-    return d.getHours() * 60 + d.getMinutes();
-  })();
-  const visibles = p.citas.filter((c) => c.fecha === p.dia && c.estado !== "cancelada" && c.estado !== "expirada");
-  const bloqueos = p.bloqueos.filter((b) => b.fecha === p.dia && (!p.persona || !b.personaId || b.personaId === p.persona));
-  const barra = (
-    <div className="ln-barra">
-      <div className="ln-dia">
-        <Link href={p.url({ dia: sumar(p.dia, -1) })} scroll={false} aria-label="Día anterior"><Icono n="izquierda" /></Link>
-        <span className="ln-fecha"><CampoFecha valor={p.dia} texto={etiqueta} etiqueta="Elegir día" cambiar={(f) => router.push(p.url({ dia: f }), { scroll: false })} /></span>
-        {p.dia !== p.hoy && <Link href={p.url({ dia: p.hoy })} scroll={false} className="ln-ahoy">Hoy</Link>}
-        <Link href={p.url({ dia: sumar(p.dia, 1) })} scroll={false} aria-label="Día siguiente"><Icono n="derecha" /></Link>
-      </div>
-      {p.puede.horarios && <button type="button" className="ln-ib" onClick={p.bloquear} aria-label="Bloquear horario" title="Bloquear horario"><Icono n="candado" /></button>}
-      {p.puede.modificar && <button type="button" className="ln-ib pri" onClick={() => p.agendar(-1)} aria-label="Nueva cita" title="Nueva cita"><Icono n="mas" /></button>}
-    </div>
-  );
-  const chips = p.equipo.length > 1 && (
-    <nav className="ln-chips" aria-label="Persona">
-      <Link href={p.url({ persona: "" })} scroll={false} aria-current={!p.persona ? "true" : undefined}>Todo el equipo</Link>
-      {p.equipo.map((e) => <Link key={e.id} href={p.url({ persona: e.id })} scroll={false} aria-current={p.persona === e.id ? "true" : undefined}><Avatar avatar={e.avatar} nombre={e.nombre} t={18} />{primer(e.nombre)}</Link>)}
-    </nav>
-  );
-  if (!h) return <>{barra}{chips}<p className="muted ln-vacio">El negocio no abre este día.</p></>;
-  const ini = Math.floor(aMin(h[0]) / 60) * 60, fin = Math.ceil(aMin(h[1]) / 60) * 60;
-  const y = (m: number) => (m - ini) * PX;
-  // Carriles: citas que se empalman (dos personas a la misma hora) van lado a lado.
-  const orden = [...visibles].sort((a, b) => a.inicioMs - b.inicioMs);
-  const carril = new Map<string, { c: number; de: number }>();
-  let grupo: CitaVista[] = [], finGrupo = -1, ocupados: number[] = [];
-  const cerrarGrupo = () => { const n = Math.max(ocupados.length, 1); grupo.forEach((c) => carril.set(c.id, { c: carril.get(c.id)!.c, de: n })); grupo = []; ocupados = []; };
-  for (const c of orden) {
-    const a = aMin(c.hora), b = a + c.duracion;
-    if (a >= finGrupo) { cerrarGrupo(); finGrupo = -1; }
-    let i = ocupados.findIndex((f) => f <= a);
-    if (i < 0) { i = ocupados.length; ocupados.push(b); } else ocupados[i] = b;
-    carril.set(c.id, { c: i, de: 1 });
-    grupo.push(c);
-    finGrupo = Math.max(finGrupo, b);
-  }
-  cerrarGrupo();
-  // Huecos libres de al menos 30 minutos (desde ahora si es hoy), entre citas y bloqueos.
-  const ocupado = [...visibles.map((c) => [aMin(c.hora), aMin(c.hora) + c.duracion]), ...bloqueos.map((b) => [aMin(b.desde), aMin(b.hasta)])].sort((a, b) => a[0] - b[0]);
-  const huecos: [number, number][] = [];
-  let cursor = Math.max(aMin(h[0]), ahoraMin !== null ? Math.ceil(ahoraMin / 15) * 15 : 0);
-  if (p.dia < p.hoy) cursor = Infinity;
-  for (const [a, b] of [...ocupado, [aMin(h[1]), aMin(h[1])]]) {
-    const desde = Math.ceil(cursor / 15) * 15;
-    if (a - desde >= 30) huecos.push([desde, a]);
-    cursor = Math.max(cursor, b);
-  }
-  const horas = Array.from({ length: (fin - ini) / 60 + 1 }, (_, i) => ini + i * 60);
-  return (
-    <>
-      {barra}
-      {chips}
-      <section className="ln" style={{ height: (fin - ini) * PX + 16 }} aria-label={`Agenda del ${etiqueta}`}>
-        {horas.map((m) => <span key={m} className="ln-h" style={{ top: y(m) }}><small>{aHora(m)}</small><i /></span>)}
-        {huecos.map(([a, b]) => p.puede.modificar ? (
-          <button type="button" key={a} className="ln-libre" style={{ top: y(a) + 2, height: Math.max((b - a) * PX - 4, 26) }} onClick={() => p.agendar(a)}>
-            <span>Libre de {aHora(a)} a {aHora(b)}</span><b><Icono n="mas" />Agendar</b>
-          </button>
-        ) : <div key={a} className="ln-libre" style={{ top: y(a) + 2, height: Math.max((b - a) * PX - 4, 26) }}><span>Libre de {aHora(a)} a {aHora(b)}</span></div>)}
-        {bloqueos.map((b) => (
-          <button type="button" key={b.id} className="ln-blq" style={{ top: y(aMin(b.desde)) + 1, height: Math.max((aMin(b.hasta) - aMin(b.desde)) * PX - 2, 22) }} onClick={() => setQuitar(b)} disabled={!p.puede.horarios}>
-            Bloqueado{b.motivo ? `, ${b.motivo}` : ""}{b.personaId ? ` de ${primer(b.persona)}` : ", todo el negocio"}
-          </button>
-        ))}
-        {orden.map((c) => {
-          const k = carril.get(c.id)!;
-          const ahoraEn = ahoraMin !== null && ahoraMin >= aMin(c.hora) && ahoraMin < aMin(c.hora) + c.duracion;
-          return (
-            <button type="button" key={c.id} className={`ln-c e-${c.estado} ${ahoraEn || c.estado === "en_atencion" ? "osc" : ""}`} onClick={() => p.abrir(c)}
-              style={{ top: y(aMin(c.hora)) + 1, height: Math.max(c.duracion * PX - 3, 26), left: `calc(52px + (100% - 52px) * ${k.c / k.de})`, width: `calc((100% - 52px) / ${k.de} - 4px)` }}>
-              <span><b>{c.hora} {c.cliente}</b>{c.duracion >= 25 && <small>{c.servicios.join(", ")}, {primer(c.barbero)}</small>}</span>
-              {k.de === 1 && c.duracion >= 25 && <Chip e={c.estado} />}
-            </button>
-          );
-        })}
-        {ahoraMin !== null && ahoraMin >= ini && ahoraMin <= fin && <i className="ln-ahora" style={{ top: y(ahoraMin) }} aria-hidden="true" />}
-      </section>
-      {quitar && (
-        <Modal abierto cerrar={() => setQuitar(null)} etiqueta="Bloqueo" titulo={`${quitar.desde} a ${quitar.hasta}`}>
-          <div className="pila" style={{ gap: 12 }}>
-            <p className="muted" style={{ margin: 0 }}>{quitar.personaId ? primer(quitar.persona) : "Todo el negocio"}{quitar.motivo ? `, ${quitar.motivo}` : ""}. Mientras esté bloqueado no se pueden agendar citas en ese horario.</p>
-            <div className="acciones"><button type="button" className="bt sec" disabled={pend} onClick={() => iniciar(async () => { const r = await quitarBloqueo(quitar.id); p.avisar(r); if (!r.error) setQuitar(null); })}><Icono n="basura" />Quitar bloqueo</button></div>
-          </div>
-        </Modal>
-      )}
-    </>
-  );
-}

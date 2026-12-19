@@ -2,12 +2,14 @@
 
 import { and, eq, gt, inArray, sql } from "drizzle-orm";
 import { headers } from "next/headers";
-import { randomBytes } from "node:crypto";
-import { instante, leerConfig, montoAPagar } from "@/lib/agenda";
+import { createHash, randomBytes } from "node:crypto";
+import { correoValido, instante, leerConfig, montoAPagar } from "@/lib/agenda";
+import { encolarCorreoCambio, TIPO_CORREO_CAMBIO, TIPO_CORREO_CANCELADA, TIPO_CORREO_CLIENTE } from "@/lib/correoCliente";
 import { pagosLinea } from "@/lib/db/schema";
 import { cobraEnLinea, crearIntento, MINIMO_STRIPE } from "@/lib/stripe";
 import { cargoEnLinea } from "@/lib/cargo";
 import { reembolsarCita } from "@/lib/pagos";
+import { avisarAlNegocio } from "@/lib/avisosNegocio";
 import { avisosDeConfirmacion, crearCita, diasConLugar, disponibilidadDia, encolarAviso, equipoAgenda, serviciosDeCita, telefonoValido, textoCita } from "@/lib/citas";
 import { db, schema } from "@/lib/db";
 import { fechaLocal, sumarDias } from "@/lib/fechas";
@@ -51,7 +53,7 @@ export async function cotizar(slug: string, fecha: string, minuto: number, servi
   return svc ? { filas: svc.filas, total: svc.total, duracion: svc.duracion } : null;
 }
 
-type DatosReserva = { servicioIds: string[]; persona: string | null; fecha: string; minuto: number; nombre: string; telefono: string; notas: string; sitio?: string; transferencia?: boolean };
+type DatosReserva = { servicioIds: string[]; persona: string | null; fecha: string; minuto: number; nombre: string; telefono: string; correo?: string; notas: string; sitio?: string; transferencia?: boolean };
 
 export async function reservar(slug: string, d: DatosReserva, apartar = false): Promise<{ error?: string; token?: string; citaId?: string }> {
   // Campo trampa: las personas no lo ven; los robots lo llenan.
@@ -82,6 +84,12 @@ export async function reservar(slug: string, d: DatosReserva, apartar = false): 
     const monto = n.config.pago.modo === "completo" || n.config.pago.modo === "opcional" ? r.cita.total : montoAPagar(r.cita.total, n.config.pago).minimo;
     await db.update(schema.citas).set({ transferenciaMonto: monto, estadoPago: "transferencia" }).where(eq(schema.citas.id, r.cita.id));
   }
+  // Comprobante por correo, si el cliente dejó su correo. Con pago en línea espera a que el pago entre.
+  const correo = correoValido(d.correo);
+  if (correo && n.config.correoCliente.activo && process.env.RESEND_API_KEY)
+    await encolarAviso(db, { barberiaId: n.b.id, citaId: r.cita.id, tipo: TIPO_CORREO_CLIENTE, para: "cliente", destino: correo, mensaje: `Comprobante por correo de la cita ${r.cita.folio}` });
+  // Aviso al WhatsApp y al correo del negocio. Con pago en línea, el aviso sale cuando el pago entra.
+  if (!apartar) avisarAlNegocio(n.b.id);
   return { token: r.cita.token, citaId: r.cita.id };
 }
 
@@ -140,7 +148,9 @@ export async function cancelarPorCliente(token: string): Promise<{ error?: strin
     await tx.update(schema.notificacionesCita).set({ estado: "omitida" }).where(and(eq(schema.notificacionesCita.citaId, x.c.id), eq(schema.notificacionesCita.estado, "pendiente")));
     await encolarAviso(tx, { barberiaId: x.b.id, citaId: x.c.id, tipo: "cita_cancelada", para: "cliente", destino: x.c.clienteTelefono, mensaje: `Tu cita ${x.c.folio} en ${x.b.nombre} quedó cancelada.` });
     await encolarAviso(tx, { barberiaId: x.b.id, citaId: x.c.id, tipo: "cita_cancelada", para: "negocio", mensaje: `${x.c.clienteNombre} canceló su cita ${x.c.folio}.` });
+    await encolarCorreoCambio(tx, x.b, x.c, TIPO_CORREO_CANCELADA);
   });
+  avisarAlNegocio(x.b.id);
   return {};
 }
 
@@ -179,11 +189,13 @@ export async function cambiarPorCliente(token: string, fecha: string, minuto: nu
     const persona = quiere ?? (slot.personas.includes(x.c.barberoId) ? x.c.barberoId : slot.personas[0]);
     const [c] = await tx.update(schema.citas).set({ inicio, fin: new Date(inicio.getTime() + x.c.duracionMin * 60000), barberoId: persona, indiferente: quiere === null, estado: "en_espera", actualizadoEn: new Date() }).where(eq(schema.citas.id, x.c.id)).returning();
     await tx.update(schema.notificacionesCita).set({ estado: "omitida" }).where(and(eq(schema.notificacionesCita.citaId, x.c.id), eq(schema.notificacionesCita.estado, "pendiente")));
-    const quien = equipo.find((e) => e.id === persona)?.nombre.split(" ")[0] ?? "";
+    const quien = c.indiferente ? "quien esté disponible" : equipo.find((e) => e.id === persona)?.nombre.split(" ")[0] ?? "";
     await encolarAviso(tx, { barberiaId: x.b.id, citaId: c.id, tipo: "cita_modificada", para: "negocio", mensaje: `${c.clienteNombre} cambió su cita ${c.folio}: ${textoCita(x.b, c, quien, c.servicios.map((s) => s.nombre).join(", "))}` });
     await avisosDeConfirmacion(tx, x.b, { ...c, origen: "negocio" }, quien);
+    if (inicio.getTime() !== x.c.inicio.getTime()) await encolarCorreoCambio(tx, x.b, x.c, TIPO_CORREO_CAMBIO);
     return c;
   });
+  if (ok) avisarAlNegocio(x.b.id);
   return ok ? {} : { error: "Ese horario se acaba de ocupar. Elige otro." };
 }
 
@@ -199,5 +211,32 @@ export async function subirComprobante(token: string, datos: string, nombre: str
     .onConflictDoUpdate({ target: schema.comprobantesCita.citaId, set: { nombre: n, datos, creadoEn: new Date() } });
   await db.update(schema.citas).set({ transferenciaComprobanteEn: new Date() }).where(eq(schema.citas.id, x.c.id));
   await encolarAviso(db, { barberiaId: x.b.id, citaId: x.c.id, tipo: "comprobante", para: "negocio", mensaje: `${x.c.clienteNombre} subió su comprobante de transferencia de la cita ${x.c.folio}.` });
+  return {};
+}
+
+/**
+ * Reseña desde la página de reservaciones: nombre y comentario (con emojis). Entra como pendiente
+ * y sale en la página cuando alguien del negocio la publica. Se guarda solo una huella del origen,
+ * no la dirección IP, para no aceptar más de 3 al día desde el mismo lugar.
+ */
+export async function dejarResena(slug: string, nombre: string, comentario: string, estrellas: number): Promise<{ error?: string }> {
+  const n = await negocio(slug);
+  if (!n) return { error: "Esta página no está recibiendo reseñas por ahora." };
+  const nom = String(nombre ?? "").replace(/\s+/g, " ").trim().slice(0, 40);
+  const com = String(comentario ?? "").replace(/[ \t]+/g, " ").replace(/\n{3,}/g, "\n\n").trim();
+  const cal = Math.round(Number(estrellas));
+  if (!(cal >= 1 && cal <= 5)) return { error: "Elige cuántas estrellas le das." };
+  if (nom.length < 2) return { error: "Escribe tu nombre." };
+  if (com.length < 3) return { error: "Escribe tu comentario." };
+  if (com.length > 500) return { error: "El comentario es muy largo: hasta 500 letras." };
+  const h = await headers();
+  const ip = (h.get("x-forwarded-for") ?? "").split(",")[0].trim() || h.get("x-real-ip") || "";
+  const origen = createHash("sha256").update(`resena:${n.b.id}:${ip}`).digest("hex").slice(0, 32);
+  const desde = new Date(Date.now() - 24 * 3600_000);
+  const previas = await db.select({ comentario: schema.resenasPagina.comentario }).from(schema.resenasPagina)
+    .where(and(eq(schema.resenasPagina.barberiaId, n.b.id), eq(schema.resenasPagina.origen, origen), gt(schema.resenasPagina.creadoEn, desde)));
+  if (previas.some((x) => x.comentario === com)) return {};
+  if (ip && previas.length >= 3) return { error: "Ya recibimos tus reseñas de hoy. Gracias." };
+  await db.insert(schema.resenasPagina).values({ barberiaId: n.b.id, nombre: nom, comentario: com, calificacion: cal, origen });
   return {};
 }

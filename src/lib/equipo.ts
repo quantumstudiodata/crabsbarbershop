@@ -34,6 +34,8 @@ export async function cuentaDe(barberiaId: string, id: string, desde: string, ha
 }
 
 export const NOMBRE_FRECUENCIA: Record<string, string> = { dia: "Diario", semana: "Semanal", quincena: "Quincenal", mes: "Mensual", servicio: "Por servicio" };
+/** Así empieza la nota de un pago al equipo que se tomó del dinero pendiente de depositar al negocio. */
+export const DINERO_NEGOCIO = "Dinero del negocio";
 export const NOMBRE_FORMA_PAGO: Record<string, string> = { efectivo: "Efectivo de caja", transferencia: "Transferencia", otro: "Otro" };
 
 type Calendario = { frecuenciaPago?: string | null; periodo?: string; diaCorte?: number | null; diaPago?: number | null } | null | undefined;

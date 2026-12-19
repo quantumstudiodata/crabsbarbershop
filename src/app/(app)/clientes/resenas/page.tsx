@@ -7,6 +7,8 @@ import { fechaCorta, fechaLocal } from "@/lib/fechas";
 import { requerirSesion } from "@/lib/auth";
 import { personasEquipo } from "../../equipo/datos";
 import { Responder } from "./Responder";
+import { TextoPixel } from "@/app/reservar/[slug]/Resena";
+import { revisarResenaPagina } from "../../equipo/actions";
 
 export const metadata = { title: "Reseñas" };
 
@@ -45,6 +47,12 @@ export default async function Resenas({ searchParams }: { searchParams: Promise<
     return `/clientes/resenas${u ? `?${u}` : ""}`;
   };
   const puede = se.puede("resenas.responder");
+  // Reseñas dejadas en la página de reservaciones: primero las que esperan revisión.
+  const dePagina = puede ? await db.select({ id: schema.resenasPagina.id, nombre: schema.resenasPagina.nombre, comentario: schema.resenasPagina.comentario, calificacion: schema.resenasPagina.calificacion, estado: schema.resenasPagina.estado, creadoEn: schema.resenasPagina.creadoEn })
+    .from(schema.resenasPagina).where(eq(schema.resenasPagina.barberiaId, se.barberia.id)).orderBy(desc(schema.resenasPagina.creadoEn)).limit(60).catch((e) => { console.error("resenas_pagina", e); return []; }) : [];
+  const ordenPag = { pendiente: 0, publicada: 1, oculta: 2 } as Record<string, number>;
+  dePagina.sort((a, b) => (ordenPag[a.estado] ?? 3) - (ordenPag[b.estado] ?? 3));
+  const porRevisar = dePagina.filter((r) => r.estado === "pendiente").length;
   const dia = (d: Date) => { const f = fechaLocal(d, zona); return f === hoy ? "Hoy" : fechaCorta(f); };
   const personasLista = (
     <div className="glass eq-card eq-plist">
@@ -64,6 +72,26 @@ export default async function Resenas({ searchParams }: { searchParams: Promise<
       <div className="eq-ab">
         <aside className="solo-esc-r"><div className="eq-h"><b>Por persona</b></div>{personasLista}</aside>
         <div className="eq-rcol">
+          {dePagina.length > 0 && (
+            <>
+              <div className="eq-h eq-rh"><b>De tu página de reservaciones</b>{porRevisar > 0 && <small className="eq-est parcial">{porRevisar} por revisar</small>}</div>
+              <div className="glass eq-card">
+                {dePagina.map((r) => (
+                  <article key={r.id} className="eq-res">
+                    <div className="eq-res-h"><span className="rp-nom"><b>{r.nombre}</b><Estrellas n={r.calificacion} /></span><small>{dia(r.creadoEn)}</small></div>
+                    <p className="rp-txt"><TextoPixel texto={r.comentario} /></p>
+                    <div className="eq-res-f">
+                      <small className={`eq-est ${r.estado === "pendiente" ? "parcial" : ""}`}>{r.estado === "pendiente" ? "Por revisar" : r.estado === "publicada" ? "Publicada en la página" : "Oculta"}</small>
+                      <div className="rp-bts">
+                        {r.estado !== "oculta" && <form action={revisarResenaPagina}><input type="hidden" name="id" value={r.id} /><input type="hidden" name="estado" value="oculta" /><button className="eq-accion">Ocultar</button></form>}
+                        {r.estado !== "publicada" && <form action={revisarResenaPagina}><input type="hidden" name="id" value={r.id} /><input type="hidden" name="estado" value="publicada" /><button className="eq-accion rp-pub">Publicar</button></form>}
+                      </div>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            </>
+          )}
           <details className="eq-sec solo-mov-r"><summary><Icono n="persona" />Calificación por persona<Icono n="abajo" /></summary>{personasLista}</details>
           <div className="eq-h eq-rh"><b className="solo-esc-r">Reseñas</b>
             <nav className="eq-segf" aria-label="Filtrar reseñas">

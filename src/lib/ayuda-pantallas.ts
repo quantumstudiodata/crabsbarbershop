@@ -20,8 +20,9 @@ const PANTALLAS: [string, AyudaPantalla][] = [
     ["¿Por qué no coincide con lo que vendió?", "Ventas atendidas es lo que pagaron los clientes por sus servicios. Lo que se le paga es su comisión o sueldo sobre eso, según cómo se le paga."],
     ["¿Cómo cambio cómo se le paga a alguien?", "En Ajustes, Usuarios, abre a la persona y cambia Cómo se le paga. El cambio aplica desde ese día; lo anterior se queda como estaba."],
   ] }],
-  ["/citas", { nombre: "Citas", guia: "citas", intro: "Tu agenda: las citas del día y de la semana. Desde aquí se agenda, se cambia y se marca quién llegó.", preguntas: [
-    ["¿Cómo agendo una cita?", "Toca Nueva cita, elige el servicio, quién atiende, el día y la hora. Puedes mandarle al cliente su comprobante por WhatsApp."],
+  ["/citas", { nombre: "Citas", guia: "citas", intro: "Tu agenda en Día, Semana o Mes, con la lista del día al lado. Toca una hora para agendar o bloquear; toca una cita para verla, cambiarla o marcar quién llegó.", preguntas: [
+    ["¿Cómo agendo una cita?", "Toca la hora en la agenda y luego Nueva cita, o toca Nuevo, arriba. Elige el servicio y la hora. Puedes mandarle al cliente su comprobante por WhatsApp."],
+    ["¿Cómo bloqueo unas horas o un día?", "Toca la hora en la agenda y elige Bloquear media hora, una hora o Cerrar el resto del día. En Nuevo, arriba, están también Hoy descanso, Vacaciones y Ver mis bloqueos."],
     ["El cliente no llegó", "En Inicio o en la agenda marca No vino. Se le puede escribir por WhatsApp con su enlace para elegir otra hora."],
     ["¿Cómo comparto mi enlace de reservas?", "En Inicio, Compartir enlace. Los clientes eligen servicio, persona y hora; la cita aparece sola en tu agenda."],
   ] }],

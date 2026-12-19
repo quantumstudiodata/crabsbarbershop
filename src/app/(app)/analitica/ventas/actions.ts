@@ -9,7 +9,9 @@ import { comisionDeServicio, elegirRegla } from "@/lib/comisiones";
 import { db, schema } from "@/lib/db";
 import { registrar } from "@/lib/historial";
 import { MINUTOS_CORRECCION } from "@/lib/caja";
-import { recalcularNegocio } from "@/lib/duena";
+import { puedeCambiarEfectivo, recalcularNegocio } from "@/lib/duena";
+import { fechaLocal } from "@/lib/fechas";
+import { reajustarComisiones } from "@/lib/pagosAuto";
 import { formatoDinero, leerPesos } from "@/lib/money";
 import { texto, volver } from "@/lib/volver";
 
@@ -84,16 +86,20 @@ export async function cancelarVenta(form: FormData) {
   });
   // Si el corte de esa venta ya cerró, lo que se le debe a la dueña de ese corte baja.
   if (v.turno.estado === "cerrado") await recalcularNegocio(s.barberia.id, v.turno.id).catch((e) => console.error("recalcular_negocio", e));
+  // Si su comisión ya se había calculado (al cerrar el corte), se ajusta sola: lo pendiente baja.
+  const quienes = await db.select({ id: schema.conceptos.barberoId }).from(schema.conceptos).where(eq(schema.conceptos.ventaId, v.venta.id));
+  await reajustarComisiones(s.barberia.id, quienes.map((x) => x.id ?? ""), fechaLocal(v.venta.creadoEn, s.barberia.zonaHoraria),
+    { usuarioId: s.usuario.id, turnoId: v.turno.id, folio: v.venta.folio, motivo: `se canceló la venta ${v.venta.folio}` }).catch((e) => console.error("reajustar_comisiones", e));
   revalidatePath("/", "layout");
   volver(regreso, { aviso: "cancelada" });
 }
 
-export type EstadoModificar = { ok?: boolean; error?: string; n?: number };
+export type EstadoModificar = { ok?: boolean; error?: string; mensaje?: string; n?: number };
 
 /**
  * Modifica una venta ya cobrada: quién atendió, el precio de cada servicio y cómo se pagó.
- * Queda en el historial con el antes y el después. Si la caja de esa venta ya cerró, el efectivo no puede cambiar:
- * para eso está el ajuste al corte.
+ * Queda en el historial con el antes y el después. Si la caja de esa venta ya cerró y cambia el efectivo, la diferencia
+ * se aparta con lo del negocio de ese mismo corte (ver puedeCambiarEfectivo).
  */
 export async function modificarVenta(_: EstadoModificar, form: FormData): Promise<EstadoModificar> {
   const s = await requerirSesion();
@@ -135,8 +141,17 @@ export async function modificarVenta(_: EstadoModificar, form: FormData): Promis
   const pagado = pagos.reduce((a, p) => a + p.monto, 0);
   if (pagado !== total) return { error: `Los pagos suman ${formatoDinero(pagado)} y la venta queda en ${formatoDinero(total)}.` };
   const efectivo = (xs: { esEfectivo: boolean; monto: number }[]) => xs.filter((p) => p.esEfectivo).reduce((a, p) => a + p.monto, 0);
-  if (v.turno.estado === "cerrado" && efectivo(pagosAntes) !== efectivo(pagos.map((p) => ({ esEfectivo: p.m!.esEfectivo, monto: p.monto })))) {
-    return { error: "La caja de esta venta ya se cerró, así que el efectivo no puede cambiar. Registra la diferencia como ajuste al corte." };
+  // Con la caja ya cerrada, el efectivo que cambia se aparta con lo del negocio: sube o baja lo pendiente de depositar de ese corte
+  // y la caja sigue cuadrando. El corte lo explica en "Correcciones después del corte".
+  const cambioEfectivo = v.turno.estado === "cerrado" ? efectivo(pagos.map((p) => ({ esEfectivo: p.m!.esEfectivo, monto: p.monto }))) - efectivo(pagosAntes) : 0;
+  let negocioAntes: number | undefined, filaNegocio: string | undefined;
+  if (cambioEfectivo) {
+    // Para que la cuenta del negocio cambie exactamente lo que cambió el efectivo, en ese caso solo se cambia cómo se pagó.
+    if (total !== v.venta.total || nuevos.some((c) => c.barberoId !== c.antes.barberoId || c.precio !== c.antes.precioCobrado))
+      return { error: "La caja de esta venta ya se cerró. Cambia primero solo cómo se pagó y guarda; luego cambia lo demás." };
+    const r = await puedeCambiarEfectivo(s.barberia.id, v.turno.id, cambioEfectivo);
+    if (r.error) return { error: r.error };
+    negocioAntes = r.antes; filaNegocio = r.filaId;
   }
   const nombre = (id: string) => equipo.find((e) => e.id === id)?.nombre.split(" ")[0] ?? "";
   const texto1 = (cs: { nombre: string; barbero: string; precio: number }[], ps: { metodo: string; monto: number }[]) =>
@@ -153,15 +168,24 @@ export async function modificarVenta(_: EstadoModificar, form: FormData): Promis
     await tx.execute(sql`select set_config('crabs.edicion', 'pagos', true)`);
     await tx.delete(schema.pagos).where(eq(schema.pagos.ventaId, v.venta.id));
     if (pagos.length) await tx.insert(schema.pagos).values(pagos.map((p) => ({ barberiaId: s.barberia.id, ventaId: v.venta.id, metodoPagoId: p.m!.id, nombreMetodo: p.m!.nombre, esEfectivo: p.m!.esEfectivo, monto: p.monto })));
+    // Lo que se apartó de la caja para el negocio en ese corte sube o baja con el efectivo.
+    if (cambioEfectivo && filaNegocio) await tx.update(schema.negocioDuena).set({ enCaja: sql`${schema.negocioDuena.enCaja} + ${cambioEfectivo}` }).where(eq(schema.negocioDuena.id, filaNegocio));
     await registrar(tx, {
       barberiaId: s.barberia.id, usuarioId: s.usuario.id, tipo: "venta",
       accion: `${s.usuario.nombre} modificó la venta ${v.venta.folio}`,
-      detalle: { folio: v.venta.folio, motivo, antes, ahora, total },
+      detalle: { folio: v.venta.folio, motivo, antes, ahora, total,
+        ...(cambioEfectivo ? { turnoId: v.turno.id, efectivoCorte: cambioEfectivo, negocioAntes, negocioAhora: (negocioAntes ?? 0) + cambioEfectivo } : {}) },
     });
   });
   if (v.turno.estado === "cerrado") await recalcularNegocio(s.barberia.id, v.turno.id).catch((e) => console.error("recalcular_negocio", e));
+  // Si cambió quién atendió o el precio y su comisión ya se había calculado, se ajusta sola (a quien tenía la venta y a quien la tiene ahora).
+  await reajustarComisiones(s.barberia.id, [...conceptosAntes.map((c) => c.barberoId ?? ""), ...nuevos.map((c) => c.barberoId)], fechaLocal(v.venta.creadoEn, s.barberia.zonaHoraria),
+    { usuarioId: s.usuario.id, turnoId: v.turno.id, folio: v.venta.folio, motivo: `se modificó la venta ${v.venta.folio}` }).catch((e) => console.error("reajustar_comisiones", e));
   revalidatePath("/", "layout");
-  return { ok: true, n: Date.now() };
+  const aviso = cambioEfectivo && negocioAntes !== undefined
+    ? `Venta ${v.venta.folio} modificada. Por depositar de ese corte: antes ${formatoDinero(negocioAntes)}, ahora ${formatoDinero(negocioAntes + cambioEfectivo)}.`
+    : `Venta ${v.venta.folio} modificada.`;
+  return { ok: true, mensaje: aviso, n: Date.now() };
 }
 
 export type ConsultaStripe = { estado: "cobrado" | "reembolsado" | "parcial" | "pendiente" | "error"; monto?: number; reembolsado?: number; tarjeta?: string; referencia?: string; consultado?: string };
