@@ -19,6 +19,7 @@ import { cambio, formatoDinero, porcentaje } from "@/lib/money";
 import { serieHoy, type Movimiento } from "@/lib/series";
 import { AccionesEscritorio, AccionesMovil, type AccionInicio, type Acciones } from "./AccionesInicio";
 import { AvisoCajaEmergente } from "./AvisoCaja";
+import { debeAvisarCorte } from "@/lib/avisoCorte";
 import { RefrescarConVentas } from "./RefrescarConVentas";
 import { UltimosServicios, type FilaUltimo } from "./UltimosServicios";
 import { verificadosDe, type Verificado } from "@/lib/pagos";
@@ -284,17 +285,18 @@ export default async function Inicio({ searchParams }: { searchParams: Promise<Q
   const hoy = fechaLocal(new Date(), zona);
   // El aviso de corte pendiente: para quien ve todo, cualquier caja abierta; para el barbero, la suya.
   const turno = s.puede("reportes.ver") ? await turnoAbierto(s.barberia.id) : await cajaDe(s);
+  const avisaCorte = !!turno && await debeAvisarCorte(s.barberia.id, zona, turno);
   const avisos = (
     <>
       <AvisoUrl aviso={q.aviso} error={q.error} />
-      {turno && turno.fechaOperativa < hoy && s.puede("reportes.ver") && (
+      {avisaCorte && s.puede("reportes.ver") && turno && (
         <div className="alerta-caja subir">
           <span className="icono-alerta grande"><Icono n="reloj" /></span>
           <span><b>Tienes un corte de caja pendiente</b><small>La jornada del {fechaLarga(turno.fechaOperativa).toLowerCase()} aún no se ha cerrado. Realiza el corte para registrar el efectivo y finalizar el día.</small></span>
           <Link className="bt chico solo" href="/cobrar?caja=cerrar"><Icono n="candado" />Realizar corte de caja</Link>
         </div>
       )}
-      {turno && turno.fechaOperativa < hoy && s.barberia.corteObligatorio && !s.puede("reportes.ver") && s.puede("caja.operar") && <AvisoCajaEmergente dia={fechaLarga(turno.fechaOperativa).toLowerCase()} />}
+      {avisaCorte && turno && s.barberia.corteObligatorio && !s.puede("reportes.ver") && s.puede("caja.operar") && <AvisoCajaEmergente dia={fechaLarga(turno.fechaOperativa).toLowerCase()} />}
     </>
   );
   if (!s.puede("reportes.ver")) return <InicioBarbero s={s} hoy={hoy} zona={zona} turno={turno} avisos={avisos} />;

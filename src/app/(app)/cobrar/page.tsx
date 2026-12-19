@@ -5,6 +5,7 @@ import { cobraEnLinea } from "@/lib/stripe";
 import { requerirSesion } from "@/lib/auth";
 import { cajaOAbrir, categoriasGasto, equipoQueAtiende, folioCorte, metodosActivos, movimientosDeTurno, serviciosActivos } from "@/lib/datos";
 import { db, schema } from "@/lib/db";
+import { debeAvisarCorte } from "@/lib/avisoCorte";
 import { desdeElDia, fechaLarga, fechaLocal, horaCorta } from "@/lib/fechas";
 import { BarraCaja, CajaCerrada, CajaModal, CajaPendiente, type Turno } from "./CajaModal";
 import { FormCobro } from "./FormCobro";
@@ -45,7 +46,9 @@ export default async function Cobrar({ searchParams }: { searchParams: Promise<{
   if (faltantes.length) servicios.push(...await db.select().from(schema.servicios).where(and(eq(schema.servicios.barberiaId, s.barberia.id), inArray(schema.servicios.id, faltantes))));
   let turno: Turno | null = null;
   let usable = 0;
+  let avisaCorte = false;
   if (t) {
+    avisaCorte = await debeAvisarCorte(s.barberia.id, zona, t);
     // Quien no ve al equipo completo solo ve su propia comisión en el corte.
     // Con caja compartida, quien cierre (aunque sea un barbero) ve y entrega lo de todo el equipo: el corte es uno para todos.
     const verTodo = s.puede("ventas.ver_todas") || s.puede("equipo.pagar") || s.barberia.modeloCaja !== "individual";
@@ -111,7 +114,7 @@ export default async function Cobrar({ searchParams }: { searchParams: Promise<{
     <>
       <ModoFoco />
       {!turno ? <CajaCerrada opera={opera} sugerido={s.barberia.fondoPredeterminado} pendientes={pendVista} mover={s.puede("caja.retiros")} />
-        : turno.deOtroDia && s.barberia.corteObligatorio ? <CajaPendiente dia={turno.dia} opera={opera} />
+        : turno.deOtroDia && s.barberia.corteObligatorio && avisaCorte ? <CajaPendiente dia={turno.dia} opera={opera} />
         : (
           <>
             <BarraCaja turno={turno} folioVenta={folioVenta} />

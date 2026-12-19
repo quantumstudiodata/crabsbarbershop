@@ -62,3 +62,11 @@ export function efectivoUsable(d: { esperado: number; m: MovimientosTurno; movim
   const entregadas = d.movimientos.filter((x) => x.tipo === "retiro" && esPropinaEntregada(x.concepto)).reduce((a, x) => a + x.monto, 0);
   return Math.max(0, d.esperado - Math.max(0, d.m.propinasEfectivo - entregadas));
 }
+
+/** Desde las 12 del día siguiente, si la caja de un día anterior sigue abierta, se avisa del corte pendiente. */
+export const HORA_AVISO_CORTE = 12;
+
+/** Pura: decide el aviso con los datos ya leídos. La caja que se dejó para mañana (corte del mismo día, sin ventas) no avisa. */
+export function avisaCorte(p: { fechaOperativa: string; hoy: string; hora: number; dejadaParaManana: boolean }): boolean {
+  return p.fechaOperativa < p.hoy && p.hora >= HORA_AVISO_CORTE && !p.dejadaParaManana;
+}

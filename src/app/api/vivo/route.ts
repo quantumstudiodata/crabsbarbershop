@@ -4,6 +4,7 @@ import { difConAjustes } from "@/lib/datos";
 import { obtenerSesion } from "@/lib/auth";
 import { db, schema } from "@/lib/db";
 import { fechaLocal } from "@/lib/fechas";
+import { debeAvisarCorte } from "@/lib/avisoCorte";
 import { describirEvento } from "@/lib/eventos";
 import { formatoDinero } from "@/lib/money";
 
@@ -92,10 +93,10 @@ export async function GET() {
       .limit(10);
     solicitudes = filas.filter((f) => f.usuarioId !== se.usuario.id).map((f) => ({ id: f.id, usuarioId: f.usuarioId, nombre: f.nombre, avatar: f.avatar, t: f.t.toISOString() }));
   }
-  // Pasadas las 12 de la noche con la caja del día anterior abierta.
+  // Desde las 12 del día siguiente, con la caja del día anterior abierta (ver src/lib/avisoCorte.ts).
   const alertas: AlertaVivo[] = [];
   const [t] = await db.select().from(s.turnosCaja).where(and(eq(s.turnosCaja.barberiaId, bId), eq(s.turnosCaja.estado, "abierto"))).limit(1);
-  if (t && t.fechaOperativa < fechaLocal(new Date(), se.barberia.zonaHoraria)) {
+  if (t && await debeAvisarCorte(bId, se.barberia.zonaHoraria, t)) {
     alertas.push({ id: `caja-${t.id}`, titulo: "Tienes un corte de caja pendiente", detalle: "La caja sigue abierta. Realiza el corte para finalizar el día", href: "/cobrar?caja=cerrar" });
   }
   const avisos = await avisosPara(se);
