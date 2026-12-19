@@ -46,26 +46,7 @@ export async function pendientesDe(s: Sesion, hoy: string, zona: string, persona
   ]);
   // Si el cliente eligió "Cualquiera disponible" no se dice a quién se le asignó, para no confundir.
   const quien = (c: { barbero: string; indiferente: boolean }) => (c.indiferente ? "quien esté disponible" : primer(c.barbero));
-  // Una cita atendida que se cobró aparte (desde Cobro, sin abrir la cita) no es un pendiente: se busca su venta.
-  // Una venta de ese día, de la misma persona, por el mismo total y sin cita ligada cuenta como su cobro; si no coincide, se puede ligar a mano.
-  const sueltas = sinCobrar.length ? await db.select({ id: schema.ventas.id, folio: schema.ventas.folio, total: schema.ventas.total, creadoEn: schema.ventas.creadoEn, barberoId: schema.conceptos.barberoId, servicio: schema.conceptos.nombreServicio })
-    .from(schema.ventas).innerJoin(schema.conceptos, eq(schema.conceptos.ventaId, schema.ventas.id))
-    .where(and(eq(schema.ventas.barberiaId, s.barberia.id), eq(schema.ventas.estado, "pagada"), gt(schema.ventas.creadoEn, new Date(ahora - 8 * 86400000)),
-      sql`not exists (select 1 from ${schema.citas} where ${schema.citas.ventaId} = ${schema.ventas.id})`)) : [];
-  const porVenta = new Map<string, { id: string; folio: string; total: number; creadoEn: Date; barberos: Set<string>; servicios: string[] }>();
-  for (const x of sueltas) {
-    const v = porVenta.get(x.id) ?? { id: x.id, folio: x.folio, total: x.total, creadoEn: x.creadoEn, barberos: new Set<string>(), servicios: [] };
-    if (x.barberoId) v.barberos.add(x.barberoId);
-    v.servicios.push(x.servicio);
-    porVenta.set(x.id, v);
-  }
-  const usadas = new Set<string>();
-  const candidatas = (c: (typeof sinCobrar)[number]) => [...porVenta.values()].filter((v) => !usadas.has(v.id) && v.barberos.has(c.barberoId) && fechaLocal(v.creadoEn, zona) === fechaLocal(c.inicio, zona));
-  const cobradasAparte = new Set<string>();
-  for (const c of sinCobrar) {
-    const v = candidatas(c).find((x) => x.total === c.total);
-    if (v) { usadas.add(v.id); cobradasAparte.add(c.id); }
-  }
+  const { cobradasAparte, candidatas } = await cobradasAparteDe(s.barberia.id, zona, sinCobrar);
   // Citas de mañana: se les recuerda por WhatsApp con su enlace para cambiarla si lo necesitan.
   const manana = new Date(new Date(`${hoy}T12:00:00Z`).getTime() + 86400000).toISOString().slice(0, 10);
   // Si ya marcó "Listo" en los recordatorios de mañana, no vuelve a salir (se guarda en su usuario).
@@ -128,4 +109,32 @@ export async function pendientesConfig(s: Sesion): Promise<Pendiente[]> {
   if (b.usaCitas && Object.keys(horario).length === 0) out.push(fila("horario", "Las reservas en línea no tienen horario",
     "Sin horario, los clientes no ven horas disponibles para reservar.", "/ajustes/citas?tab=horarios"));
   return out;
+}
+
+/**
+ * Una cita atendida que se cobró aparte (desde Cobro, sin abrir la cita) no es un pendiente: se busca su venta.
+ * Una venta de ese día, de la misma persona, por el mismo total y sin cita ligada cuenta como su cobro; si no coincide, se puede ligar a mano.
+ * Lo usan Inicio (Falta cobrar) y el corte (Hay una cita atendida sin cobrar), para que digan lo mismo.
+ */
+export async function cobradasAparteDe(barberiaId: string, zona: string, sinCobrar: { id: string; barberoId: string; inicio: Date; total: number }[]) {
+  const ahora = Date.now();
+  const sueltas = sinCobrar.length ? await db.select({ id: schema.ventas.id, folio: schema.ventas.folio, total: schema.ventas.total, creadoEn: schema.ventas.creadoEn, barberoId: schema.conceptos.barberoId, servicio: schema.conceptos.nombreServicio })
+    .from(schema.ventas).innerJoin(schema.conceptos, eq(schema.conceptos.ventaId, schema.ventas.id))
+    .where(and(eq(schema.ventas.barberiaId, barberiaId), eq(schema.ventas.estado, "pagada"), gt(schema.ventas.creadoEn, new Date(ahora - 8 * 86400000)),
+      sql`not exists (select 1 from ${schema.citas} where ${schema.citas.ventaId} = ${schema.ventas.id})`)) : [];
+  const porVenta = new Map<string, { id: string; folio: string; total: number; creadoEn: Date; barberos: Set<string>; servicios: string[] }>();
+  for (const x of sueltas) {
+    const v = porVenta.get(x.id) ?? { id: x.id, folio: x.folio, total: x.total, creadoEn: x.creadoEn, barberos: new Set<string>(), servicios: [] };
+    if (x.barberoId) v.barberos.add(x.barberoId);
+    v.servicios.push(x.servicio);
+    porVenta.set(x.id, v);
+  }
+  const usadas = new Set<string>();
+  const candidatas = (c: { barberoId: string; inicio: Date }) => [...porVenta.values()].filter((v) => !usadas.has(v.id) && v.barberos.has(c.barberoId) && fechaLocal(v.creadoEn, zona) === fechaLocal(c.inicio, zona));
+  const cobradasAparte = new Set<string>();
+  for (const c of sinCobrar) {
+    const v = candidatas(c).find((x) => x.total === c.total);
+    if (v) { usadas.add(v.id); cobradasAparte.add(c.id); }
+  }
+  return { cobradasAparte, candidatas };
 }

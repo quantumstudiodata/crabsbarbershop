@@ -6,6 +6,7 @@ import { requerirSesion } from "@/lib/auth";
 import { cajaOAbrir, categoriasGasto, equipoQueAtiende, folioCorte, metodosActivos, movimientosDeTurno, serviciosActivos } from "@/lib/datos";
 import { db, schema } from "@/lib/db";
 import { debeAvisarCorte } from "@/lib/avisoCorte";
+import { cobradasAparteDe } from "../pendientes";
 import { desdeElDia, diaCortoDe, fechaLarga, fechaLocal, horaCorta, sumarDias } from "@/lib/fechas";
 import { BarraCaja, CajaCerrada, CajaModal, CajaPendiente, type Turno } from "./CajaModal";
 import { FormCobro } from "./FormCobro";
@@ -66,10 +67,12 @@ export default async function Cobrar({ searchParams }: { searchParams: Promise<{
       s.barberia.pagosEquipoAuto ? entregasDeCorte(s.barberia.id, zona, s.barberia.pagosEquipoDesde) : Promise.resolve([]),
       propinasDeTurno(s.barberia.id, t.id),
     ]);
-    // Citas que ya se atendieron y no se han cobrado: el corte avisa antes de cerrar.
-    const [sinCobrar] = s.barberia.usaCitas ? await db.select({ n: sql<number>`count(*)::int` }).from(schema.citas)
+    // Citas que ya se atendieron y no se han cobrado: el corte avisa antes de cerrar. Las que se cobraron aparte no cuentan (igual que en Inicio).
+    const atendidas = s.barberia.usaCitas ? await db.select({ id: schema.citas.id, barberoId: schema.citas.barberoId, inicio: schema.citas.inicio, total: schema.citas.total }).from(schema.citas)
       .where(and(eq(schema.citas.barberiaId, s.barberia.id), isNull(schema.citas.ventaId), inArray(schema.citas.estado, ["llego", "en_atencion", "completada"]),
-        gt(schema.citas.inicio, new Date(Date.now() - 7 * 86400000)), sql`(${schema.citas.estado} = 'completada' or ${schema.citas.fin} < now())`)) : [{ n: 0 }];
+        gt(schema.citas.inicio, new Date(Date.now() - 7 * 86400000)), sql`(${schema.citas.estado} = 'completada' or ${schema.citas.fin} < now())`)) : [];
+    const { cobradasAparte } = await cobradasAparteDe(s.barberia.id, zona, atendidas);
+    const sinCobrar = atendidas.filter((c) => !cobradasAparte.has(c.id)).length;
     // Lo del negocio: lo que le toca de este turno (se acumula al cerrar) y lo que ya se le debe de cortes anteriores, con sus días.
     const [leToca, duena] = await Promise.all([leTocaAlNegocio(s.barberia.id, t.id, datos), datosDuena(s.barberia.id, zona)]);
     usable = efectivoUsable(datos);
@@ -82,7 +85,7 @@ export default async function Cobrar({ searchParams }: { searchParams: Promise<{
       desde: horaCorta(t.abiertoEn, zona), abrio: abrio?.nombre.split(" ")[0] ?? "", abrioAvatar: abrio?.avatar ?? "iniciales", abiertoEn: t.abiertoEn.toISOString(), dia: fechaLarga(t.fechaOperativa).toLowerCase(),
       deOtroDia: t.fechaOperativa < fechaLocal(new Date(), zona), folioCorte: folio, m: datos.m, esperado: datos.esperado,
       ventas: datos.ventas, ventasEfectivo: datos.ventasEfectivo, propinas: datos.propinasTotal, otros: datos.otrosPorMetodo.map((x) => ({ metodo: x.metodo, total: x.total, ventas: x.ventas })),
-      comisiones: mio(comisiones), entregas: mio(entregas), verTodo, sinCobrar: sinCobrar?.n ?? 0,
+      comisiones: mio(comisiones), entregas: mio(entregas), verTodo, sinCobrar,
       pagosEquipo: datos.movimientos.filter((x) => x.tipo === "retiro" && esPagoEquipo(x.concepto)).reduce((a, x) => a + x.monto, 0),
       // Las propinas se ven con nombre: quien cierra la caja es quien las entrega.
       // Quien atiende ve solo lo suyo; la encargada o titular, el sobre de cada persona.
