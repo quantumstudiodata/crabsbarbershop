@@ -96,7 +96,8 @@ async function porLlegar(s: Sesion, hoy: string, zona: string, persona?: string)
  */
 async function accionesDe(s: Sesion, turno: Turno | null | undefined, hoy: string, zona: string, citasHoy: number | null, barbero: boolean): Promise<Acciones> {
   const yo = s.usuario.id;
-  const corteAtrasado = !!turno && turno.fechaOperativa < hoy;
+  // Misma regla que el aviso de arriba: desde las 12 y no para la caja que se dejó para mañana.
+  const corteAtrasado = !!turno && await debeAvisarCorte(s.barberia.id, zona, turno);
   const todas: (AccionInicio & { ok: boolean })[] = [
     { k: "cobrar", href: "/cobrar", texto: "Cobrar", corto: "Cobrar", icono: "cobro", principal: true, dato: turno ? `Caja abierta desde ${horaCorta(turno.abiertoEn, zona)}` : "Abre la caja al cobrar", ok: s.puede("ventas.registrar") || s.puede("ventas.registrar_otros") },
     { k: "mias", href: `/citas?vista=lista&persona=${yo}`, texto: "Mis citas de hoy", corto: "Mis citas", icono: "reloj", dato: citasHoy ? `${citasHoy} por llegar` : "Sin pendientes", ok: barbero && citasHoy !== null },
