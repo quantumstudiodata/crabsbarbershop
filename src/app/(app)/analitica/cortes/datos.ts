@@ -5,7 +5,7 @@ import { ajustesDeTurnos, detalleCortes, metodosActivos, turnosCerrados } from "
 import { db, schema } from "@/lib/db";
 import { cuentaDuena } from "@/lib/duena";
 import { DINERO_NEGOCIO } from "@/lib/equipo";
-import { diasCortos, fechaCorta, fechaLarga, fechaLocal, horaCorta } from "@/lib/fechas";
+import { diaCortoDe, diasCortos, fechaCorta, fechaLarga, fechaLocal, horaCorta } from "@/lib/fechas";
 import { formatoDinero } from "@/lib/money";
 import type { Corte } from "./HistorialCortes";
 
@@ -135,7 +135,15 @@ export async function armarCortes(barberiaId: string, turnos: Turno[], o: { zona
     const negocio = negocioBruto - depAnulado;
     return {
       id: c.id, folio: folios.get(c.id) ?? "", dia: fechaLarga(c.fechaOperativa), fechaCorta: c.fechaOperativa === hoy ? "Hoy" : fechaCorta(c.fechaOperativa),
-      horario: `${horaCorta(c.abiertoEn, zona)} a ${c.cerradoEn ? horaCorta(c.cerradoEn, zona) : ""}`,
+      // Un corte que se cerró otro día (por ejemplo, el del sábado cerrado el lunes) dice el día real del cierre.
+      ...(() => {
+        const fc = c.cerradoEn ? fechaLocal(c.cerradoEn, zona) : c.fechaOperativa;
+        const otro = fc !== c.fechaOperativa;
+        const largo = fc === hoy ? "de hoy" : `del ${fechaLarga(fc).toLowerCase()}`;
+        const corto = fc === hoy ? "de hoy" : `del ${diaCortoDe(fc, hoy).toLowerCase().replace(/ [a-z]+$/, "")}`;
+        const hc = c.cerradoEn ? horaCorta(c.cerradoEn, zona) : "";
+        return { horario: `${horaCorta(c.abiertoEn, zona)} a ${hc}${otro && hc ? ` ${largo}` : ""}`, cierre: `${hc}${otro && hc ? ` ${corto}` : ""}` };
+      })(),
       abrio: persona(c.abiertoPor), cerro: (() => { const x = persona(c.cerradoPorId); return x.nombre ? x : { nombre: c.cerradoPor ?? "", avatar: "iniciales" }; })(),
       metodos, total: metodos.reduce((a, x) => a + x.total, 0), ventas: cobros.reduce((a, x) => Math.max(a, x.ventas), 0),
       fondo: c.fondoInicial, ventasEfectivo: efectivo, propinasEfectivo: det.propinas.find((x) => x.turnoId === c.id)?.efectivo ?? 0,

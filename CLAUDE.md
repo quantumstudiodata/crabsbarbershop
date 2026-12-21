@@ -213,6 +213,7 @@ Lee esto completo antes de trabajar. Resume los gustos de la usuaria, el negocio
 - **A**: una caja abierta de un día anterior **sin ventas ni movimientos** (ventas, movimientos_caja, gastos, negocio_duena con su turno) pasa sola a hoy (`cajaVaciaAlDia` en `turnoAbierto`, `lib/datos.ts`) y no pide corte. `abiertoEn` no cambia; queda en el historial (Sistema, `detalle.cajaAlDia`). El paso 1 del corte dice el día real en que se abrió (`abrioDia`).
 - Cobro (guardar venta) usa la misma regla que el aviso (`debeAvisarCorte`); antes mostraba el formulario y al guardar decía "La caja de ayer no se cerró".
 - **B**: si el corte de hoy ya se hizo, Cobro muestra "Caja cerrada. El corte de hoy ya se hizo. Se abre el siguiente día." con "Abrir de nuevo" (chico) y Movimientos.
+- Corte cerrado otro día (el del sáb 19 se cerró el lun 21 a las 15:29, C-000032): la pastilla de Movimientos dice "Corte 15:29 del lun 21" (o "de hoy") y el detalle "Sábado 19 de diciembre, 11:54 a 15:29 del lunes 21 de diciembre" (`cierre` y `horario` en `cortes/datos.ts`). En celular la pastilla baja lo vendido a otro renglón en vez de cortar el texto.
 - Pendiente proponer: el texto de Actividad "Se registró automáticamente un pago" cuando el corte se hace al día siguiente (en realidad queda pendiente de entregar en el corte).
 
 ## Último cambio (30 nov 2026)

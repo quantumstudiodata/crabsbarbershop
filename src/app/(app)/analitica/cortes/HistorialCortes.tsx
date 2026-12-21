@@ -17,7 +17,7 @@ const difDe = (c: { diferencia: number; ajustado?: number }) => c.diferencia + (
 export type PasoRecorrido = { id: string; texto: string; estado: string; monto: number };
 
 export type Corte = {
-  id: string; folio: string; horario: string; dia: string; fechaCorta: string;
+  id: string; folio: string; horario: string; cierre?: string; dia: string; fechaCorta: string;
   abrio: { nombre: string; avatar: string }; cerro: { nombre: string; avatar: string };
   metodos: { metodo: string; total: number }[]; total: number; ventas: number;
   fondo: number; ventasEfectivo: number; propinasEfectivo: number; entradas: number; retiros: number; /** Lo del negocio que salió de la caja (depositado, resguardado o que se llevó la dueña). */ negocio?: number; gastos: number; pagosEquipo: number; propinasEnt: number; otrosEgresos: { concepto: string; metodo: string; monto: number }[];
@@ -108,7 +108,7 @@ export function FilaCorte({ c, corregir, abrir, ver = true, hijos = [] }: { c: C
   const [abierto, setAbierto] = useState(!!abrir && ver);
   // Corregir el corte: primero se elige qué (pagos, fondo o dinero que apareció o faltó).
   const [modo, setModo] = useState<"elegir" | Correccion | null>(null);
-  const hora = c.horario.split(" a ")[1] || c.horario;
+  const hora = c.cierre || c.horario.split(" a ")[1] || c.horario;
   const dif = difDe(c);
   const estado = dif === 0 ? "cuadró" : `${dif < 0 ? "faltaron" : "sobraron"} ${$(Math.abs(dif))}`;
   // Lo que quedó pendiente en este corte va al final del desglose, juntado por persona, con un enlace a su recorrido.
