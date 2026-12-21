@@ -122,12 +122,13 @@ export function FilaCorte({ c, corregir, abrir, ver = true, hijos = [] }: { c: C
   });
   const [abiertoRec, setAbiertoRec] = useState<string | null>(null);
   const alternar = (k: string) => setAbiertoRec((v) => (v === k ? null : k));
+  const pill = c.cierre && c.cierre.includes(" ") ? "cp-pill otro-dia" : "cp-pill";
   const contenido = <><span className="cp-txt">Corte {hora}, <span className={dif < 0 ? "cp-falta" : ""}>{ver ? estado : "cerrado"}</span></span>{ver && <small>{$(c.total)} vendido</small>}</>;
   return (
     <div className={`hist-fila t-corte ${abierto ? "abierta" : ""}`}>
       <div className="cp-div">
         <span className="cp-ln" />
-        {ver ? <button type="button" className="cp-pill" aria-label={`Ver corte ${c.folio}`} onClick={() => setAbierto(true)}>{contenido}</button> : <span className="cp-pill">{contenido}</span>}
+        {ver ? <button type="button" className={pill} aria-label={`Ver corte ${c.folio}`} onClick={() => setAbierto(true)}>{contenido}</button> : <span className={pill}>{contenido}</span>}
         <span className="cp-ln" />
       </div>
       {(hijos.length > 0 || personas.length > 0 || (c.negocioRes?.length ?? 0) > 0) && (

@@ -5919,8 +5919,9 @@ button.cp-pill:focus-visible { outline: 2px solid #2b3a47; outline-offset: 2px; 
 .cp-hijos > div small { color: var(--muted); font-size: 12px; }
 .cp-hijos > div.ap, .cp-hijos > div.ap .num { color: var(--muted); }
 @media (max-width: 640px) { .cp-pill { padding: 6px 12px; font-size: 12px; } .cp-hijos { margin-left: 8px; } }
-/* En celular la pastilla baja lo vendido a otro renglón en vez de cortar el texto (el corte cerrado otro día dice el día). */
-@media (max-width: 640px) { .cp-pill { flex-wrap: wrap; justify-content: center; row-gap: 1px; white-space: normal; text-align: center; border-radius: 16px; } .cp-pill .cp-txt { overflow: visible; } }
+@media (max-width: 380px) { .cp-pill small { display: none; } }
+/* En celular, el corte cerrado otro día ya dice el día: lo vendido se esconde para que la pastilla quepa en un renglón sin cortarse. */
+@media (max-width: 640px) { .cp-pill.otro-dia small { display: none; } }
 
 /* Detalle de un corte: ventana centrada con la cuenta de corridito. */
 .cd .cd-t { margin: 8px 2px 0; font: 500 10.5px var(--f-mono); letter-spacing: .14em; text-transform: uppercase; color: var(--faint); }
