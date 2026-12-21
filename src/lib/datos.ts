@@ -5,7 +5,7 @@ import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lte, sql, type SQL
 import { efectivoEsperado, type MovimientosTurno } from "./caja";
 import { porSemana, type Regla, type ReglaCopia } from "./comisiones";
 import { db, schema } from "./db";
-import { fechaLocal, horaLocal, sumarDias, ZONA } from "./fechas";
+import { fechaLarga, fechaLocal, horaCorta, horaLocal, sumarDias, ZONA } from "./fechas";
 import { type BarberoMeta, diasHabilesDelMes, metaDelNegocio } from "./metas";
 import { costoMensual, type Modalidad } from "./remuneracion";
 
@@ -23,7 +23,39 @@ export async function turnoAbierto(barberiaId: string, responsableId?: string | 
       ...(responsableId === undefined ? [] : [responsableId === null ? isNull(s.turnosCaja.responsableId) : eq(s.turnosCaja.responsableId, responsableId)])))
     .orderBy(asc(s.turnosCaja.abiertoEn))
     .limit(1);
-  return t ?? null;
+  return t ? cajaVaciaAlDia(t) : null;
+}
+
+/**
+ * Una caja de un día anterior que no tuvo ventas ni movimientos no pide corte: pasa sola al día de hoy y se sigue usando.
+ * Pasa cuando se abre la caja por error después del corte. La hora real en que se abrió no cambia; queda anotado en el historial.
+ */
+async function cajaVaciaAlDia<T extends typeof s.turnosCaja.$inferSelect>(t: T): Promise<T> {
+  // Filtro barato: ninguna zona horaria va adelante de Kiritimati (UTC+14), así la caja de hoy no hace consultas.
+  if (t.fechaOperativa >= fechaLocal(new Date(), "Pacific/Kiritimati")) return t;
+  const [b] = await db.select({ zona: s.barberias.zonaHoraria }).from(s.barberias).where(eq(s.barberias.id, t.barberiaId)).limit(1);
+  const hoy = fechaLocal(new Date(), b?.zona ?? ZONA);
+  if (t.fechaOperativa >= hoy) return t;
+  const vacia = sql`not exists (select 1 from ${s.ventas} where ${s.ventas.turnoId} = ${t.id})
+    and not exists (select 1 from ${s.movimientosCaja} where ${s.movimientosCaja.turnoId} = ${t.id})
+    and not exists (select 1 from ${s.gastos} where ${s.gastos.turnoId} = ${t.id})
+    and not exists (select 1 from ${s.negocioDuena} where ${s.negocioDuena.turnoId} = ${t.id})`;
+  try {
+    return await db.transaction(async (tx) => {
+      const [x] = await tx.update(s.turnosCaja).set({ fechaOperativa: hoy })
+        .where(and(eq(s.turnosCaja.id, t.id), eq(s.turnosCaja.estado, "abierto"), eq(s.turnosCaja.fechaOperativa, t.fechaOperativa), vacia))
+        .returning({ id: s.turnosCaja.id });
+      if (!x) return t;
+      await tx.insert(s.historial).values({
+        barberiaId: t.barberiaId, usuarioId: null, tipo: "caja",
+        accion: `La caja que se abrió el ${fechaLarga(t.fechaOperativa).toLowerCase()} a las ${horaCorta(t.abiertoEn, b?.zona ?? ZONA)} no tuvo ventas ni movimientos: se sigue usando hoy, sin corte`,
+        detalle: { turnoId: t.id, cajaAlDia: { antes: t.fechaOperativa, ahora: hoy } },
+      });
+      return { ...t, fechaOperativa: hoy };
+    });
+  } catch {
+    return t;
+  }
 }
 
 /** La caja con la que trabaja quien inició sesión, según el modelo de caja del negocio. */

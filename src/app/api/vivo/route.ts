@@ -1,6 +1,6 @@
 import { and, desc, eq, gte, inArray, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
-import { difConAjustes } from "@/lib/datos";
+import { difConAjustes, turnoAbierto } from "@/lib/datos";
 import { obtenerSesion } from "@/lib/auth";
 import { db, schema } from "@/lib/db";
 import { fechaLocal } from "@/lib/fechas";
@@ -95,7 +95,7 @@ export async function GET() {
   }
   // Desde las 12 del día siguiente, con la caja del día anterior abierta (ver src/lib/avisoCorte.ts).
   const alertas: AlertaVivo[] = [];
-  const [t] = await db.select().from(s.turnosCaja).where(and(eq(s.turnosCaja.barberiaId, bId), eq(s.turnosCaja.estado, "abierto"))).limit(1);
+  const t = await turnoAbierto(bId);
   if (t && await debeAvisarCorte(bId, se.barberia.zonaHoraria, t)) {
     alertas.push({ id: `caja-${t.id}`, titulo: "Tienes un corte de caja pendiente", detalle: "La caja sigue abierta. Realiza el corte para finalizar el día", href: "/cobrar?caja=cerrar" });
   }

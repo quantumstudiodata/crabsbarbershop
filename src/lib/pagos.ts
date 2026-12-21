@@ -12,7 +12,7 @@ import { formatoDinero } from "./money";
 import { estadoDeCuenta, stripe, tarjetaDe } from "./stripe";
 import { insertarVenta, type PlanVenta, type PropinaVenta } from "./ventas";
 import { comisionDeServicio, elegirRegla } from "./comisiones";
-import { copiaRegla, reglasDe } from "./datos";
+import { copiaRegla, reglasDe, turnoAbierto } from "./datos";
 
 /** Nombre de la forma de pago de una cita pagada completa en línea. */
 export const PAGO_EN_LINEA = "Pago en línea";
@@ -23,8 +23,7 @@ export const PAGO_EN_LINEA = "Pago en línea";
  * Si no hay caja abierta, la venta se registra en cuanto se abra. Es idempotente.
  */
 export async function ventasDeCitasPagadas(barberiaId: string) {
-  const [turno] = await db.select({ id: schema.turnosCaja.id }).from(schema.turnosCaja)
-    .where(and(eq(schema.turnosCaja.barberiaId, barberiaId), eq(schema.turnosCaja.estado, "abierto"))).limit(1);
+  const turno = await turnoAbierto(barberiaId);
   if (!turno) return;
   const pendientes = await db.select().from(schema.citas).where(and(eq(schema.citas.barberiaId, barberiaId), sql`${schema.citas.ventaId} is null`,
     sql`${schema.citas.total} > 0`, sql`${schema.citas.pagado} >= ${schema.citas.total}`, inArray(schema.citas.estado, ["en_espera", "llego", "en_atencion", "completada"]),

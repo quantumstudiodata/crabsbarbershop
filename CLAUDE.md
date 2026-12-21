@@ -207,6 +207,14 @@ Lee esto completo antes de trabajar. Resume los gustos de la usuaria, el negocio
 - En celular el menú de Ajustes es una fila que se desliza, con nombres cortos ("Negocio" para Configuración del negocio) y la pestaña elegida en negro; se centra sola (`NavAjustes.tsx`, `.aj-corto`/`.aj-largo`).
 - Usuarios se queda como pestaña propia (ella no quiso moverlo a Configuración del negocio como en Gestaly).
 
+## Caja vacía de otro día y caja cerrada después del corte (21 dic 2026)
+
+- Caso real: el vie 18 se abrió la caja a las 20:37 justo después del corte; el sáb tuvo que hacer un corte de $0 (C-000031) para poder cobrar.
+- **A**: una caja abierta de un día anterior **sin ventas ni movimientos** (ventas, movimientos_caja, gastos, negocio_duena con su turno) pasa sola a hoy (`cajaVaciaAlDia` en `turnoAbierto`, `lib/datos.ts`) y no pide corte. `abiertoEn` no cambia; queda en el historial (Sistema, `detalle.cajaAlDia`). El paso 1 del corte dice el día real en que se abrió (`abrioDia`).
+- Cobro (guardar venta) usa la misma regla que el aviso (`debeAvisarCorte`); antes mostraba el formulario y al guardar decía "La caja de ayer no se cerró".
+- **B**: si el corte de hoy ya se hizo, Cobro muestra "Caja cerrada. El corte de hoy ya se hizo. Se abre el siguiente día." con "Abrir de nuevo" (chico) y Movimientos.
+- Pendiente proponer: el texto de Actividad "Se registró automáticamente un pago" cuando el corte se hace al día siguiente (en realidad queda pendiente de entregar en el corte).
+
 ## Último cambio (30 nov 2026)
 
 - Pagos al equipo desde Movimiento de caja, transferencia sin tope por caja y Modificar pagos (ver Lógica del dinero). Falta que la Titular registre lo del sábado 28 con Modificar pagos (Berenice $310 de la caja; Leonardo $250 de la caja y $780 por transferencia).

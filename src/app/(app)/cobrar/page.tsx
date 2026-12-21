@@ -83,7 +83,9 @@ export default async function Cobrar({ searchParams }: { searchParams: Promise<{
       leToca, duena, depositoCaja: s.puede("caja.operar") || s.puede("caja.retiros") ? Math.min(leToca, usable) : 0, contadoAlAbrir: antesDeAbrir ? t.fondoInicial + antesDeAbrir : undefined,
       esTitular: s.usuario.rol === "duena",
       desde: horaCorta(t.abiertoEn, zona), abrio: abrio?.nombre.split(" ")[0] ?? "", abrioAvatar: abrio?.avatar ?? "iniciales", abiertoEn: t.abiertoEn.toISOString(), dia: fechaLarga(t.fechaOperativa).toLowerCase(),
-      deOtroDia: t.fechaOperativa < fechaLocal(new Date(), zona), folioCorte: folio, m: datos.m, esperado: datos.esperado,
+      deOtroDia: t.fechaOperativa < fechaLocal(new Date(), zona),
+      // El día real en que se abrió (una caja vacía de otro día pasa a hoy, pero se abrió antes).
+      abrioDia: fechaLocal(t.abiertoEn, zona) === fechaLocal(new Date(), zona) ? "" : fechaLarga(fechaLocal(t.abiertoEn, zona)).toLowerCase(), folioCorte: folio, m: datos.m, esperado: datos.esperado,
       ventas: datos.ventas, ventasEfectivo: datos.ventasEfectivo, propinas: datos.propinasTotal, otros: datos.otrosPorMetodo.map((x) => ({ metodo: x.metodo, total: x.total, ventas: x.ventas })),
       comisiones: mio(comisiones), entregas: mio(entregas), verTodo, sinCobrar,
       pagosEquipo: datos.movimientos.filter((x) => x.tipo === "retiro" && esPagoEquipo(x.concepto)).reduce((a, x) => a + x.monto, 0),
@@ -135,7 +137,7 @@ export default async function Cobrar({ searchParams }: { searchParams: Promise<{
   return (
     <>
       <ModoFoco />
-      {!turno ? <CajaCerrada opera={opera} sugerido={s.barberia.fondoPredeterminado} ultimo={ultimo} pendientes={pendVista} mover={s.puede("caja.retiros")} />
+      {!turno ? <CajaCerrada opera={opera} sugerido={s.barberia.fondoPredeterminado} ultimo={ultimo} pendientes={pendVista} mover={s.puede("caja.retiros")} cortadaHoy={ultimoCorte?.dia === hoyCaja} />
         : turno.deOtroDia && s.barberia.corteObligatorio && avisaCorte ? <CajaPendiente dia={turno.dia} opera={opera} />
         : (
           <>

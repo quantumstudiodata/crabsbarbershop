@@ -21,7 +21,7 @@ import { fechaLocal, sumarDias } from "@/lib/fechas";
 export type Turno = {
   /** Si se sumaron movimientos de cuando la caja estaba cerrada: lo que se contó al abrir. */
   contadoAlAbrir?: number;
-  desde: string; abrio: string; abrioAvatar: string; abiertoEn: string; dia: string; deOtroDia: boolean; folioCorte: string; m: MovimientosTurno; esperado: number; ventas: number; ventasEfectivo?: number;
+  desde: string; abrio: string; abrioAvatar: string; abiertoEn: string; dia: string; deOtroDia: boolean; abrioDia?: string; folioCorte: string; m: MovimientosTurno; esperado: number; ventas: number; ventasEfectivo?: number;
   propinas: number; otros: { metodo: string; total: number; ventas: number }[];
   /** Comisión de cada persona por las ventas de este turno (quien no ve al equipo, solo la suya). */
   comisiones?: { id: string; nombre: string; avatar: string; servicios: number; monto: number }[];
@@ -89,7 +89,7 @@ function CajaMovil({ turno }: { turno: Turno }) {
 }
 
 /** Con la caja cerrada no se muestra nada de Cobro: solo abrirla (y registrar lo que pase mientras, que se suma al abrirla). */
-export function CajaCerrada({ opera, sugerido, ultimo, pendientes = [], mover = false }: { opera: boolean; sugerido: number; ultimo?: { monto: number; dia: string }; pendientes?: PendienteVista[]; mover?: boolean }) {
+export function CajaCerrada({ opera, sugerido, ultimo, pendientes = [], mover = false, cortadaHoy = false }: { opera: boolean; sugerido: number; ultimo?: { monto: number; dia: string }; pendientes?: PendienteVista[]; mover?: boolean; cortadaHoy?: boolean }) {
   // El aviso se pide en cuanto responde el servidor: al abrirse la caja esta pantalla desaparece y ya no alcanzaría a mostrarlo.
   const [e, accion, abriendo] = useActionState<EstadoCaja, FormData>(async (antes, datos) => {
     const r = await abrirCaja(antes, datos);
@@ -107,6 +107,19 @@ export function CajaCerrada({ opera, sugerido, ultimo, pendientes = [], mover = 
     unEnvio(ev);
   };
   const hay = pendientes.length > 0;
+  // Ya se hizo el corte de hoy: no se ofrece abrir de inmediato (pasaba que se abría por error y al otro día pedía otro corte).
+  const [otraVez, setOtraVez] = useState(false);
+  if (cortadaHoy && opera && !otraVez) return (
+    <section className="caja-puerta subir">
+      <span className="icono-caja"><Icono n="caja" /></span>
+      <h1 className="titulo">Caja cerrada</h1>
+      <p className="muted">El corte de hoy ya se hizo. Se abre el siguiente día.</p>
+      <div className="caja-hecha-b">
+        <button type="button" className="bt sec chico" onClick={() => setOtraVez(true)}>Abrir de nuevo</button>
+        {mover && <button type="button" className="ac-link" onClick={abrirMovimientoCaja}><Icono n="salida" />Movimientos</button>}
+      </div>
+    </section>
+  );
   return (
     <section className="caja-puerta subir">
       <span className="icono-caja"><Icono n="caja" /></span>
@@ -498,7 +511,7 @@ function CortePasos({ turno, accion, cerrando, error, contado, setContado, limit
         ))}
 
         <div className="pila-chica" hidden={nombre !== "caja"}>
-          <p className="ct-ins">Esto debe haber en la caja ahora.<small className="ct-ins-sub">Se abrió {turno.deOtroDia ? `el ${turno.dia}` : "hoy"} a las {turno.desde}.</small></p>
+          <p className="ct-ins">Esto debe haber en la caja ahora.<small className="ct-ins-sub">Se abrió {turno.abrioDia ? `el ${turno.abrioDia}` : turno.deOtroDia ? `el ${turno.dia}` : "hoy"} a las {turno.desde}.</small></p>
           <div className="ct-hoja">
             <Rg t="Fondo con el que abrió" sub={turno.contadoAlAbrir !== undefined ? `Al abrir se contaron ${formatoDinero(turno.contadoAlAbrir)}, ya con lo que pasó con la caja cerrada` : undefined} v={formatoDinero(m.fondoInicial)} />
             <Rg s="+" t="Cobrado en efectivo" sub={`${turno.ventasEfectivo ?? 0} ${(turno.ventasEfectivo ?? 0) === 1 ? "venta" : "ventas"}`} v={formatoDinero(m.cobrosEfectivo)} />

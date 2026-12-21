@@ -11,6 +11,7 @@ import { comisionDeServicio, elegirRegla } from "@/lib/comisiones";
 import { copiaRegla, equipoQueAtiende, reglasDe, cajaOAbrir } from "@/lib/datos";
 import { db, schema } from "@/lib/db";
 import { fechaLocal } from "@/lib/fechas";
+import { debeAvisarCorte } from "@/lib/avisoCorte";
 import { formatoDinero } from "@/lib/money";
 import { aplicarPromos, conPromosDeCita, momentoEn, type Promo } from "@/lib/promociones";
 import { cobraEnLinea, crearIntento, MINIMO_STRIPE, origen, stripe } from "@/lib/stripe";
@@ -73,8 +74,8 @@ export async function registrarVenta(_: EstadoCobro, form: FormData): Promise<Es
 
   const turno = await cajaOAbrir(s);
   if (!turno) return { error: "La caja está cerrada. Hay que abrirla antes de cobrar." };
-  // Pasadas las 12 de la noche, la caja del día anterior tiene que cerrarse antes de seguir cobrando.
-  if (s.barberia.corteObligatorio && turno.fechaOperativa < fechaLocal(new Date(), s.barberia.zonaHoraria)) return { error: "La caja de ayer no se cerró. Haz el corte de caja antes de seguir cobrando." };
+  // La caja de un día anterior se cierra antes de seguir cobrando, con la misma regla del aviso de corte pendiente (src/lib/avisoCorte.ts).
+  if (s.barberia.corteObligatorio && await debeAvisarCorte(bId, s.barberia.zonaHoraria, turno)) return { error: "La caja de ayer no se cerró. Haz el corte de caja antes de seguir cobrando." };
 
   // Precios siempre desde la base de datos, nunca desde el navegador.
   const ids = [...new Set(e.lineas.map((l) => l.servicioId))];
