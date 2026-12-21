@@ -140,9 +140,9 @@ export async function armarCortes(barberiaId: string, turnos: Turno[], o: { zona
         const fc = c.cerradoEn ? fechaLocal(c.cerradoEn, zona) : c.fechaOperativa;
         const otro = fc !== c.fechaOperativa;
         const largo = fc === hoy ? "de hoy" : `del ${fechaLarga(fc).toLowerCase()}`;
-        const corto = fc === hoy ? "de hoy" : `del ${diaCortoDe(fc, hoy).toLowerCase().replace(/ [a-z]+$/, "")}`;
+        const corto = fc === hoy ? "hoy" : `el ${diaCortoDe(fc, hoy).toLowerCase().replace(/ [a-z]+$/, "")}`;
         const hc = c.cerradoEn ? horaCorta(c.cerradoEn, zona) : "";
-        return { horario: `${horaCorta(c.abiertoEn, zona)} a ${hc}${otro && hc ? ` ${largo}` : ""}`, cierre: `${hc}${otro && hc ? ` ${corto}` : ""}` };
+        return { horario: `${horaCorta(c.abiertoEn, zona)} a ${hc}${otro && hc ? ` ${largo}` : ""}`, cerroEl: otro && hc ? corto : "" };
       })(),
       abrio: persona(c.abiertoPor), cerro: (() => { const x = persona(c.cerradoPorId); return x.nombre ? x : { nombre: c.cerradoPor ?? "", avatar: "iniciales" }; })(),
       metodos, total: metodos.reduce((a, x) => a + x.total, 0), ventas: cobros.reduce((a, x) => Math.max(a, x.ventas), 0),
