@@ -257,6 +257,8 @@ export default async function MovimientosPagina({ searchParams }: { searchParams
   const cortePorTurno = new Map(turnosPagina.map((c) => [c.id, c]));
   for (const v of ventas) items.push({ k: "venta", dia: v.fecha, t: v.creadoEn.getTime(), f: filaVenta(v) });
   for (const c of cortes) {
+    // Un corte vacío anulado ya no sale entre los movimientos; en "Cortes de caja" se ve tachado.
+    if (c.anulado && tipo !== "cortes") continue;
     const tc = cortePorTurno.get(c.id)!;
     items.push({ k: "corte", dia: tc.fechaOperativa, t: tc.cerradoEn!.getTime(), c, ver: verCorte });
   }

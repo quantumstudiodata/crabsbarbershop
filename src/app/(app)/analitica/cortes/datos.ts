@@ -94,6 +94,10 @@ export async function armarCortes(barberiaId: string, turnos: Turno[], o: { zona
     .where(and(eq(schema.historial.barberiaId, barberiaId), sql`(${schema.historial.detalle} ? 'pagosModificados' or ${schema.historial.detalle} ? 'fondoCorregido')`,
       inArray(sql<string>`coalesce(${schema.historial.detalle}->'pagosModificados'->>'turnoId', ${schema.historial.detalle}->'fondoCorregido'->>'turnoId')`, ids)))
     .orderBy(schema.historial.creadoEn);
+  // Cortes vacíos que se anularon (no se borran: se ven tachados en Cortes y no salen en Movimientos).
+  const anulaciones = await db.select({ creadoEn: schema.historial.creadoEn, detalle: schema.historial.detalle, usuario: schema.usuarios.nombre }).from(schema.historial)
+    .leftJoin(schema.usuarios, eq(schema.usuarios.id, schema.historial.usuarioId))
+    .where(and(eq(schema.historial.barberiaId, barberiaId), sql`${schema.historial.detalle} ? 'corteAnulado'`, inArray(sql<string>`${schema.historial.detalle}->'corteAnulado'->>'turnoId'`, ids)));
   // Lo que cambió después de cerrar: ventas canceladas o modificadas, comisiones que se ajustaron solas y pendientes anulados en Equipo.
   // Nada de eso cambia lo registrado al cerrar; se explica en "Correcciones después del corte" y lo pendiente se muestra como quedó.
   const [ventasCanc, ventasMod, comAjustes, pendAnulados, pendAhora] = await Promise.all([
@@ -155,6 +159,12 @@ export async function armarCortes(barberiaId: string, turnos: Turno[], o: { zona
         ...gastos.map((g) => ({ t: g.creadoEn.getTime(), tipo: "gasto", hora: horaCorta(g.creadoEn, zona), cerrada: g.creadoEn < c.abiertoEn || undefined, titulo: "Gasto pagado con la caja", detalle: g.concepto, monto: -g.monto })),
       ].sort((a, b) => a.t - b.t),
       fueraCaja: fueraDe(c.cerradoEn),
+      vacio: metodos.every((x) => x.total === 0) && movs.length === 0 && gastos.length === 0 && (c.diferencia ?? 0) === 0 && !ajustes.some((x) => x.turnoId === c.id),
+      anulado: (() => {
+        const a = anulaciones.find((x) => (x.detalle as { corteAnulado?: { turnoId: string } }).corteAnulado?.turnoId === c.id);
+        if (!a) return undefined;
+        return { motivo: (a.detalle as { corteAnulado: { motivo: string } }).corteAnulado.motivo, quien: (a.usuario ?? "").split(" ")[0], cuando: `${fechaLarga(fechaLocal(a.creadoEn, zona)).toLowerCase()}, ${horaCorta(a.creadoEn, zona)}` };
+      })(),
       reparto: (() => {
         const fuera = fueraDe(c.cerradoEn);
         // Quien vendió en el turno, y quien no vendió pero recibió algo en el corte (comisiones de días anteriores).

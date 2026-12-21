@@ -5925,6 +5925,8 @@ button.cp-pill:focus-visible { outline: 2px solid #2b3a47; outline-offset: 2px; 
 
 /* Detalle de un corte: ventana centrada con la cuenta de corridito. */
 .cd .cd-t { margin: 8px 2px 0; font: 500 10.5px var(--f-mono); letter-spacing: .14em; text-transform: uppercase; color: var(--faint); }
+.cd .cd-anulado { margin: 2px 0 4px; padding: 10px 12px; border-radius: 12px; background: #dbe3eb; color: #2b3a47; font-size: 12.5px; line-height: 1.45; }
+.cp-pill s { text-decoration-thickness: 1px; color: #5a6d80; }
 .cd .cd-obs { padding: 10px 14px; font-size: 13px; }
 .cd .cd-obs p { margin: 0 0 6px; } .cd .cd-obs p:last-child { margin: 0; }
 .cd .cd-acc { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }

@@ -172,3 +172,46 @@ export async function corregirFondo(_: EstadoModificar, form: FormData): Promise
   revalidatePath("/", "layout");
   return { ok: Date.now(), mensaje: `Fondo del corte ${folio} corregido a ${formatoDinero(ahora)}.` };
 }
+
+/**
+ * Anular un corte vacío: sin ventas (ni canceladas), sin movimientos, sin gastos, sin depósitos, sin correcciones y sin diferencia.
+ * Pasa cuando se abre la caja por error y luego se cierra sin usarla. No se borra nada: queda en el historial con motivo,
+ * se ve tachado en Cortes y ya no sale en Movimientos. No cambia ninguna cuenta (no movió dinero).
+ */
+export async function anularCorte(_: EstadoModificar, form: FormData): Promise<EstadoModificar> {
+  const s = await requerirSesion();
+  if (!s.puede("caja.corregir")) return { error: "No tienes permiso para anular un corte." };
+  if (s.vista) return { error: "En la vista previa no se guardan cambios." };
+  const bId = s.barberia.id;
+  const turnoId = texto(form, "turnoId", 40);
+  const motivo = texto(form, "motivo", 160);
+  if (!motivo) return { error: "Escribe por qué se anula." };
+  const [t] = await db.select({ id: schema.turnosCaja.id, diferencia: schema.turnosCaja.diferencia }).from(schema.turnosCaja)
+    .where(and(eq(schema.turnosCaja.id, turnoId), eq(schema.turnosCaja.barberiaId, bId), eq(schema.turnosCaja.estado, "cerrado"))).limit(1);
+  if (!t) return { error: "No se encontró ese corte." };
+  const [u] = await db.select({ usado: sql<boolean>`exists (select 1 from ${schema.ventas} where ${schema.ventas.turnoId} = ${turnoId})
+    or exists (select 1 from ${schema.movimientosCaja} where ${schema.movimientosCaja.turnoId} = ${turnoId})
+    or exists (select 1 from ${schema.gastos} where ${schema.gastos.turnoId} = ${turnoId})
+    or exists (select 1 from ${schema.negocioDuena} where ${schema.negocioDuena.turnoId} = ${turnoId})
+    or exists (select 1 from ${schema.ajustesCierre} where ${schema.ajustesCierre.turnoId} = ${turnoId})
+    or exists (select 1 from ${schema.faltantesCaja} where ${schema.faltantesCaja.turnoId} = ${turnoId})` }).from(sql`(select 1) as x`);
+  const usado = !!u?.usado;
+  if (usado || (t.diferencia ?? 0) !== 0) return { error: "Solo se puede anular un corte sin ventas, sin movimientos y sin diferencia. Para corregir este, usa las otras opciones." };
+  const folio = (await foliosCorte(bId)).get(turnoId) ?? "";
+  const anulado = await db.transaction(async (tx) => {
+    // Dos toques o dos personas a la vez: se anula una sola vez.
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`anular-${turnoId}`}))`);
+    const [ya] = await tx.select({ id: schema.historial.id }).from(schema.historial)
+      .where(and(eq(schema.historial.barberiaId, bId), sql`${schema.historial.detalle}->'corteAnulado'->>'turnoId' = ${turnoId}`)).limit(1);
+    if (ya) return false;
+    await registrar(tx, {
+      barberiaId: bId, usuarioId: s.usuario.id, tipo: "caja",
+      accion: `${s.usuario.nombre} anuló el corte ${folio}, que no tuvo ventas ni movimientos`,
+      detalle: { corteAnulado: { turnoId, folio, motivo }, folio, motivo },
+    });
+    return true;
+  });
+  if (!anulado) return { error: `El corte ${folio} ya estaba anulado.` };
+  revalidatePath("/", "layout");
+  return { ok: Date.now(), mensaje: `Corte ${folio} anulado.` };
+}

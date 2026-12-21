@@ -8,7 +8,7 @@ import { Icono } from "@/components/Icono";
 import { formatoDinero } from "@/lib/money";
 import { DecidirFaltante } from "./DecidirFaltante";
 import { Corregir } from "./Corregir";
-import { CorregirFondo, ElegirCorreccion, ModificarPagos, type Correccion } from "./ModificarPagos";
+import { AnularCorte, CorregirFondo, ElegirCorreccion, ModificarPagos, type Correccion } from "./ModificarPagos";
 
 /** La diferencia del corte con todo lo corregido después de cerrar (pagos, fondo y dinero que apareció o faltó). */
 const difDe = (c: { diferencia: number; ajustado?: number }) => c.diferencia + (c.ajustado ?? 0);
@@ -46,6 +46,10 @@ export type Corte = {
   /** Lo que falta depositar, día por día, y lo que ya se bajó de esos días. */
   negLineas?: { t: string; s?: string; v: number }[];
   evidencias: { id: string; etiqueta: string; nombre: string; tipo: string }[];
+  /** Sin ventas, movimientos ni diferencia: se puede anular. */
+  vacio?: boolean;
+  /** Corte vacío anulado: no se borra, se ve tachado y no sale en Movimientos. */
+  anulado?: { motivo: string; quien: string; cuando: string };
   abrioId?: string;
   cobradores?: { id: string; nombre: string; avatar: string; efectivo: number }[];
   equipo?: { id: string; nombre: string; avatar: string }[];
@@ -124,7 +128,8 @@ export function FilaCorte({ c, corregir, abrir, ver = true, hijos = [] }: { c: C
   const [abiertoRec, setAbiertoRec] = useState<string | null>(null);
   const alternar = (k: string) => setAbiertoRec((v) => (v === k ? null : k));
   const pill = c.cerroEl ? "cp-pill otro-dia" : "cp-pill";
-  const contenido = <><span className="cp-txt">Corte {hora}, <span className={dif < 0 ? "cp-falta" : ""}>{ver ? estado : "cerrado"}</span></span>{ver && <small>{$(c.total)} vendido</small>}</>;
+  const contenido = c.anulado ? <span className="cp-txt"><s>Corte {hora}</s>, anulado</span>
+    : <><span className="cp-txt">Corte {hora}, <span className={dif < 0 ? "cp-falta" : ""}>{ver ? estado : "cerrado"}</span></span>{ver && <small>{$(c.total)} vendido</small>}</>;
   return (
     <div className={`hist-fila t-corte ${abierto ? "abierta" : ""}`}>
       <div className="cp-div">
@@ -168,6 +173,7 @@ export function FilaCorte({ c, corregir, abrir, ver = true, hijos = [] }: { c: C
       {modo === "dinero" && <Corregir id={c.id} dia={c.dia} folio={c.folio} diferencia={c.diferencia + (c.ajustado ?? 0)} abierto cerrar={() => setModo(null)} />}
       {modo === "pagos" && <ModificarPagos c={c} cerrar={() => setModo(null)} />}
       {modo === "fondo" && <CorregirFondo c={c} cerrar={() => setModo(null)} />}
+      {modo === "anular" && <AnularCorte c={c} cerrar={() => setModo(null)} />}
     </div>
   );
 }
@@ -333,9 +339,10 @@ function Detalle({ c, cerrar, ajustar }: { c: Corte | null; cerrar: () => void; 
   const totPagar = porPagar.reduce((a, y) => a + y.monto, 0);
   const Num = ({ v, am }: { v: number; am?: boolean }) => <span className={`cd-x num ${v === 0 ? "cero" : ""} ${am && v ? "cd-am" : ""}`}>{$(v)}</span>;
   return (
-    <Modal abierto cerrar={cerrar} etiqueta={`Folio ${c.folio}`} titulo={`Corte de caja, ${estado}`}>
+    <Modal abierto cerrar={cerrar} etiqueta={`Folio ${c.folio}`} titulo={`Corte de caja, ${c.anulado ? "anulado" : estado}`}>
       <div className="pila-chica cd">
         <p className="ct-ins">{c.dia}, {c.horario}.{c.cerro.nombre ? <><br />Cerró {primer(c.cerro.nombre)}.</> : ""}</p>
+        {c.anulado && <p className="cd-anulado">Se anuló porque no tuvo ventas ni movimientos. &quot;{c.anulado.motivo}&quot;. {c.anulado.quien}, {c.anulado.cuando}.</p>}
         <span className="cd-t">1. Lo que se vendió</span>
         <div className="ct-hoja">
           {c.metodos.filter((m) => m.total > 0 || m.metodo === "Efectivo").map((m) => <Rg key={m.metodo} t={m.metodo === "Efectivo" ? "En efectivo" : m.metodo === "Transferencia" ? "Por transferencia" : m.metodo} sub={m.metodo === "Efectivo" ? "A la caja" : "Al banco"} v={$(m.total)} />)}

@@ -5,7 +5,7 @@ import { Fl, Icono } from "@/components/Icono";
 import { Modal } from "@/components/ui";
 import { avisarGuardado, useUnEnvio } from "@/components/Envio";
 import { formatoDinero, leerPesos } from "@/lib/money";
-import { corregirFondo, modificarPagos } from "./actions";
+import { anularCorte, corregirFondo, modificarPagos } from "./actions";
 import type { Corte } from "./HistorialCortes";
 
 const $ = formatoDinero;
@@ -67,7 +67,7 @@ export function ModificarPagos({ c, cerrar }: { c: Corte; cerrar: () => void }) 
   );
 }
 
-export type Correccion = "pagos" | "fondo" | "dinero";
+export type Correccion = "pagos" | "fondo" | "dinero" | "anular";
 
 /** "Corregir el corte": una sola puerta para lo que se puede corregir después de cerrar. */
 export function ElegirCorreccion({ c, cerrar, elegir }: { c: Corte; cerrar: () => void; elegir: (x: Correccion) => void }) {
@@ -76,6 +76,7 @@ export function ElegirCorreccion({ c, cerrar, elegir }: { c: Corte; cerrar: () =
     ["pagos", "persona", "Modificar pagos", hayPagos ? "Lo que de verdad se le dio a cada quien, de la caja o por transferencia." : "No hubo pagos al equipo en este corte.", !hayPagos],
     ["fondo", "caja", "Corregir el fondo", `Con cuánto abrió de verdad la caja. Hoy dice ${$(c.fondo)}.`, false],
     ["dinero", "entrada", "Apareció o faltó dinero", "Después de cerrar se encontró dinero o faltó.", false],
+    ["anular", "cerrar", "Anular el corte", c.anulado ? "Este corte ya está anulado." : c.vacio ? "No tuvo ventas ni movimientos. Se queda en el historial, tachado." : "Solo se anula un corte sin ventas, sin movimientos y sin diferencia.", !c.vacio || !!c.anulado],
   ];
   return (
     <Modal abierto cerrar={cerrar} etiqueta={`Corte ${c.folio}, ${c.dia}`} titulo="Corregir el corte">
@@ -121,6 +122,24 @@ export function CorregirFondo({ c, cerrar }: { c: Corte; cerrar: () => void }) {
         <label className="campo"><span>¿Qué pasó?</span><input className="input" name="motivo" maxLength={160} placeholder="Ejemplo: se escribió mal al abrir" required /></label>
         {e?.error && <p className="aviso error">{e.error}</p>}
         <div className="acciones"><button className="bt" disabled={guardando || nuevo === null || d === 0}>{guardando ? "Guardando…" : "Guardar cambios"}<Fl /></button></div>
+      </form>
+    </Modal>
+  );
+}
+
+/** Anular un corte vacío (se abrió la caja por error y se cerró sin usarla). No se borra: queda tachado en Cortes y en el historial. */
+export function AnularCorte({ c, cerrar }: { c: Corte; cerrar: () => void }) {
+  const [e, accion, guardando] = useActionState(anularCorte, null);
+  const unEnvio = useUnEnvio(guardando);
+  useEffect(() => { if (e?.ok) { avisarGuardado(e.mensaje); cerrar(); } }, [e?.ok, e?.mensaje, cerrar]);
+  return (
+    <Modal abierto cerrar={cerrar} etiqueta={`Corte ${c.folio}, ${c.dia}`} titulo="Anular el corte">
+      <form action={accion} onSubmit={unEnvio} className="pila mp-f">
+        <input type="hidden" name="turnoId" value={c.id} />
+        <p className="ct-ins">Este corte no tuvo ventas ni movimientos: abrió y cerró con {$(c.fondo)}. Al anularlo ya no sale en Movimientos. No cambia ninguna cuenta y no se borra: se ve tachado en Cortes de caja y queda en Actividad.</p>
+        <label className="campo"><span>¿Qué pasó?</span><input className="input" name="motivo" maxLength={160} placeholder="Ejemplo: se abrió la caja por error después del corte" required autoFocus /></label>
+        {e?.error && <p className="aviso error">{e.error}</p>}
+        <div className="acciones"><button className="bt" disabled={guardando}>{guardando ? "Anulando…" : "Anular corte"}<Fl /></button></div>
       </form>
     </Modal>
   );
