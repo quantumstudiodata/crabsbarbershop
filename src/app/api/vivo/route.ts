@@ -7,6 +7,7 @@ import { fechaLocal } from "@/lib/fechas";
 import { debeAvisarCorte } from "@/lib/avisoCorte";
 import { describirEvento } from "@/lib/eventos";
 import { formatoDinero } from "@/lib/money";
+import { sinLoDeTitular } from "@/lib/filtros";
 
 export const dynamic = "force-dynamic";
 
@@ -69,7 +70,7 @@ export async function GET() {
     .select({ id: s.historial.id, t: s.historial.creadoEn, accion: s.historial.accion, tipo: s.historial.tipo, nombre: s.usuarios.nombre, avatar: s.usuarios.avatar })
     .from(s.historial)
     .leftJoin(s.usuarios, eq(s.usuarios.id, s.historial.usuarioId))
-    .where(and(eq(s.historial.barberiaId, bId), gte(s.historial.creadoEn, desde), verHistorial ? inArray(s.historial.tipo, ["caja", "usuario", "precio", "ajuste", "equipo", "idea"]) : eq(s.historial.tipo, "caja")))
+    .where(and(eq(s.historial.barberiaId, bId), gte(s.historial.creadoEn, desde), ...sinLoDeTitular(se.usuario.rol), verHistorial ? inArray(s.historial.tipo, ["caja", "usuario", "precio", "ajuste", "equipo", "idea"]) : eq(s.historial.tipo, "caja")))
     .orderBy(desc(s.historial.creadoEn))
     .limit(20);
   const verSolicitudes = se.puede("usuarios.editar");
@@ -165,7 +166,7 @@ async function avisosPara(se: Sesion): Promise<AvisoVivo[]> {
     });
     const cambios = await db.select({ id: s.historial.id, t: s.historial.creadoEn, tipo: s.historial.tipo, accion: s.historial.accion, detalle: s.historial.detalle, nombre: s.usuarios.nombre, avatar: s.usuarios.avatar })
       .from(s.historial).leftJoin(s.usuarios, eq(s.usuarios.id, s.historial.usuarioId))
-      .where(and(eq(s.historial.barberiaId, bId), gte(s.historial.creadoEn, desde), sql`(${s.historial.tipo} = 'precio' or (${s.historial.tipo} = 'ajuste' and ${s.historial.accion} ~ ' el servicio '))`))
+      .where(and(eq(s.historial.barberiaId, bId), gte(s.historial.creadoEn, desde), ...sinLoDeTitular(se.usuario.rol), sql`(${s.historial.tipo} = 'precio' or (${s.historial.tipo} = 'ajuste' and ${s.historial.accion} ~ ' el servicio '))`))
       .orderBy(desc(s.historial.creadoEn)).limit(10);
     for (const c of cambios) {
       const e = describirEvento(c.tipo, c.accion, (c.detalle ?? {}) as Record<string, unknown>, c.nombre);

@@ -64,3 +64,12 @@ export function paginaDeRegistros<T>(lista: T[], pagina: number, porPagina: numb
   const actual = Math.min(Math.max(1, pagina), paginas);
   return { pagina: actual, paginas, items: lista.slice((actual - 1) * porPagina, actual * porPagina) };
 }
+
+/**
+ * Lo que hacen la Titular y Soporte técnico no lo ve el equipo que opera (Encargada, Barbero, Recepcionista) en Actividad ni en En vivo.
+ * Lo automático (Sistema, sin persona) sí se ve. Va con historial unido a usuarios (leftJoin).
+ */
+export function sinLoDeTitular(rol: string): SQL[] {
+  if (rol === "duena" || rol === "admin" || rol === "contador") return [];
+  return [sql`(${s.usuarios.rol} is null or ${s.usuarios.rol} not in ('duena', 'admin'))`];
+}

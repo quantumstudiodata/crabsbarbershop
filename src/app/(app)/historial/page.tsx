@@ -1,3 +1,4 @@
+import { sinLoDeTitular } from "@/lib/filtros";
 import { esMovil } from "@/lib/dispositivo";
 import { type ConsultaPeriodo, leerPeriodo } from "@/lib/periodo";
 import { and, asc, count, desc, eq, gte, ilike, inArray, lte, or, sql, type SQL } from "drizzle-orm";
@@ -31,7 +32,7 @@ export default async function Historial({ searchParams }: { searchParams: Promis
   const zona = s.barberia.zonaHoraria ?? ZONA;
   const hoy = fechaLocal(new Date(), zona);
   const h = schema.historial;
-  const cond: SQL[] = [eq(h.barberiaId, s.barberia.id)];
+  const cond: SQL[] = [eq(h.barberiaId, s.barberia.id), ...sinLoDeTitular(s.usuario.rol)];
   if (!completo) cond.push(sql`(${h.tipo} in ('venta', 'caja', 'precio')
     or (${h.tipo} = 'ajuste' and ${h.accion} ~ ' el servicio ')
     or (${h.tipo} = 'gasto' and ${h.detalle}->>'deCaja' = 'true')
@@ -59,7 +60,7 @@ export default async function Historial({ searchParams }: { searchParams: Promis
       .from(h).leftJoin(schema.usuarios, eq(schema.usuarios.id, h.usuarioId)).where(and(...cond))
       .orderBy(hilo ? asc(h.creadoEn) : desc(h.creadoEn)).limit(POR_PAGINA).offset(hilo ? 0 : (pagina - 1) * POR_PAGINA),
     db.select({ id: schema.usuarios.id, nombre: schema.usuarios.nombre, avatar: schema.usuarios.avatar }).from(schema.usuarios)
-      .where(and(eq(schema.usuarios.barberiaId, s.barberia.id), ...(completo ? [] : [inArray(schema.usuarios.rol, ["barbera", "encargada", "duena", "admin"])]))).orderBy(asc(schema.usuarios.nombre)),
+      .where(and(eq(schema.usuarios.barberiaId, s.barberia.id), ...(sinLoDeTitular(s.usuario.rol).length ? [inArray(schema.usuarios.rol, completo ? ["barbera", "encargada", "recepcion", "contador"] : ["barbera", "encargada", "recepcion"])] : completo ? [] : [inArray(schema.usuarios.rol, ["barbera", "encargada", "duena", "admin"])]))).orderBy(asc(schema.usuarios.nombre)),
   ]);
   const paginas = Math.max(1, Math.ceil(total / POR_PAGINA));
   const ayer = sumar(hoy, -1);
