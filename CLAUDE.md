@@ -31,7 +31,7 @@ Lee esto completo antes de trabajar. Resume los gustos de la usuaria, el negocio
 
 ### Base de datos y SQL
 
-- Cambios de esquema: generar `crabs_actualizar_00XX.sql` **idempotente** en la raíz del repo (con su migración de drizzle y el hash en `__drizzle_migrations`), mandarlo a la usuaria y **esperar "listo sql"** antes de subir código que dependa de él. Último aplicado: **0036** (`resenas_pagina` con `calificacion`, migraciones drizzle 0034 y 0035). **0037** (`citas_vistas`, migración drizzle 0036) se mandó el 14 dic; el código funciona sin él (solo no marca NUEVO). 0035 fue `movimientos_pendientes`.
+- Cambios de esquema: generar `crabs_actualizar_00XX.sql` **idempotente** en la raíz del repo (con su migración de drizzle y el hash en `__drizzle_migrations`), mandarlo a la usuaria y **esperar "listo sql"** antes de subir código que dependa de él. Último aplicado: **0038** (rol `recepcion`, migración drizzle 0037, 22 dic). Antes: **0036** (`resenas_pagina` con `calificacion`, migraciones drizzle 0034 y 0035). **0037** (`citas_vistas`, migración drizzle 0036) se mandó el 14 dic; el código funciona sin él (solo no marca NUEVO). 0035 fue `movimientos_pendientes`.
 - Configuración que no necesita columnas nuevas va en JSON (`citasConfig`, etc.).
 - **Nunca leer la base de producción.** Nunca borrar o reiniciar negocios reales.
 - Archivos que no se suben ni se comparten: `crabs_preparar_base.sql`, `crabs_vercel_DATABASE_URL.txt`, `/home/pgtest/deploy/secreto.json`. `crabs_*` y `capturas-guia/` están en `.git/info/exclude`.
@@ -267,3 +267,9 @@ Lee esto completo antes de trabajar. Resume los gustos de la usuaria, el negocio
 ## Incidente (14 nov)
 
 Páginas colgadas 300 s en producción (Soporte, Inicio) después de muchos despliegues seguidos y de "Empezar de cero". Se corrigió: conexiones que se cierran solas, `maxDuration = 60` en el layout de la app, `global-error.tsx` con botón Recargar, recarga automática si la pestaña tiene una versión vieja, y SQL 0031 con timeouts. Si vuelve a pasar, revisar `get_runtime_logs` de Vercel y evitar publicar muchas versiones seguidas.
+
+## Permisos, menú e Inicio como Gestaly (22 dic 2026)
+
+- Permisos de Gestaly sin `panel.acceso`: paquetes `atencion.cobro`/`atencion.agenda`, caja separada (ver, abrir, ingresos, retiros, movimientos, corte), REQUIERE, SOLO_TITULAR, puesto Recepcionista. Listas viejas se normalizan en `expandirPermisos`.
+- Diferencia con Gestaly (ella lo pidió): **Barbero sin `reportes.ver` ni `ventas.ver_todas`** (no ve Resumen, ganancia ni ventas de otros; sí registra egresos y movimientos). Recepcionista sin `reportes.ver`.
+- Menú: Movimientos (Movimientos, Actividad), Reportes (Resumen, Datos, Equipo). Inicio: corte pendiente como franja negra arriba de Hoy llevan; en celular acciones al pie de la tarjeta.
