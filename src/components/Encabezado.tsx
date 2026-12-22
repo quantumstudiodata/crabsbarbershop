@@ -24,6 +24,7 @@ export const AVISOS: Record<string, { tipo?: "ok" | "error"; texto: string }> = 
   contrasena: { tipo: "ok", texto: "Listo. Tu contraseña quedó guardada." },
   guardado: { tipo: "ok", texto: "Guardado." },
   cancelada: { tipo: "ok", texto: "La venta quedó cancelada. Sigue visible en el historial." },
+  reabierto: { tipo: "ok", texto: "Corte reabierto. La caja quedó abierta." },
 };
 
 export function AvisoUrl({ aviso, error }: { aviso?: string; error?: string }) {

@@ -5,7 +5,7 @@ import { Fl, Icono } from "@/components/Icono";
 import { Modal } from "@/components/ui";
 import { avisarGuardado, useUnEnvio } from "@/components/Envio";
 import { formatoDinero, leerPesos } from "@/lib/money";
-import { anularCorte, corregirFondo, modificarPagos } from "./actions";
+import { anularCorte, corregirFondo, modificarPagos, reabrirCorte } from "./actions";
 import type { Corte } from "./HistorialCortes";
 
 const $ = formatoDinero;
@@ -67,7 +67,7 @@ export function ModificarPagos({ c, cerrar }: { c: Corte; cerrar: () => void }) 
   );
 }
 
-export type Correccion = "pagos" | "fondo" | "dinero" | "anular";
+export type Correccion = "pagos" | "fondo" | "dinero" | "reabrir" | "anular";
 
 /** "Corregir el corte": una sola puerta para lo que se puede corregir después de cerrar. */
 export function ElegirCorreccion({ c, cerrar, elegir }: { c: Corte; cerrar: () => void; elegir: (x: Correccion) => void }) {
@@ -76,6 +76,7 @@ export function ElegirCorreccion({ c, cerrar, elegir }: { c: Corte; cerrar: () =
     ["pagos", "persona", "Modificar pagos", hayPagos ? "Lo que de verdad se le dio a cada quien, de la caja o por transferencia." : "No hubo pagos al equipo en este corte.", !hayPagos],
     ["fondo", "caja", "Corregir el fondo", `Con cuánto abrió de verdad la caja. Hoy dice ${$(c.fondo)}.`, false],
     ["dinero", "entrada", "Apareció o faltó dinero", "Después de cerrar se encontró dinero o faltó.", false],
+    ["reabrir", "regresar", "Reabrir el corte", c.reabrir ? c.reabrir : "La caja vuelve a quedar abierta con sus ventas, como antes de cerrar. Luego se hace el corte otra vez.", c.reabrir !== ""],
     ["anular", "cerrar", "Anular el corte", c.anulado ? "Este corte ya está anulado." : c.vacio ? "No tuvo ventas ni movimientos. Se queda en el historial, tachado." : "Solo se anula un corte sin ventas, sin movimientos y sin diferencia.", !c.vacio || !!c.anulado],
   ];
   return (
@@ -140,6 +141,28 @@ export function AnularCorte({ c, cerrar }: { c: Corte; cerrar: () => void }) {
         <label className="campo"><span>¿Qué pasó?</span><input className="input" name="motivo" maxLength={160} placeholder="Ejemplo: se abrió la caja por error después del corte" required autoFocus /></label>
         {e?.error && <p className="aviso error">{e.error}</p>}
         <div className="acciones"><button className="bt" disabled={guardando}>{guardando ? "Anulando…" : "Anular corte"}<Fl /></button></div>
+      </form>
+    </Modal>
+  );
+}
+
+/** Reabrir el último corte (si después no pasó nada): la caja vuelve a quedar abierta y luego se hace el corte otra vez. */
+export function ReabrirCorte({ c, cerrar }: { c: Corte; cerrar: () => void }) {
+  const [e, accion, guardando] = useActionState(reabrirCorte, null);
+  const unEnvio = useUnEnvio(guardando);
+  return (
+    <Modal abierto cerrar={cerrar} etiqueta={`Corte ${c.folio}, ${c.dia}`} titulo="Reabrir el corte">
+      <form action={accion} onSubmit={unEnvio} className="pila mp-f">
+        <input type="hidden" name="turnoId" value={c.id} />
+        <div className="ct-hoja">
+          <div className="ct-r"><span className="ct-t">La caja vuelve a quedar abierta<small>{c.ventas === 1 ? "Con su venta" : `Con sus ${c.ventas} ventas`} y el fondo de {$(c.fondo)}, como antes de cerrar.</small></span></div>
+          <div className="ct-r"><span className="ct-t">Lo que se repartió en el corte se deshace<small>Los pagos al equipo vuelven a quedar pendientes y lo del Negocio de este corte se calcula otra vez al cerrar.</small></span></div>
+          <div className="ct-r"><span className="ct-t">Después se hace el corte otra vez<small>Desde Cobro, con el mismo folio {c.folio}.</small></span></div>
+        </div>
+        <p className="ayuda-txt" style={{ margin: 0 }}>No se borra nada: queda en Actividad quién lo reabrió, cuándo y por qué.</p>
+        <label className="campo"><span>¿Qué pasó?</span><input className="input" name="motivo" maxLength={160} placeholder="Ejemplo: se registró mal un pago antes de cerrar" required autoFocus /></label>
+        {e?.error && <p className="aviso error">{e.error}</p>}
+        <div className="acciones"><button className="bt" disabled={guardando}>{guardando ? "Reabriendo…" : "Reabrir corte"}<Fl /></button></div>
       </form>
     </Modal>
   );

@@ -7,6 +7,7 @@ import { cuentaDuena } from "@/lib/duena";
 import { DINERO_NEGOCIO } from "@/lib/equipo";
 import { diaCortoDe, diasCortos, fechaCorta, fechaLarga, fechaLocal, horaCorta } from "@/lib/fechas";
 import { formatoDinero } from "@/lib/money";
+import { porQueNoReabrir, ultimosCortes } from "@/lib/reabrir";
 import type { Corte } from "./HistorialCortes";
 
 type Turno = Awaited<ReturnType<typeof turnosCerrados>>[number];
@@ -37,6 +38,17 @@ export async function armarCortes(barberiaId: string, turnos: Turno[], o: { zona
     .where(and(eq(schema.historial.barberiaId, barberiaId), eq(schema.historial.tipo, "caja"), sql`${schema.historial.detalle} ? 'comisiones'`,
       lte(schema.historial.creadoEn, new Date(Math.max(...cerrados) + 5 * 60000))))
     .orderBy(desc(schema.historial.creadoEn)).limit(Math.max(60, turnos.length + 30)) : [];
+  // Un cierre que después se deshizo (se reabrió el corte) ya no cuenta: vale el último.
+  const reaperturas = await db.select({ creadoEn: schema.historial.creadoEn, detalle: schema.historial.detalle, usuario: schema.usuarios.nombre }).from(schema.historial)
+    .leftJoin(schema.usuarios, eq(schema.usuarios.id, schema.historial.usuarioId))
+    .where(and(eq(schema.historial.barberiaId, barberiaId), sql`${schema.historial.detalle} ? 'corteReabierto'`)).orderBy(schema.historial.creadoEn);
+  const deReabierto = (x: (typeof reaperturas)[number]) => (x.detalle as { corteReabierto: { turnoId: string; motivo: string } }).corteReabierto;
+  for (let i = cierres.length - 1; i >= 0; i--) {
+    const tid = (cierres[i].detalle as { cierre?: { turnoId: string } }).cierre?.turnoId;
+    if (tid && reaperturas.some((x) => deReabierto(x).turnoId === tid && x.creadoEn > cierres[i].creadoEn)) cierres.splice(i, 1);
+  }
+  const ultimos = await ultimosCortes(barberiaId).catch(() => new Set<string>());
+  const noReabrir = new Map(await Promise.all(ids.filter((id) => ultimos.has(id)).map(async (id) => [id, await porQueNoReabrir(barberiaId, id).catch(() => "No se pudo revisar si se puede reabrir. Intenta de nuevo.")] as const)));
   const todos = o.todos ?? turnos;
   const leer = (h: (typeof cierres)[number] | undefined) => [...String((h?.detalle as { comisiones?: string } | undefined)?.comisiones ?? "")
     .matchAll(/([^,]+?) \$([\d,]+(?:\.\d{1,2})?) (por transferencia|para el próximo corte)(?: \(([^)]*)\))?/g)]
@@ -160,6 +172,9 @@ export async function armarCortes(barberiaId: string, turnos: Turno[], o: { zona
       ].sort((a, b) => a.t - b.t),
       fueraCaja: fueraDe(c.cerradoEn),
       vacio: metodos.every((x) => x.total === 0) && movs.length === 0 && gastos.length === 0 && (c.diferencia ?? 0) === 0 && !ajustes.some((x) => x.turnoId === c.id),
+      reabrir: noReabrir.has(c.id) ? noReabrir.get(c.id) ?? "" : "Solo se puede reabrir el último corte.",
+      reabierto: reaperturas.filter((x) => deReabierto(x).turnoId === c.id)
+        .map((x) => ({ motivo: deReabierto(x).motivo, quien: (x.usuario ?? "").split(" ")[0], cuando: `${fechaLarga(fechaLocal(x.creadoEn, zona)).toLowerCase()}, ${horaCorta(x.creadoEn, zona)}` })),
       anulado: (() => {
         const a = anulaciones.find((x) => (x.detalle as { corteAnulado?: { turnoId: string } }).corteAnulado?.turnoId === c.id);
         if (!a) return undefined;

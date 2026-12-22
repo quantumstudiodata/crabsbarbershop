@@ -433,7 +433,9 @@ export async function cerrarCaja(_: EstadoCaja, form: FormData): Promise<EstadoC
   // Con la función activa, cada forma de pago (que no sea efectivo) con cobros necesita su evidencia.
   if (s.barberia.usaEvidenciaCorte) {
     // Los cobros con QR y los anticipos en línea ya están verificados por Stripe: no piden comprobante.
-    const faltan = datos.otrosPorMetodo.filter((x) => x.total > 0 && !EN_LINEA.includes(x.metodo) && !evidencias.some((e) => e.etiqueta === x.metodo)).map((x) => x.metodo.toLowerCase());
+    // Si el corte se reabrió, las evidencias que ya se habían subido siguen contando.
+    const yaSubidas = (await db.select({ etiqueta: schema.evidenciasCorte.etiqueta }).from(schema.evidenciasCorte).where(eq(schema.evidenciasCorte.turnoId, turno.id))).map((e) => e.etiqueta);
+    const faltan = datos.otrosPorMetodo.filter((x) => x.total > 0 && !EN_LINEA.includes(x.metodo) && !evidencias.some((e) => e.etiqueta === x.metodo) && !yaSubidas.includes(x.metodo)).map((x) => x.metodo.toLowerCase());
     if (faltan.length) return { error: `Adjunta la evidencia de ${faltan.join(" y ")} para cerrar la caja.` };
   }
   const r = compararConteo(datos.esperado, contado, formatoDinero);
@@ -441,6 +443,8 @@ export async function cerrarCaja(_: EstadoCaja, form: FormData): Promise<EstadoC
   const metodos = [{ metodo: "Efectivo", total: datos.m.cobrosEfectivo }, ...datos.otrosPorMetodo.map((x) => ({ metodo: x.metodo, total: x.total }))];
   const verificacion = Object.fromEntries(datos.otrosPorMetodo.map((x) => [x.metodo, { total: x.total }]));
   const cerradoEn = new Date();
+  // Lo que cambia el cierre, para poder reabrir el corte y dejar todo como estaba (ver reabrirCorte).
+  const cierre: { turnoId: string; pagos: { id: string; monto: number; nota: string; montoD: number; notaD: string }[]; nuevos: string[]; movs: string[] } = { turnoId: turno.id, pagos: [], nuevos: [], movs: [] };
   await db.transaction(async (tx) => {
     const filas = await tx.update(schema.turnosCaja)
       .set({ estado: "cerrado", cerradoPor: s.usuario.id, cerradoEn, efectivoEsperado: datos.esperado, efectivoContado: contado, diferencia: r.diferencia, notasCierre: notas || null, verificacion })
@@ -452,24 +456,34 @@ export async function cerrarCaja(_: EstadoCaja, form: FormData): Promise<EstadoC
       const de = f.nota.slice(POR_ENTREGAR.length + 2);
       if (p.deCaja > 0) {
         // Lo que se dio de la caja queda como entregado; si fue solo una parte, lo que falta sigue como pago aparte.
-        await tx.update(schema.pagosComision).set({ monto: p.deCaja, nota: `Efectivo de caja: ${de} (entregado en el corte)`.slice(0, 200) })
-          .where(and(eq(schema.pagosComision.id, f.id), like(schema.pagosComision.nota, `${POR_ENTREGAR}:%`)));
-        if (p.resto > 0) await tx.insert(schema.pagosComision).values({ barberiaId: s.barberia.id, barberoId: f.barberoId, tipo: "pago", monto: p.resto, semana: f.semana,
-          nota: `${p.transf ? "Transferencia" : POR_ENTREGAR}: ${de}`.slice(0, 200), usuarioId: f.usuarioId, creadoEn: f.creadoEn });
+        const notaD = `Efectivo de caja: ${de} (entregado en el corte)`.slice(0, 200);
+        const [u] = await tx.update(schema.pagosComision).set({ monto: p.deCaja, nota: notaD })
+          .where(and(eq(schema.pagosComision.id, f.id), like(schema.pagosComision.nota, `${POR_ENTREGAR}:%`))).returning({ id: schema.pagosComision.id });
+        if (u) cierre.pagos.push({ id: f.id, monto: f.monto, nota: f.nota, montoD: p.deCaja, notaD });
+        if (p.resto > 0) {
+          const [n] = await tx.insert(schema.pagosComision).values({ barberiaId: s.barberia.id, barberoId: f.barberoId, tipo: "pago", monto: p.resto, semana: f.semana,
+            nota: `${p.transf ? "Transferencia" : POR_ENTREGAR}: ${de}`.slice(0, 200), usuarioId: f.usuarioId, creadoEn: f.creadoEn }).returning({ id: schema.pagosComision.id });
+          cierre.nuevos.push(n.id);
+        }
       } else if (p.transf) {
-        await tx.update(schema.pagosComision).set({ nota: `Transferencia: ${de}`.slice(0, 200) })
-          .where(and(eq(schema.pagosComision.id, f.id), like(schema.pagosComision.nota, `${POR_ENTREGAR}:%`)));
+        const notaD = `Transferencia: ${de}`.slice(0, 200);
+        const [u] = await tx.update(schema.pagosComision).set({ nota: notaD })
+          .where(and(eq(schema.pagosComision.id, f.id), like(schema.pagosComision.nota, `${POR_ENTREGAR}:%`))).returning({ id: schema.pagosComision.id });
+        if (u) cierre.pagos.push({ id: f.id, monto: f.monto, nota: f.nota, montoD: f.monto, notaD });
       }
     }
-    if (enCajaNegocio > 0) await tx.insert(schema.movimientosCaja).values({ barberiaId: s.barberia.id, turnoId: turno.id, tipo: "retiro", monto: enCajaNegocio,
-      concepto: CONCEPTO_ACUMULADO, usuarioId: s.usuario.id });
+    const mov = async (monto: number, concepto: string) => {
+      const [m] = await tx.insert(schema.movimientosCaja).values({ barberiaId: s.barberia.id, turnoId: turno.id, tipo: "retiro", monto, concepto, usuarioId: s.usuario.id }).returning({ id: schema.movimientosCaja.id });
+      cierre.movs.push(m.id);
+    };
+    if (enCajaNegocio > 0) await mov(enCajaNegocio, CONCEPTO_ACUMULADO);
     if (leToca > 0) await tx.insert(schema.negocioDuena).values({ barberiaId: s.barberia.id, tipo: "acumulado", turnoId: turno.id, monto: leToca, enCaja: enCajaNegocio, usuarioId: s.usuario.id, creadoEn: cerradoEn });
     for (const [id, x] of porPersona) {
-      if (x.comCaja > 0) await tx.insert(schema.movimientosCaja).values({ barberiaId: s.barberia.id, turnoId: turno.id, tipo: "retiro", monto: x.comCaja, concepto: `Pago de comisiones a ${x.nombre}`, usuarioId: s.usuario.id });
+      if (x.comCaja > 0) await mov(x.comCaja, `Pago de comisiones a ${x.nombre}`);
       // La propina con tarjeta que se manda por transferencia no toca la caja, pero queda como movimiento.
       if (x.propTransf > 0) await registrar(tx, { barberiaId: s.barberia.id, usuarioId: s.usuario.id, tipo: "equipo",
         accion: `Propina por transferencia a ${x.nombre}: ${formatoDinero(x.propTransf)}`, detalle: { propinaTransferencia: x.propTransf, barberoId: id, turnoId: turno.id } });
-      if (x.efectivo + x.propCaja > 0) await tx.insert(schema.movimientosCaja).values({ barberiaId: s.barberia.id, turnoId: turno.id, tipo: "retiro", monto: x.efectivo + x.propCaja, concepto: `${CONCEPTO_PROPINA} ${x.nombre}`, usuarioId: s.usuario.id });
+      if (x.efectivo + x.propCaja > 0) await mov(x.efectivo + x.propCaja, `${CONCEPTO_PROPINA} ${x.nombre}`);
     }
     if (evidencias.length) await tx.insert(schema.evidenciasCorte).values(evidencias.map((e) => ({ ...e, barberiaId: s.barberia.id, turnoId: turno.id, subidoPor: s.usuario.id })));
     await registrar(tx, {
@@ -478,6 +492,7 @@ export async function cerrarCaja(_: EstadoCaja, form: FormData): Promise<EstadoC
         propinas: [...porPersona.values()].some((x) => x.efectivo + x.propCaja + x.propTransf) ? [...porPersona.values()].filter((x) => x.efectivo + x.propCaja + x.propTransf)
           .map((x) => `${x.nombre} ${[x.efectivo ? `${formatoDinero(x.efectivo)} en efectivo, aparte` : "", x.propCaja ? `${formatoDinero(x.propCaja)} con tarjeta de la caja` : "", x.propTransf ? `${formatoDinero(x.propTransf)} con tarjeta por transferencia` : ""].filter(Boolean).join(" y ")}`).join(", ") : undefined,
         comisiones: resumenCom.length ? resumenCom.join(", ") : undefined,
+        cierre,
         negocio: leToca > 0 ? `Pendiente de depositar al negocio ${formatoDinero(leToca)}${enCajaNegocio < leToca ? `, ${formatoDinero(enCajaNegocio)} salieron de la caja y ${formatoDinero(leToca - enCajaNegocio)} no alcanzaron` : ""}` : undefined },
     });
   });

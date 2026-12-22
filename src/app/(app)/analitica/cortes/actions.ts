@@ -1,7 +1,8 @@
 "use server";
 
-import { and, asc, desc, eq, like, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, like, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { requerirSesion } from "@/lib/auth";
 import { foliosCorte, turnosCerrados } from "@/lib/datos";
 import { db, schema, type Tx } from "@/lib/db";
@@ -9,6 +10,7 @@ import { fechaLocal } from "@/lib/fechas";
 import { registrar } from "@/lib/historial";
 import { formatoDinero, leerPesos } from "@/lib/money";
 import { POR_ENTREGAR } from "@/lib/pagosAuto";
+import { cierreDe, porQueNoReabrir } from "@/lib/reabrir";
 import { texto } from "@/lib/volver";
 import { armarCortes } from "./datos";
 
@@ -214,4 +216,54 @@ export async function anularCorte(_: EstadoModificar, form: FormData): Promise<E
   if (!anulado) return { error: `El corte ${folio} ya estaba anulado.` };
   revalidatePath("/", "layout");
   return { ok: Date.now(), mensaje: `Corte ${folio} anulado.` };
+}
+
+/**
+ * Reabrir el último corte cuando después no pasó nada. La caja vuelve a quedar abierta con sus ventas, como antes de cerrar:
+ * lo que se pagó en el corte vuelve a quedar pendiente, las salidas del corte se quitan y lo del Negocio de ese corte se anula.
+ * Todo lo que se quita queda copiado en el historial (detalle.corteReabierto). Al volver a cerrar se reparte otra vez.
+ */
+export async function reabrirCorte(_: EstadoModificar, form: FormData): Promise<EstadoModificar> {
+  const s = await requerirSesion();
+  if (!s.puede("caja.corregir")) return { error: "No tienes permiso para reabrir un corte." };
+  if (s.vista) return { error: "En la vista previa no se guardan cambios." };
+  const bId = s.barberia.id;
+  const turnoId = texto(form, "turnoId", 40);
+  const motivo = texto(form, "motivo", 160);
+  if (!motivo) return { error: "Escribe por qué se reabre." };
+  const no = await porQueNoReabrir(bId, turnoId);
+  if (no) return { error: no };
+  const cierre = (await cierreDe(bId, turnoId))!;
+  const folio = (await foliosCorte(bId)).get(turnoId) ?? "";
+  const r = await db.transaction(async (tx) => {
+    // Una sola vez, aunque se toque dos veces o lo intenten dos personas.
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`reabrir-${bId}`}))`);
+    const [t] = await tx.select().from(schema.turnosCaja).where(and(eq(schema.turnosCaja.id, turnoId), eq(schema.turnosCaja.estado, "cerrado"))).limit(1);
+    if (!t) return { error: `El corte ${folio} ya estaba reabierto.` };
+    // Copia de todo lo que se quita, para que quede en el historial.
+    const movs = cierre.movs.length ? await tx.select().from(schema.movimientosCaja).where(and(eq(schema.movimientosCaja.turnoId, turnoId), inArray(schema.movimientosCaja.id, cierre.movs))) : [];
+    const nuevos = cierre.nuevos.length ? await tx.select().from(schema.pagosComision).where(and(eq(schema.pagosComision.barberiaId, bId), inArray(schema.pagosComision.id, cierre.nuevos))) : [];
+    for (const p of cierre.pagos) await tx.update(schema.pagosComision).set({ monto: p.monto, nota: p.nota })
+      .where(and(eq(schema.pagosComision.id, p.id), eq(schema.pagosComision.monto, p.montoD), eq(schema.pagosComision.nota, p.notaD)));
+    if (nuevos.length) await tx.delete(schema.pagosComision).where(inArray(schema.pagosComision.id, nuevos.map((x) => x.id)));
+    if (movs.length) await tx.delete(schema.movimientosCaja).where(inArray(schema.movimientosCaja.id, movs.map((x) => x.id)));
+    await tx.update(schema.negocioDuena).set({ anuladoEn: new Date(), anuladoPor: s.usuario.id })
+      .where(and(eq(schema.negocioDuena.turnoId, turnoId), eq(schema.negocioDuena.tipo, "acumulado"), isNull(schema.negocioDuena.anuladoEn)));
+    await tx.update(schema.turnosCaja).set({ estado: "abierto", cerradoPor: null, cerradoEn: null, efectivoEsperado: null, efectivoContado: null, diferencia: null, notasCierre: null,
+      verificacion: {}, revisadoPor: null, revisadoEn: null }).where(and(eq(schema.turnosCaja.id, turnoId), eq(schema.turnosCaja.estado, "cerrado")));
+    await registrar(tx, {
+      barberiaId: bId, usuarioId: s.usuario.id, tipo: "caja",
+      accion: `${s.usuario.nombre} reabrió el corte ${folio}: la caja volvió a quedar abierta`,
+      detalle: {
+        corteReabierto: { turnoId, folio, motivo, cerradoEn: t.cerradoEn, cerradoPor: t.cerradoPor, esperado: t.efectivoEsperado, contado: t.efectivoContado, diferencia: t.diferencia, notas: t.notasCierre,
+          pagos: cierre.pagos, pagosQuitados: nuevos.map((x) => ({ id: x.id, barberoId: x.barberoId, monto: x.monto, nota: x.nota })), movimientosQuitados: movs.map((x) => ({ id: x.id, monto: x.monto, concepto: x.concepto })) },
+        folio, motivo,
+      },
+    });
+    return { ok: true as const };
+  });
+  if ("error" in r) return { error: r.error };
+  revalidatePath("/", "layout");
+  // El corte ya no está en la lista (la caja quedó abierta): se va a Cobro, donde se vuelve a hacer el corte.
+  redirect("/cobrar?aviso=reabierto");
 }

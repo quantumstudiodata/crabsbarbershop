@@ -123,7 +123,7 @@ async function loDuena(bId: string, desde: string, hasta: string, zona: string):
   for (const x of filas) {
     if (x.tipo === "acumulado") {
       const dia = diaCorte(x.turnoId) || fechaLocal(x.creadoEn, zona);
-      if (dia < desde || dia > hasta || x.monto <= 0) continue;
+      if (dia < desde || dia > hasta || x.monto <= 0 || x.anuladoEn) continue;
       renglones.push({ orden: `${dia} ${horaCorta(x.creadoEn, zona)}`, fila: [dia, horaCorta(x.creadoEn, zona), "Quedó pendiente de depositar", folios.get(x.turnoId ?? "") ?? "", pesos(x.monto), "", ""] });
     } else if (x.tipo === "deposito" || x.tipo === "saldado" || x.tipo === "pago_equipo") {
       const dia = fechaLocal(x.creadoEn, zona);

@@ -16,10 +16,11 @@ import { comisionesDeTurno, entregasDeCorte, propinasDeTurno } from "@/lib/comis
 import { datosDuena, leTocaAlNegocio } from "@/lib/duena";
 import { efectoPendientes, pendientesCaja, textoPendiente } from "@/lib/pendientesCaja";
 import { personasConPendiente } from "../equipo/datos";
+import { AvisoUrl } from "@/components/Encabezado";
 
 export const metadata = { title: "Cobro" };
 
-export default async function Cobrar({ searchParams }: { searchParams: Promise<{ caja?: string; cita?: string }> }) {
+export default async function Cobrar({ searchParams }: { searchParams: Promise<{ caja?: string; cita?: string; aviso?: string }> }) {
   const s = await requerirSesion();
   await asentarCitasPagadas(s.barberia.id);
   if (!s.puede("ventas.registrar") && !s.puede("ventas.registrar_otros")) return <p className="aviso error">No tienes permiso para cobrar.</p>;
@@ -137,6 +138,7 @@ export default async function Cobrar({ searchParams }: { searchParams: Promise<{
   return (
     <>
       <ModoFoco />
+      <AvisoUrl aviso={q.aviso} />
       {!turno ? <CajaCerrada opera={opera} sugerido={s.barberia.fondoPredeterminado} ultimo={ultimo} pendientes={pendVista} mover={s.puede("caja.retiros")} cortadaHoy={ultimoCorte?.dia === hoyCaja} />
         : turno.deOtroDia && s.barberia.corteObligatorio && avisaCorte ? <CajaPendiente dia={turno.dia} opera={opera} />
         : (

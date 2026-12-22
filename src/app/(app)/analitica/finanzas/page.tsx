@@ -100,6 +100,8 @@ export default async function MovimientosPagina({ searchParams }: { searchParams
   // Egresos: lo que se pagó fuera de la caja. Lo que se pagó con la caja es un gasto de caja y va con las entradas y salidas de caja.
   // Quien no ve egresos pero maneja la caja ve solo los gastos que se pagaron con la caja.
   const verGastos = (verEgresos && (ver("egresos") || ver("caja"))) || (verCaja && ver("caja"));
+  // La propina por transferencia de un cierre que después se deshizo (se reabrió el corte) ya no cuenta: vale la del cierre nuevo.
+  const sinReabrir = sql`not exists (select 1 from historial r where r.barberia_id = ${bId} and r.detalle->'corteReabierto'->>'turnoId' = ${t.historial.detalle}->>'turnoId' and r.creado_en > ${t.historial.creadoEn})`;
   const condGasto: SQL[] = [eq(t.gastos.barberiaId, bId), ...(tipo === "egresos" ? [isNull(t.gastos.turnoId)] : tipo === "caja" || !verEgresos ? [isNotNull(t.gastos.turnoId)] : []),
     ...(desde && hasta ? [gte(t.gastos.fecha, desde), lte(t.gastos.fecha, hasta)] : []), ...(texto ? [or(ilike(t.gastos.concepto, texto), ilike(t.gastos.categoria, texto))!] : [])];
   // Lo que pasó en la caja cuenta en el día de trabajo de esa caja, aunque el corte se haya hecho después de medianoche.
@@ -128,7 +130,7 @@ export default async function MovimientosPagina({ searchParams }: { searchParams
       .where(and(...condMov, sql`${t.movimientosCaja.concepto} !~ '^Pago (de comisiones |anulado )?a '`,
         sql`${t.movimientosCaja.concepto} not in ('Pendiente de depositar a la dueña', 'Acumulado para la dueña', 'Depósito a la dueña', 'Resguardado para depositar', ${CONCEPTO_DEPOSITO_CAJA}, ${CONCEPTO_DEPOSITO_CAJA_ANULADO})`)).groupBy(sql`1`) : [],
     verPagos && ver("equipo") ? db.select(porFila(local(t.historial.creadoEn))).from(t.historial)
-      .where(and(eq(t.historial.barberiaId, bId), sql`${t.historial.detalle} ? 'propinaTransferencia'`, ...enFechas(t.historial.creadoEn), ...(pagosDe ? [sql`${t.historial.detalle}->>'barberoId' = ${pagosDe}`] : []))).groupBy(sql`1`) : [],
+      .where(and(eq(t.historial.barberiaId, bId), sql`${t.historial.detalle} ? 'propinaTransferencia'`, sinReabrir, ...enFechas(t.historial.creadoEn), ...(pagosDe ? [sql`${t.historial.detalle}->>'barberoId' = ${pagosDe}`] : []))).groupBy(sql`1`) : [],
   ]);
   const porDia = new Map<string, number>();
   const sumar = (d: string, n: number) => { if (d) porDia.set(d, (porDia.get(d) ?? 0) + n); };
@@ -181,7 +183,7 @@ export default async function MovimientosPagina({ searchParams }: { searchParams
       .from(t.movimientosCaja).innerJoin(t.usuarios, eq(t.usuarios.id, t.movimientosCaja.usuarioId)).innerJoin(t.turnosCaja, eq(t.turnosCaja.id, t.movimientosCaja.turnoId))
       .where(and(...condMovBase, gte(t.turnosCaja.fechaOperativa, pd), lte(t.turnosCaja.fechaOperativa, ph))) : [],
     diasT.length ? db.select({ id: t.historial.id, creadoEn: t.historial.creadoEn, accion: t.historial.accion, detalle: t.historial.detalle }).from(t.historial)
-      .where(and(eq(t.historial.barberiaId, bId), sql`${t.historial.detalle} ? 'propinaTransferencia'`, ...enPagina(t.historial.creadoEn), ...(pagosDe ? [sql`${t.historial.detalle}->>'barberoId' = ${pagosDe}`] : []))) : [],
+      .where(and(eq(t.historial.barberiaId, bId), sql`${t.historial.detalle} ? 'propinaTransferencia'`, sinReabrir, ...enPagina(t.historial.creadoEn), ...(pagosDe ? [sql`${t.historial.detalle}->>'barberoId' = ${pagosDe}`] : []))) : [],
     cajaDe(s),
     s.puede("ventas.modificar") ? metodosActivos(bId) : Promise.resolve([]),
   ]);

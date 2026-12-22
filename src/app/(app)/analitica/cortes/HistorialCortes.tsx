@@ -8,7 +8,7 @@ import { Icono } from "@/components/Icono";
 import { formatoDinero } from "@/lib/money";
 import { DecidirFaltante } from "./DecidirFaltante";
 import { Corregir } from "./Corregir";
-import { AnularCorte, CorregirFondo, ElegirCorreccion, ModificarPagos, type Correccion } from "./ModificarPagos";
+import { AnularCorte, CorregirFondo, ReabrirCorte, ElegirCorreccion, ModificarPagos, type Correccion } from "./ModificarPagos";
 
 /** La diferencia del corte con todo lo corregido después de cerrar (pagos, fondo y dinero que apareció o faltó). */
 const difDe = (c: { diferencia: number; ajustado?: number }) => c.diferencia + (c.ajustado ?? 0);
@@ -50,6 +50,10 @@ export type Corte = {
   vacio?: boolean;
   /** Corte vacío anulado: no se borra, se ve tachado y no sale en Movimientos. */
   anulado?: { motivo: string; quien: string; cuando: string };
+  /** Por qué no se puede reabrir ("" = sí se puede). */
+  reabrir?: string;
+  /** Veces que se reabrió el corte (y se volvió a cerrar). */
+  reabierto?: { motivo: string; quien: string; cuando: string }[];
   abrioId?: string;
   cobradores?: { id: string; nombre: string; avatar: string; efectivo: number }[];
   equipo?: { id: string; nombre: string; avatar: string }[];
@@ -174,6 +178,7 @@ export function FilaCorte({ c, corregir, abrir, ver = true, hijos = [] }: { c: C
       {modo === "pagos" && <ModificarPagos c={c} cerrar={() => setModo(null)} />}
       {modo === "fondo" && <CorregirFondo c={c} cerrar={() => setModo(null)} />}
       {modo === "anular" && <AnularCorte c={c} cerrar={() => setModo(null)} />}
+      {modo === "reabrir" && <ReabrirCorte c={c} cerrar={() => setModo(null)} />}
     </div>
   );
 }
@@ -342,6 +347,7 @@ function Detalle({ c, cerrar, ajustar }: { c: Corte | null; cerrar: () => void; 
     <Modal abierto cerrar={cerrar} etiqueta={`Folio ${c.folio}`} titulo={`Corte de caja, ${c.anulado ? "anulado" : estado}`}>
       <div className="pila-chica cd">
         <p className="ct-ins">{c.dia}, {c.horario}.{c.cerro.nombre ? <><br />Cerró {primer(c.cerro.nombre)}.</> : ""}</p>
+        {(c.reabierto ?? []).map((x, i) => <p key={i} className="cd-anulado">Se reabrió y se volvió a cerrar. &quot;{x.motivo}&quot;. {x.quien}, {x.cuando}.</p>)}
         {c.anulado && <p className="cd-anulado">Se anuló porque no tuvo ventas ni movimientos. &quot;{c.anulado.motivo}&quot;. {c.anulado.quien}, {c.anulado.cuando}.</p>}
         <span className="cd-t">1. Lo que se vendió</span>
         <div className="ct-hoja">
