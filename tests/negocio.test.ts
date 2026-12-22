@@ -103,6 +103,10 @@ describe("permisos", () => {
     // Quien atiende cobra (también lo de otros), maneja la caja y la agenda.
     const b = permisosDe("barbera");
     for (const p of ["ventas.registrar", "ventas.registrar_otros", "caja.abrir", "caja.corte", "citas.modificar", "resenas.responder", "cortes.ver"] as const) expect(b.has(p)).toBe(true);
+    // Registra egresos y movimientos, pero no ve las finanzas ni las ventas de los demás.
+    for (const p of ["gastos.registrar", "caja.movimientos"] as const) expect(b.has(p)).toBe(true);
+    for (const p of ["reportes.ver", "ventas.ver_todas", "reportes.exportar", "gastos.ver"] as const) expect(b.has(p)).toBe(false);
+    expect(permisosDe("recepcion").has("reportes.ver")).toBe(false);
     // Los descuentos mayores al límite, personas y configuración son solo de la Titular.
     expect(permisosDe("barbera", ["ventas.descuento", "usuarios.editar"]).has("ventas.descuento")).toBe(false);
     expect(permisosDe("encargada").has("configuracion.cobros")).toBe(false);

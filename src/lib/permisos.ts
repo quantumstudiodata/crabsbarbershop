@@ -135,10 +135,10 @@ export const PERMISOS_POR_ROL: Record<Rol, Permiso[]> = {
     "gastos.ver", "gastos.registrar", "gastos.cancelar", "caja.corregir", "equipo.autorizar",
     "ventas.ver_todas", "citas.horarios", "reportes.ver", "reportes.exportar", "equipo.pagar",
   ],
-  // Atiende y cobra.
-  barbera: ATIENDE,
-  // Recibe a los clientes: lo mismo que quien atiende.
-  recepcion: ATIENDE,
+  // Atiende y cobra. Registra egresos y movimientos de caja, pero no ve las finanzas (Resumen, ganancia) ni las ventas de los demás.
+  barbera: ATIENDE.filter((p) => p !== "reportes.ver" && p !== "ventas.ver_todas"),
+  // Recibe a los clientes y cobra por todos: ve las ventas de todos, pero tampoco las finanzas.
+  recepcion: ATIENDE.filter((p) => p !== "reportes.ver"),
   // Atiende y supervisa el día.
   encargada: [
     "atencion.cobro", "atencion.agenda",
