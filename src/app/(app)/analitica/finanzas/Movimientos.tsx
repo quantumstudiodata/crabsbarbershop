@@ -13,7 +13,7 @@ import { Cancelar, type FilaEgreso, Nuevo, type OpcionesEgreso } from "../gastos
 import { avisarGuardado, useUnEnvio } from "@/components/Envio";
 
 export type Movimiento = {
-  id: string; tipo: "egreso" | "pago" | "renta" | "caja" | "propina" | "gasto" | "deposito"; titulo: string; sub: string; monto: number; hora: string; cancelado?: boolean; /** Liquidado pero sin entregar todavía. */ pendiente?: boolean;
+  id: string; tipo: "egreso" | "pago" | "renta" | "caja" | "propina" | "gasto" | "deposito" | "anticipo"; titulo: string; sub: string; monto: number; hora: string; cancelado?: boolean; /** Liquidado pero sin entregar todavía. */ pendiente?: boolean;
   detalle: [string, string][]; comprobante?: { id: string; nombre: string; url?: string }; egreso?: FilaEgreso; /** Depósito a la dueña que se puede anular. */ deposito?: string; /** Lo que Titular dio por saldado: solo se puede anular. */ saldado?: string; /** Depósito anulado que se puede volver a contar. */ restaurar?: string;
 };
 /** Todo lo que pasó en el negocio, en un solo historial: ventas, cortes de caja y movimientos de dinero. */
@@ -23,9 +23,9 @@ export type DiaHistorial = { fecha: string; titulo: string; total: number; sinTo
 type Categoria = { id: string; nombre: string; activo: boolean };
 
 const firma = (c: number) => `${c < 0 ? "−" : "+"}${formatoDinero(Math.abs(c))}`;
-const ETIQUETA: Record<Movimiento["tipo"], string> = { egreso: "Egreso", pago: "Pago al equipo", renta: "Renta", caja: "Caja", propina: "Propina", gasto: "Gasto de caja", deposito: "Negocio" };
+const ETIQUETA: Record<Movimiento["tipo"], string> = { egreso: "Egreso", pago: "Pago al equipo", renta: "Renta", caja: "Caja", propina: "Propina", gasto: "Gasto de caja", deposito: "Negocio", anticipo: "Pago al reservar" };
 /** Cada tipo lleva un tono de gris azulado distinto, sutil, para distinguirlos de un vistazo. */
-const TONO: Record<Movimiento["tipo"], string> = { egreso: "t-egreso", pago: "t-equipo", renta: "t-equipo", propina: "t-equipo", caja: "t-caja", gasto: "t-caja", deposito: "t-caja" };
+const TONO: Record<Movimiento["tipo"], string> = { egreso: "t-egreso", pago: "t-equipo", renta: "t-equipo", propina: "t-equipo", caja: "t-caja", gasto: "t-caja", deposito: "t-caja", anticipo: "t-anticipo" };
 
 /** Historial de movimientos: ventas, cortes de caja, egresos, pagos al equipo y dinero que entró o salió de la caja, el más reciente arriba. */
 export function Movimientos({ dias, registrar, hoy, cajaAbierta, categorias, opciones, filtros, abrirEgreso, egresoSinIntro, botonCaja, regreso, opcionesVenta, conteo, corregir, abrirCorte }: {
@@ -39,7 +39,7 @@ export function Movimientos({ dias, registrar, hoy, cajaAbierta, categorias, opc
   return (
     <>
       <div className="tit-fuera tit-mov" id="historial">
-        <span className="lab">Historial<span className="hm-de"> de movimientos</span>{conteo ? <span className="muted" style={{ textTransform: "none", letterSpacing: 0, marginLeft: 8 }}>{conteo}</span> : null}</span>
+        <span className="lab">Historial{conteo ? <span className="muted" style={{ textTransform: "none", letterSpacing: 0, marginLeft: 8 }}>{conteo}</span> : null}</span>
         <span className="fila" style={{ gap: 8 }}>
           {botonCaja}
           {/* El egreso se registra desde Movimientos ("Pagué algo con transferencia o tarjeta"): no hay otro botón para lo mismo. */}

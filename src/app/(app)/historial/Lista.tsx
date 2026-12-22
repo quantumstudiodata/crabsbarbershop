@@ -23,9 +23,10 @@ export function Hilo({ filas }: { filas: FilaHistorial[] }) {
           <div className="hilo-c">
             <div className="hilo-h"><b>{f.titulo}</b><span className="muted">{f.cuando}</span></div>
             {f.extra && f.extra !== f.motivo && <span className="hilo-x">{f.extra}</span>}
-            {(f.antes || f.ahora) && (
-              <span className="hilo-cambio">{f.antes && <><s>{f.antes}</s><Icono n="derecha" /></>}<b>{f.ahora || "Sin dato"}</b></span>
-            )}
+            {(f.antes || f.ahora) && (() => {
+              const r = resumirCambio(f.antes, f.ahora);
+              return r && <span className="hilo-cambio">{r.antes && <><s>{r.antes}</s><Icono n="derecha" /></>}<b>{r.ahora || "Sin dato"}</b></span>;
+            })()}
             {f.motivo && <span className="hilo-m">Motivo: {f.motivo}</span>}
             <span className="hilo-q"><Avatar avatar={f.avatar} nombre={f.nombre} t={20} />{f.nombre}</span>
           </div>
@@ -72,16 +73,49 @@ export function Lista({ filas }: { filas: FilaHistorial[] }) {
             <span><small>Registro</small>{abierta.accion}</span>
             {abierta.motivo && <span><small>Motivo</small>{abierta.motivo}</span>}
           </div>
-          {(abierta.antes || abierta.ahora) && (
-            <div className="cambio-h">
-              <div><small>Antes</small><span>{abierta.antes || "Sin dato"}</span></div>
-              <Icono n="derecha" />
-              <div className="nuevo"><small>Después</small><span>{abierta.ahora || "Sin dato"}</span></div>
-            </div>
-          )}
+          {(abierta.antes || abierta.ahora) && (() => {
+            const r = resumirCambio(abierta.antes, abierta.ahora);
+            if (!r) return null;
+            return (
+              <div className="cambio-h">
+                <div><small>Antes</small><span>{r.antes || "Sin dato"}</span></div>
+                <Icono n="derecha" />
+                <div className="nuevo"><small>Después</small><span>{r.ahora || "Sin dato"}</span></div>
+                {r.resumido && <small className="cambio-nota">Solo lo que cambió.</small>}
+              </div>
+            );
+          })()}
           {abierta.folio && <Link className="bt sec solo chico" href={`/historial?hilo=${abierta.folio}`} onClick={() => setAbierta(null)}><Icono n="historial" />Ver todo lo que pasó con {abierta.folio}</Link>}
         </Modal>
       )}
     </>
   );
+}
+
+/**
+ * Antes y después, solo con lo que cambió. Al editar a alguien del equipo se guarda su ficha completa ("Nombre, Puesto, puede: a, b, c");
+ * si es larga, se quitan las partes iguales y queda lo que se quitó (antes) y lo que se puso (después). Lo guardado no cambia.
+ */
+function resumirCambio(antes: string | null | undefined, ahora: string | null | undefined): { antes: string; ahora: string; resumido: boolean } | null {
+  const a = antes ?? "", d = ahora ?? "";
+  if (a.length + d.length <= 140 || !a || !d) return { antes: a, ahora: d, resumido: false };
+  const partes = (txt: string) => {
+    const xs: { t: string; puede: boolean }[] = [];
+    let puede = false;
+    for (const x of txt.split(/,\s+/)) {
+      const m = /^puede:\s*(.*)$/i.exec(x);
+      if (m) { puede = true; if (m[1]) xs.push({ t: m[1], puede }); } else xs.push({ t: x, puede });
+    }
+    return xs;
+  };
+  const pa = partes(a), pd = partes(d);
+  const clave = (x: { t: string; puede: boolean }) => `${x.puede ? 1 : 0}|${x.t.toLowerCase()}`;
+  const ca = new Set(pa.map(clave)), cd = new Set(pd.map(clave));
+  const quitados = pa.filter((x) => !cd.has(clave(x))), puestos = pd.filter((x) => !ca.has(clave(x)));
+  if (!quitados.length && !puestos.length) return null;
+  const texto = (xs: { t: string; puede: boolean }[]) => {
+    const datos = xs.filter((x) => !x.puede).map((x) => x.t), permisos = xs.filter((x) => x.puede).map((x) => x.t);
+    return [...datos, ...(permisos.length ? [`puede: ${permisos.join(", ")}`] : [])].join(", ");
+  };
+  return { antes: texto(quitados) || "Nada", ahora: texto(puestos) || "Nada", resumido: true };
 }

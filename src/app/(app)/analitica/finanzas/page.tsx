@@ -65,20 +65,22 @@ export default async function MovimientosPagina({ searchParams }: { searchParams
   // solo con caja individual ve únicamente los suyos (entregados y pendientes).
   const verPagos = verTodo || atiende;
   const soloMios = !verTodo && atiende && s.barberia.modeloCaja === "individual";
-  if (!verVentas && !verEgresos && !verCortes) redirect("/?aviso=sin-permiso");
+  // Lo que el cliente pagó al reservar (anticipo en línea o transferencia confirmada). Lo ve quien ve los pagos de las citas o el dinero del negocio.
+  const verAnticipos = !!s.barberia.usaCitas && (verTodo || verTodas || s.puede("citas.pagos"));
+  if (!verVentas && !verEgresos && !verCortes && !verAnticipos) redirect("/?aviso=sin-permiso");
   const q = await searchParams;
   const zona = s.barberia.zonaHoraria;
   const hoy = fechaLocal(new Date(), zona);
   const bId = s.barberia.id;
-  const cobra = s.puede("ventas.registrar") || s.puede("ventas.registrar_otros");
   // Como en Cobro, la vista previa por puesto también deja registrar movimientos (en un negocio de prueba son reales).
-  const movCaja = s.puede("caja.retiros") && !cobra;
+  // Registrar movimientos trae todas las opciones aquí mismo, también para quien cobra (antes lo mandaba a Cobro).
+  const movCaja = s.puede("caja.retiros");
   // Lo pendiente de la dueña: el depósito se puede registrar desde aquí aunque la caja esté cerrada (cualquiera del equipo).
   const duenaCaja = await datosDuena(s.barberia.id, s.barberia.zonaHoraria);
   // Con la caja cerrada, quien registra movimientos los puede guardar como pendientes: se suman cuando alguien la abra.
   const puedeMover = s.puede("caja.retiros");
   const TIPOS: [string, string][] = [["", "Todos los movimientos"],
-    ...(verVentas ? [["ventas", "Ventas"] as [string, string]] : []), ...(verCortes ? [["cortes", "Cortes de caja"] as [string, string]] : []),
+    ...(verVentas ? [["ventas", "Ventas"] as [string, string]] : []), ...(verAnticipos ? [["anticipos", "Pagos al reservar"] as [string, string]] : []), ...(verCortes ? [["cortes", "Cortes de caja"] as [string, string]] : []),
     ...(verEgresos ? [["egresos", "Egresos"] as [string, string]] : []), ...(verPagos ? [["equipo", soloMios ? "Mis pagos" : "Pagos al equipo"] as [string, string]] : []),
     ...(verCaja ? [["caja", "Entradas y salidas de caja"] as [string, string]] : [])];
   const tipo = TIPOS.some(([k]) => k === q.tipo) ? q.tipo ?? "" : "";
@@ -132,12 +134,45 @@ export default async function MovimientosPagina({ searchParams }: { searchParams
     verPagos && ver("equipo") ? db.select(porFila(local(t.historial.creadoEn))).from(t.historial)
       .where(and(eq(t.historial.barberiaId, bId), sql`${t.historial.detalle} ? 'propinaTransferencia'`, sinReabrir, ...enFechas(t.historial.creadoEn), ...(pagosDe ? [sql`${t.historial.detalle}->>'barberoId' = ${pagosDe}`] : []))).groupBy(sql`1`) : [],
   ]);
+  async function anticiposDe() {
+    const [linea, transf] = await Promise.all([
+      db.select({ id: t.pagosLinea.id, monto: t.pagosLinea.monto, estado: t.pagosLinea.estado, tarjeta: t.pagosLinea.tarjeta, en: t.pagosLinea.pagadoEn,
+        folio: t.citas.folio, cliente: t.citas.clienteNombre, inicio: t.citas.inicio, barbero: t.usuarios.nombre })
+        .from(t.pagosLinea).innerJoin(t.citas, eq(t.citas.id, t.pagosLinea.citaId)).innerJoin(t.usuarios, eq(t.usuarios.id, t.citas.barberoId))
+        .where(and(eq(t.pagosLinea.barberiaId, bId), eq(t.pagosLinea.tipo, "cita"), inArray(t.pagosLinea.estado, ["pagado", "reembolsado"]), isNotNull(t.pagosLinea.pagadoEn),
+          // Una cita pagada completa en línea ya se registró como venta con la hora del pago: no se repite aquí.
+          sql`not exists (select 1 from ventas v where v.id = ${t.pagosLinea.ventaId} and v.clave_unica = 'cita-linea-' || ${t.pagosLinea.citaId}::text)`,
+          ...enFechas(t.pagosLinea.pagadoEn), ...(texto ? [or(ilike(t.citas.clienteNombre, texto), ilike(t.citas.folio, texto))!] : []))),
+      db.select({ id: t.historial.id, accion: t.historial.accion, en: t.historial.creadoEn }).from(t.historial)
+        .where(and(eq(t.historial.barberiaId, bId), sql`${t.historial.accion} ~ 'transferencia de \\$[0-9,.]+ de la cita '`, ...enFechas(t.historial.creadoEn))),
+    ]);
+    const leidas = transf.flatMap((h) => {
+      const m = h.accion.match(/transferencia de \$([\d,]+(?:\.\d{1,2})?) de la cita (\S+)/);
+      return m ? [{ id: h.id, en: h.en, monto: Math.round(Number(m[1].replace(/,/g, "")) * 100), folio: m[2].replace(/[.,;]$/, "") }] : [];
+    });
+    const citas = leidas.length ? await db.select({ folio: t.citas.folio, cliente: t.citas.clienteNombre, inicio: t.citas.inicio, barbero: t.usuarios.nombre })
+      .from(t.citas).innerJoin(t.usuarios, eq(t.usuarios.id, t.citas.barberoId))
+      .where(and(eq(t.citas.barberiaId, bId), inArray(t.citas.folio, [...new Set(leidas.map((x) => x.folio))]))) : [];
+    const b = f.buscar?.toLowerCase();
+    return [
+      ...linea.map((x) => ({ id: x.id, en: x.en!, dia: fechaLocal(x.en!, zona), monto: x.monto, cliente: x.cliente, folio: x.folio, inicio: x.inicio, barbero: x.barbero,
+        como: x.tarjeta ? `en línea con ${x.tarjeta}` : "en línea con tarjeta", reembolsado: x.estado === "reembolsado" })),
+      ...leidas.flatMap((x) => {
+        const c = citas.find((y) => y.folio === x.folio);
+        if (!c || (b && !c.cliente.toLowerCase().includes(b) && !x.folio.toLowerCase().includes(b))) return [];
+        return [{ id: String(x.id), en: x.en, dia: fechaLocal(x.en, zona), monto: x.monto, cliente: c.cliente, folio: x.folio, inicio: c.inicio, barbero: c.barbero, como: "por transferencia", reembolsado: false }];
+      }),
+    ];
+  }
   const porDia = new Map<string, number>();
   const sumar = (d: string, n: number) => { if (d) porDia.set(d, (porDia.get(d) ?? 0) + n); };
   for (const [d, n] of diasV) sumar(d, n);
   // La caja abierta todavía no es un corte: no se cuenta como renglón (si no, un día sin nada que mostrar ocuparía una página).
   for (const c of turnos) if (c.cerradoEn) sumar(c.fechaOperativa, 1);
   for (const x of [...diasG, ...diasP, ...diasM, ...diasT]) sumar(x.d, x.n);
+  // Pagos al reservar: con tarjeta en línea y transferencias ya confirmadas. Son pocos: se traen todos los del filtro (con una persona elegida no salen).
+  const anticipos = verAnticipos && ver("anticipos") ? await anticiposDe() : [];
+  for (const a of anticipos) sumar(a.dia, 1);
   // Los depósitos a la dueña son renglones propios de Movimientos (también los anulados).
   if (verCaja && ver("caja") && !f.buscar) for (const x of await db.select(porFila(local(t.negocioDuena.creadoEn))).from(t.negocioDuena)
     .where(and(eq(t.negocioDuena.barberiaId, bId), inArray(t.negocioDuena.tipo, ["deposito", "saldado"]), ...enFechas(t.negocioDuena.creadoEn))).groupBy(sql`1`)) sumar(x.d, x.n);
@@ -264,6 +299,15 @@ export default async function MovimientosPagina({ searchParams }: { searchParams
     const tc = cortePorTurno.get(c.id)!;
     items.push({ k: "corte", dia: tc.fechaOperativa, t: tc.cerradoEn!.getTime(), c, ver: verCorte });
   }
+  // No suman al total del día: al cobrar la cita, lo que ya se pagó se descuenta de lo que falta y la venta lleva el total.
+  for (const a of anticipos) if (dias.includes(a.dia)) items.push({ k: "mov", dia: a.dia, t: a.en.getTime(), m: {
+    id: `a${a.id}`, tipo: "anticipo", titulo: `Pago al reservar de ${a.cliente}`, sub: `Cita ${a.folio}, ${a.como}`, monto: a.monto, hora: horaCorta(a.en, zona), cancelado: a.reembolsado,
+    detalle: [
+      ["Cita", `${a.folio}${a.barbero ? ` con ${a.barbero.split(" ")[0]}` : ""}${a.inicio ? `, ${fechaLarga(fechaLocal(a.inicio, zona)).replace(/^./, (x) => x.toLowerCase())} a las ${horaCorta(a.inicio, zona)}` : ""}`],
+      ["Se pagó", a.como.replace(/^./, (x) => x.toUpperCase())],
+      [a.reembolsado ? "Reembolsado" : "Al cobrar", a.reembolsado ? "Se le devolvió al cliente" : "Se descuenta de lo que falta por pagar; la venta lleva el total"],
+    ],
+  } });
   for (const { g, quien: qn, cancelo: cn } of gastos) {
     const comp = comps.find((c) => c.gastoId === g.id);
     const deCaja = !!g.turnoId;
@@ -629,7 +673,9 @@ export default async function MovimientosPagina({ searchParams }: { searchParams
     if (d === "pendientes") return { fecha: d, titulo: "Pendientes por entregar", total: 0, sinTotal: true, items: items.filter((x) => x.dia === d) };
     const ordenados = orden(items.filter((x) => x.dia === d));
     const delDia = grupo?.parte ? ordenados.slice(grupo.parte.desde, grupo.parte.hasta) : ordenados;
-    const total = ventas.filter((v) => v.fecha === d && v.estado === "pagada").reduce((a, v) => a + monto(v), 0);
+    const total = ventas.filter((v) => v.fecha === d && v.estado === "pagada").reduce((a, v) => a + monto(v), 0)
+      // Solo con el filtro de pagos al reservar, el día suma lo pagado (junto con las ventas se contaría dos veces).
+      + (ver("ventas") ? 0 : anticipos.filter((x) => x.dia === d && !x.reembolsado).reduce((a, x) => a + x.monto, 0));
     const nombre = d === hoy ? "Hoy" : fechaLarga(d);
     return { fecha: d, titulo: grupo?.parte && grupo.parte.desde > 0 ? `${nombre}, continúa` : nombre, total, items: delDia };
   }).filter((d) => d.items.length);
@@ -725,13 +771,13 @@ export default async function MovimientosPagina({ searchParams }: { searchParams
       {verVentas && <CabeceraVentas barberiaId={bId} zona={zona} hoy={hoy} persona={verTodas ? persona || undefined : s.usuario.id} propias={!verTodas} {...periodoEncabezado(f.periodo, hoy)} />}
       {revision.length > 0 && <NecesitaRevision cortes={revision} puede={s.puede("caja.corregir")} />}
       {anterior && <p className="aviso-sutil">Mostrando {nombreP} hasta que empiece el mes.</p>}
-      {(movCaja || duenaCaja.saldo > 0 || (!turno && puedeMover) || hayPagosEq || egresa) && <CajaModal equipo={pagosEq} egresos={s.puede("gastos.registrar")} egreso={s.puede("gastos.registrar") ? { hoy, categorias: cats.filter((c) => c.activo && !esCategoriaComisiones(c.nombre)), opciones: { cajaHref: null, metodos: s.barberia.metodosEgreso, periodicidad: false, comprobantes: s.barberia.usaComprobantes, obligatorio: s.barberia.comprobanteObligatorio, frecuentes: frecuentes.map(({ id, concepto, categoria, monto, metodo, periodicidad }) => ({ id, concepto, categoria, monto, metodo, periodicidad })), sugeridas } } : undefined} titular={s.usuario.rol === "duena"} inicial={q.caja === "movimiento" ? "movimiento" : null} turno={null} abierta={movCaja && !!turno} enCobro={!movCaja && !!turno} duena={duenaCaja} limiteDiferencia={0} mover={puedeMover}
+      {(movCaja || duenaCaja.saldo > 0 || (!turno && puedeMover) || hayPagosEq || egresa) && <CajaModal equipo={pagosEq} egresos={s.puede("gastos.registrar")} egreso={s.puede("gastos.registrar") ? { hoy, categorias: cats.filter((c) => c.activo && !esCategoriaComisiones(c.nombre)), opciones: { cajaHref: null, metodos: s.barberia.metodosEgreso, periodicidad: false, comprobantes: s.barberia.usaComprobantes, obligatorio: s.barberia.comprobanteObligatorio, frecuentes: frecuentes.map(({ id, concepto, categoria, monto, metodo, periodicidad }) => ({ id, concepto, categoria, monto, metodo, periodicidad })), sugeridas } } : undefined} titular={s.usuario.rol === "duena"} inicial={q.caja === "movimiento" ? "movimiento" : null} turno={null} abierta={movCaja && !!turno} enCobro={false} duena={duenaCaja} limiteDiferencia={0} mover={puedeMover}
         pendientes={!turno && puedeMover ? (await pendientesCaja(s.barberia.id, s.barberia.modeloCaja === "individual" ? s.usuario.id : null)).map((x) => textoPendiente(x, s.barberia.zonaHoraria)) : []}
         categorias={cats.filter((c) => c.activo && !esCategoriaComisiones(c.nombre)).map((c) => c.nombre)} configurar={s.puede("configuracion.egresos") && !s.vista} />}
       <Movimientos corregir={s.puede("caja.corregir")} abrirCorte={q.corte} botonCaja={movCaja || duenaCaja.saldo > 0 || (!turno && puedeMover) || hayPagosEq || egresa ? <BotonCaja abierta={movCaja && !!turno} pendiente={duenaCaja.saldo > 0 || (!turno && puedeMover) || hayPagosEq || egresa} /> : undefined} abrirEgreso={q.egreso === "1" || q.egreso === "transferencia"} egresoSinIntro={q.egreso === "transferencia"} dias={historial} registrar={s.puede("gastos.registrar")} hoy={hoy} cajaAbierta={!!turno} categorias={cats}
         regreso={`/analitica/finanzas${new URLSearchParams(Object.entries(q).filter(([k, v]) => v && !["aviso", "error", "egreso", "caja"].includes(k)) as [string, string][]).toString() ? `?${new URLSearchParams(Object.entries(q).filter(([k, v]) => v && !["aviso", "error", "egreso", "caja"].includes(k)) as [string, string][])}` : ""}`}
         opcionesVenta={opcionesVenta}
-        opciones={{ cajaHref: cobra && s.puede("caja.retiros") ? "/cobrar?caja=movimiento" : movCaja ? "/analitica/finanzas?caja=movimiento" : null, metodos: s.barberia.metodosEgreso, periodicidad: false, comprobantes: s.barberia.usaComprobantes, obligatorio: s.barberia.comprobanteObligatorio, frecuentes: frecuentes.map(({ id, concepto, categoria, monto, metodo, periodicidad }) => ({ id, concepto, categoria, monto, metodo, periodicidad })), sugeridas }}
+        opciones={{ cajaHref: movCaja ? "/analitica/finanzas?caja=movimiento" : null, metodos: s.barberia.metodosEgreso, periodicidad: false, comprobantes: s.barberia.usaComprobantes, obligatorio: s.barberia.comprobanteObligatorio, frecuentes: frecuentes.map(({ id, concepto, categoria, monto, metodo, periodicidad }) => ({ id, concepto, categoria, monto, metodo, periodicidad })), sugeridas }}
         filtros={<BarraFiltros p={f.periodo} hoy={hoy} personas={equipo} persona={persona} buscar={f.buscar} sinPeriodo="Todas las fechas" textoBuscar="Buscar folio, servicio, persona o concepto"
           descarga={descarga}
           extra={TIPOS.length > 2 ? <SelectorUrl nombre="tipo" valor={tipo} opciones={TIPOS.map(([valor, texto]) => ({ valor, texto }))} etiqueta="Tipo de movimiento" /> : undefined} />} />
