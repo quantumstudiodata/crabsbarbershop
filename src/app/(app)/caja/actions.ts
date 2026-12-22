@@ -32,7 +32,7 @@ const EN_LINEA = ["Pago con QR", "Anticipo en línea", "Pago en línea"];
 
 export async function abrirCaja(_: EstadoCaja, form: FormData): Promise<EstadoCaja> {
   const s = await requerirSesion();
-  if (!s.puede("caja.operar")) return { error: "No tienes permiso para abrir la caja." };
+  if (!s.puede("caja.abrir")) return { error: "No tienes permiso para abrir la caja." };
   const fondo = leerPesos(texto(form, "fondo"));
   if (fondo === null) return { error: "Escribe con cuánto efectivo se abre la caja. Si no hay, escribe 0." };
   if (await cajaDe(s)) return { error: "La caja ya está abierta." };
@@ -108,7 +108,7 @@ export async function quitarPendiente(_: EstadoCaja, form: FormData): Promise<Es
 
 export async function registrarMovimiento(_: EstadoCaja, form: FormData): Promise<EstadoCaja> {
   const s = await requerirSesion();
-  if (!s.puede("caja.retiros")) return { error: "No tienes permiso para registrar retiros." };
+  if (!s.puede("caja.retiros") && !s.puede("caja.ingresos")) return { error: "No tienes permiso para registrar movimientos." };
   const tipo = texto(form, "tipo");
   const monto = leerPesos(texto(form, "monto"));
   // Sacar efectivo sin gastarlo solo lo hace Titular ("Me llevo efectivo"): cuenta como lo del negocio.
@@ -118,6 +118,7 @@ export async function registrarMovimiento(_: EstadoCaja, form: FormData): Promis
   const quien = texto(form, "quien", 80).trim();
   const concepto = llevo ? `${CONCEPTO_DUENA}${quien ? `, lo recogió ${quien}` : ""}` : texto(form, "concepto");
   if (tipo !== "entrada" && tipo !== "retiro") return { error: "Elige qué pasó con el dinero." };
+  if (tipo === "entrada" && !s.puede("caja.ingresos")) return { error: "No tienes permiso para poner dinero en la caja." };
   if (!monto) return { error: "Escribe el monto." };
   if (!concepto) return { error: "Escribe para qué fue." };
   const turno = await cajaDe(s);
@@ -167,7 +168,7 @@ export async function registrarDeposito(_: EstadoCaja, form: FormData): Promise<
   const { saldo } = await cuentaDuena(s.barberia.id);
   // Con la caja abierta también se puede depositar lo que va del negocio en ella (sin esperar al corte).
   // Primero se cubre lo pendiente de cortes anteriores; lo demás sale de la caja en ese momento y el corte ya lo toma en cuenta.
-  const turno = s.puede("caja.operar") || s.puede("caja.retiros") ? await cajaDe(s) : null;
+  const turno = s.puede("caja.corte") || s.puede("caja.retiros") ? await cajaDe(s) : null;
   const datos = turno ? await movimientosDeTurno(s.barberia.id, turno.id, turno.fondoInicial) : null;
   const vanHoy = turno && datos ? await leTocaAlNegocio(s.barberia.id, turno.id, datos) : 0;
   const deCajaMax = datos ? Math.min(vanHoy, efectivoUsable(datos)) : 0;
@@ -341,7 +342,7 @@ export async function registrarGasto(_: EstadoCaja, form: FormData): Promise<Est
  */
 export async function cerrarCaja(_: EstadoCaja, form: FormData): Promise<EstadoCaja> {
   const s = await requerirSesion();
-  if (!s.puede("caja.operar")) return { error: "No tienes permiso para cerrar la caja." };
+  if (!s.puede("caja.corte")) return { error: "No tienes permiso para cerrar la caja." };
   const contado = leerPesos(texto(form, "contado"));
   const notas = texto(form, "notas", 500);
   if (contado === null) return { error: "Escribe cuánto efectivo contaste." };

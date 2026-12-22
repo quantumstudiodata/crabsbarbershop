@@ -6,7 +6,7 @@ import { revalidatePath } from "next/cache";
 import { cerrarSesionesDe, hashContrasena, requerirSesion, type Sesion } from "@/lib/auth";
 import { db, schema } from "@/lib/db";
 import { registrar } from "@/lib/historial";
-import { NOMBRE_ROL, PERMISOS, PLANTILLAS, type Permiso, type Rol } from "@/lib/permisos";
+import { ASIGNABLES, NOMBRE_ROL, PLANTILLAS, type Permiso, type Rol } from "@/lib/permisos";
 import { puedeManejar } from "@/lib/puestos";
 import { texto } from "@/lib/volver";
 
@@ -17,7 +17,7 @@ function leer(form: FormData) {
   const descripcion = texto(form, "descripcion", 140);
   const base = texto(form, "plantilla");
   const plantilla: Rol = PLANTILLAS.includes(base as Rol) ? (base as Rol) : "duena";
-  const permisos = [...new Set(form.getAll("permisos").map(String).filter((p) => p in PERMISOS))] as Permiso[];
+  const permisos = [...new Set(form.getAll("permisos").map(String).filter((p) => (ASIGNABLES as string[]).includes(p)))] as Permiso[];
   return { nombre, descripcion, plantilla, permisos };
 }
 

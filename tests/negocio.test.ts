@@ -99,39 +99,52 @@ describe("cuentas", () => {
 });
 
 describe("permisos", () => {
-  it("cada rol ve solo lo suyo", () => {
-    expect(permisosDe("barbera").has("ventas.cancelar")).toBe(false);
-    expect(permisosDe("barbera", ["ventas.cancelar"]).has("ventas.cancelar")).toBe(true);
-    // En el local hay una sola computadora: un barbero puede cobrar lo que hizo otra persona.
-    expect(permisosDe("barbera").has("ventas.registrar_otros")).toBe(true);
-    expect(permisosDe("barbera").has("caja.operar")).toBe(true);
-    expect(permisosDe("barbera", ["no.existe"]).size).toBe(6);
+  it("cada rol empieza con lo de su plantilla", () => {
+    // Quien atiende cobra (también lo de otros), maneja la caja y la agenda.
+    const b = permisosDe("barbera");
+    for (const p of ["ventas.registrar", "ventas.registrar_otros", "caja.abrir", "caja.corte", "citas.modificar", "resenas.responder", "cortes.ver"] as const) expect(b.has(p)).toBe(true);
+    // Los descuentos mayores al límite, personas y configuración son solo de la Titular.
+    expect(permisosDe("barbera", ["ventas.descuento", "usuarios.editar"]).has("ventas.descuento")).toBe(false);
+    expect(permisosDe("encargada").has("configuracion.cobros")).toBe(false);
+    expect(permisosDe("encargada").has("equipo.pagar")).toBe(true);
     expect(permisosDe("contador").has("ventas.registrar")).toBe(false);
     expect(permisosDe("contador").has("reportes.exportar")).toBe(true);
-    // El titular puede crear Soporte técnico y Encargada.
+    expect(permisosDe("recepcion").has("caja.corte")).toBe(true);
+    // Todos ven la lista de servicios.
+    expect(permisosDe("contador").has("servicios.ver")).toBe(true);
     expect(rolesAsignables("duena")).toContain("admin");
-    expect(rolesAsignables("duena")).toContain("encargada");
-    // La encargada supervisa el día (ventas del equipo, cortes, analítica) pero no paga al equipo ni edita usuarios.
-    expect(permisosDe("encargada").has("ventas.ver_todas")).toBe(true);
-    expect(permisosDe("encargada").has("reportes.ver")).toBe(true);
-    expect(permisosDe("encargada").has("equipo.pagar")).toBe(false);
-    expect(permisosDe("encargada").has("usuarios.editar")).toBe(false);
-    // Quien tiene un puesto personalizado solo asigna Administrador y Barbero.
-    expect(rolesAsignables("duena", true)).toEqual(["contador", "barbera"]);
+    expect(rolesAsignables("duena")).toContain("recepcion");
+    expect(rolesAsignables("duena", true)).toEqual(["contador", "barbera", "recepcion"]);
   });
 
-  it("puestos y permisos individuales", () => {
-    // Permisos antiguos se traducen: abrir caja incluía retiros; editar funciones se separó por apartado.
-    expect(permisosDe("contador", ["caja.operar"]).has("caja.retiros")).toBe(true);
-    expect(permisosDe("contador", ["ajustes.funciones"]).has("configuracion.metas")).toBe(true);
-    // El titular puede quitarse permisos sin perder los demás.
+  it("interruptores, paquetes y lo que se necesita", () => {
+    // Sin el sistema de cobro no se cobra ni se abre la caja.
+    const sinCobro = permisosDe("barbera", [], ["atencion.cobro"]);
+    expect(sinCobro.has("ventas.registrar")).toBe(false);
+    expect(sinCobro.has("caja.abrir")).toBe(false);
+    // Registrar egresos se hace desde Movimientos: sin el listado no se puede.
+    expect(permisosDe("barbera", [], ["caja.movimientos"]).has("gastos.registrar")).toBe(false);
+    expect(permisosDe("barbera", [], ["caja.movimientos"]).has("cortes.ver")).toBe(false);
+  });
+
+  it("puestos y permisos guardados antes", () => {
+    // Abrir y cerrar caja de antes trae el cobro, la caja y Movimientos.
+    const c = permisosDe("contador", ["caja.operar"]);
+    expect(c.has("caja.retiros")).toBe(true);
+    expect(c.has("caja.corte")).toBe(true);
+    expect(c.has("caja.movimientos")).toBe(true);
+    // Un puesto viejo con cobrar y consultar citas lleva los interruptores nuevos.
+    const r = permisosDe("barbera", [], [], ["ventas.registrar", "citas.ver"]);
+    expect(r.has("atencion.cobro")).toBe(true);
+    expect(r.has("atencion.agenda")).toBe(true);
+    // A quien antes se le quitó abrir y cerrar caja, sigue sin poder.
+    const q = permisosDe("barbera", [], ["caja.operar"]);
+    expect(q.has("caja.corte")).toBe(false);
+    expect(q.has("ventas.registrar")).toBe(true);
+    // La Titular puede quitarse permisos sin perder los demás.
     const t = permisosDe("duena", [], ["reportes.ver"]);
     expect(t.has("reportes.ver")).toBe(false);
     expect(t.has("usuarios.editar")).toBe(true);
-    // Un puesto personalizado manda sobre la plantilla.
-    const r = permisosDe("duena", [], [], ["ventas.registrar"]);
-    // Un puesto de antes de las citas puede consultarlas.
-    expect([...r]).toEqual(["ventas.registrar", "citas.ver"]);
   });
 });
 

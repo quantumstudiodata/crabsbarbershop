@@ -35,7 +35,7 @@ export const maxDuration = 60;
 export default async function LayoutApp({ children }: { children: React.ReactNode }) {
   const s = await requerirSesion();
   const rol = s.usuario.rol;
-  const { items, grupos, atiende } = menuDe(rol, s.puede, s.barberia.usaCitas);
+  const { items, grupos, atiende, historialEnPestana } = menuDe(rol, s.puede, s.barberia.usaCitas);
   // En el teléfono caben cuatro secciones abajo (más Cobrar aparte); las demás van en el menú de la cuenta.
   const extraMovil = items.filter((i) => i.href !== "/cobrar").slice(4).map((i) => ({ href: i.href, texto: i.texto, icono: i.icono }));
   const soporte = s.usuario.esSoporte;
@@ -71,7 +71,7 @@ export default async function LayoutApp({ children }: { children: React.ReactNod
               rol={s.usuario.puesto}
               avatar={s.usuario.avatar}
               ajustes={s.puede("usuarios.ver") || s.puede("servicios.ver") || s.puede("citas.horarios") || PERMISOS_CONFIG.some((p) => s.puede(p))}
-              historial={s.puede("ventas.ver_todas") || atiende}
+              historial={!historialEnPestana && (s.puede("ventas.ver_todas") || atiende)}
               mas={{ extra: extraMovil, ideas: s.puede("ideas.decidir"), ayuda: !soporte, soporte: soporte && !s.vista, guia: !s.vista }}
               formaPago={atiende ? describirRegla(copiaRegla(elegirRegla(await reglasDe(s.barberia.id), s.usuario.id, null, new Date())), formatoDinero) : null}
             />
@@ -82,7 +82,7 @@ export default async function LayoutApp({ children }: { children: React.ReactNod
       <AvisoGuardado />
       {(s.puede("ventas.registrar") || s.puede("ventas.registrar_otros")) && cobraEnLinea(s.barberia) && <QrGlobal />}
       <BarraInferior items={items} mas={{
-        historial: s.puede("ventas.ver_todas") || atiende,
+        historial: !historialEnPestana && (s.puede("ventas.ver_todas") || atiende),
         ajustes: s.puede("usuarios.ver") || s.puede("servicios.ver") || s.puede("citas.horarios") || PERMISOS_CONFIG.some((p) => s.puede(p)),
         ideas: s.puede("ideas.decidir"), ayuda: !soporte, soporte: soporte && !s.vista,
       }} />
@@ -101,7 +101,7 @@ function puntosGuia(s: Awaited<ReturnType<typeof requerirSesion>>, atiende: bool
     "acc",
     ...(cobra ? ["cobro", "atajos", "qr"] : []),
     ...(cobra && s.puede("caja.retiros") ? ["retiro", "gasto"] : s.puede("gastos.registrar") ? ["egreso"] : []),
-    ...(s.puede("caja.operar") ? ["corte"] : s.puede("cortes.ver") ? ["cortesver"] : []),
+    ...(s.puede("caja.corte") ? ["corte"] : s.puede("cortes.ver") ? ["cortesver"] : []),
     ...(cobra || s.puede("ventas.ver_todas") ? ["ventas"] : []),
     ...(citas && s.puede("citas.modificar") ? ["citas"] : []),
     ...(citas && s.puede("citas.ver") ? ["agenda"] : []),

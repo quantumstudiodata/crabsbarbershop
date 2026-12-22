@@ -95,29 +95,51 @@ export function AccionesEscritorio({ acciones, personalizar }: { acciones: Accio
 }
 
 /** Teléfono: lista de acciones en una tarjeta. Cobrar vive en la barra de abajo. Si son más de cuatro, el resto se despliega. */
+/**
+ * Íconos propios de las acciones rápidas del teléfono: trazo fino con un relleno suave (clase t) para que se lean
+ * de un vistazo. Si una acción no tiene el suyo, se usa el ícono general.
+ */
+const DIBUJOS: Record<string, React.ReactNode> = {
+  corte: <><path className="t" d="M3 14h18v5.5a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 19.5z" /><path d="M3 14h18v5.5a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 19.5zM5.5 14l1-5h11l1 5M9 9V4.5h6V9M10 17.5h4" /></>,
+  retiro: <><circle className="t" cx="12" cy="12" r="9" /><path d="M9 16V8m0 0-2.5 2.5M9 8l2.5 2.5M15 8v8m0 0-2.5-2.5M15 16l2.5-2.5" /></>,
+  cita: <><path className="t" d="M3.5 7.5A2.5 2.5 0 0 1 6 5h12a2.5 2.5 0 0 1 2.5 2.5V10h-17z" /><rect x="3.5" y="5" width="17" height="15.5" rx="2.5" /><path d="M8 3v4M16 3v4M3.5 10h17M12 12.8v5M9.5 15.3h5" /></>,
+  compartir: <><circle className="t" cx="18" cy="5.5" r="2.5" /><circle className="t" cx="6" cy="12" r="2.5" /><circle className="t" cx="18" cy="18.5" r="2.5" /><circle cx="18" cy="5.5" r="2.5" /><circle cx="6" cy="12" r="2.5" /><circle cx="18" cy="18.5" r="2.5" /><path d="m8.2 10.8 7.6-4.1M8.2 13.2l7.6 4.1" /></>,
+  egreso: <><path className="t" d="M6 3h12v18l-2-1.4-2 1.4-2-1.4-2 1.4-2-1.4L6 21z" /><path d="M6 3h12v18l-2-1.4-2 1.4-2-1.4-2 1.4-2-1.4L6 21zM9.5 8h5M9.5 12.5h5" /></>,
+  pago: <><rect className="t" x="2.5" y="6.5" width="19" height="11" rx="2" /><rect x="2.5" y="6.5" width="19" height="11" rx="2" /><circle cx="12" cy="12" r="2.4" /><path d="M6 9.5v.01M18 14.5v.01" /></>,
+  ventas: <><path className="t" d="M4 20v-6h4v6zM10 20V10h4v10zM16 20V5h4v15z" /><path d="M4 20v-6h4v6M10 20V10h4v10M16 20V5h4v15M3 20h18" /></>,
+  historial: <><circle className="t" cx="12" cy="12" r="8.5" /><path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1M3.5 4.5v4h4M12 8v4.2l2.8 1.8" /></>,
+  correccion: <><path d="M14 3H6.5A1.5 1.5 0 0 0 5 4.5v15A1.5 1.5 0 0 0 6.5 21H11M8.5 8h6M8.5 11.5h4" /><path className="t" d="m14 20 6.5-6.5-2-2L12 18v2z" /><path d="m14 20 6.5-6.5-2-2L12 18v2z" /></>,
+  resenas: <><path className="t" d="M12 3.5l2.6 5.3 5.9.9-4.2 4.1 1 5.8L12 16.9l-5.3 2.7 1-5.8-4.2-4.1 5.9-.9z" /><path d="M12 3.5l2.6 5.3 5.9.9-4.2 4.1 1 5.8L12 16.9l-5.3 2.7 1-5.8-4.2-4.1 5.9-.9z" /></>,
+  reservadas: <><path className="t" d="M3.5 7.5A2.5 2.5 0 0 1 6 5h12a2.5 2.5 0 0 1 2.5 2.5V10h-17z" /><rect x="3.5" y="5" width="17" height="15.5" rx="2.5" /><path d="M8 3v4M16 3v4M3.5 10h17M9 15.2l2 2 4-4" /></>,
+  mias: <><circle className="t" cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></>,
+  ajustar: <><path d="M4 7h9M17.5 7H20M4 17h2.5M11 17h9" /><circle className="t" cx="15.2" cy="7" r="2.3" /><circle cx="15.2" cy="7" r="2.3" /><circle className="t" cx="8.8" cy="17" r="2.3" /><circle cx="8.8" cy="17" r="2.3" /></>,
+  mas: <><rect className="t" x="4" y="4" width="7" height="7" rx="2" /><rect x="4" y="4" width="7" height="7" rx="2" /><rect x="13" y="4" width="7" height="7" rx="2" /><rect x="4" y="13" width="7" height="7" rx="2" /><rect x="13" y="13" width="7" height="7" rx="2" /></>,
+};
+function Dibujo({ k, icono }: { k: string; icono: string }) {
+  return DIBUJOS[k] ? <svg className="ic-acc" viewBox="0 0 24 24" aria-hidden="true">{DIBUJOS[k]}</svg> : <Icono n={icono} />;
+}
+
+/**
+ * Teléfono. Cobrar no se repite: ya está en la barra de abajo.
+ * Las acciones van al pie de la tarjeta Hoy llevan, en una fila que se desliza, y al final Ajustar. Lo pendiente lleva un punto.
+ */
 export function AccionesMovil({ acciones, personalizar }: { acciones: AccionInicio[]; personalizar?: Acciones }) {
-  const sinCobrar = acciones.filter((a) => a.k !== "cobrar");
-  const [abierto, setAbierto] = useState(false);
   const [editar, setEditar] = useState(false);
-  if (!sinCobrar.length && !personalizar) return null;
-  const directas = sinCobrar.length > 4 ? sinCobrar.slice(0, 3) : sinCobrar;
-  const resto = sinCobrar.length > 4 ? sinCobrar.slice(3) : [];
-  const fila = (a: AccionInicio) => (
-    <Link key={a.k} href={a.href} className="ini-fila"><Icono n={a.icono} /><span>{a.texto}</span>{a.dato && <small className={a.aviso ? "pend" : undefined}>{a.dato}</small>}<Icono n="derecha" /></Link>
-  );
+  const lista = acciones.filter((a) => a.k !== "cobrar");
+  if (!lista.length && !personalizar) return null;
   return (
-    <section className="glass ini-lista solo-movil" aria-label="Acciones rápidas">
-      {directas.map(fila)}
-      {resto.length > 0 && (
-        <>
-          <button type="button" className="ini-fila" aria-expanded={abierto} onClick={() => setAbierto((x) => !x)}>
-            <Icono n="puntos" /><span>{abierto ? "Menos acciones" : "Más acciones"}</span><small>{abierto ? "" : resto.length}</small><Icono n={abierto ? "arriba" : "abajo"} />
-          </button>
-          {abierto && resto.map(fila)}
-        </>
+    <nav className="solo-movil ini-hoyacc" aria-label="Acciones rápidas">
+      {lista.map((a) => (
+        <Link key={a.k} href={a.href} className={a.aviso ? "pend" : ""} title={a.dato} aria-label={a.aviso && a.dato ? `${a.texto}: ${a.dato}` : a.texto}>
+          <span className="o"><Dibujo k={a.k} icono={a.icono} /></span><small>{a.corto}</small>
+        </Link>
+      ))}
+      {personalizar && (
+        <button type="button" className="aj" onClick={() => setEditar(true)} aria-label="Personalizar acciones rápidas">
+          <span className="o"><Dibujo k="ajustar" icono="ajustes" /></span><small>Ajustar</small>
+        </button>
       )}
-      {personalizar && <button type="button" className="ini-pers" onClick={() => setEditar(true)}><Icono n="ajustes" />Personalizar</button>}
       {editar && personalizar && <Personalizar datos={personalizar} cerrar={() => setEditar(false)} />}
-    </section>
+    </nav>
   );
 }

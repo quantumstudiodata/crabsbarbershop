@@ -47,10 +47,9 @@ export default async function PaginaPersonas({ searchParams }: { searchParams: P
         valor: `puesto:${x.id}`, id: x.id, rol: x.plantilla, texto: x.nombre, detalle: x.descripcion, permisos: expandirPermisos(x.permisos), activo: x.activo,
         base: NOMBRE_ROL[x.plantilla], usuarios: gente.filter((g) => g.puestoId === x.id && !g.usuario.startsWith("BORRADO-")).length, asignable: x.activo && puedeManejar(s, x.permisos),
       }))}
-      grupos={GRUPOS_PERMISOS.map((g) => ({ titulo: g.titulo, permisos: g.permisos.map((k) => ({ clave: k, texto: PERMISOS[k], detalle: DETALLE_PERMISO[k] ?? "", puedeDar: esTotal(s) || s.puede(k) })) }))}
+      grupos={GRUPOS_PERMISOS.map((g) => ({ titulo: g.titulo, nota: g.nota, permisos: g.permisos.map((k) => ({ clave: k, texto: PERMISOS[k], detalle: DETALLE_PERMISO[k] ?? "", puedeDar: esTotal(s) || s.puede(k) })) }))}
       editoTotal={esTotal(s)}
       puedeEditar={s.puede("usuarios.editar")}
-      descuentoLibre={s.barberia.limiteDescuentoPct >= 100}
       editarId={q.editar && personas.some((p) => p.id === q.editar && p.editable) ? q.editar : null}
       restablecerId={q.restablecer && personas.some((p) => p.id === q.restablecer && p.editable) ? q.restablecer : null}
     />

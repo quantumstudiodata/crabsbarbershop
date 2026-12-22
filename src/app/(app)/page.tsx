@@ -13,7 +13,7 @@ import { requerirSesion } from "@/lib/auth";
 import { leerConfig } from "@/lib/agenda";
 import { cajaDe, equipoQueAtiende, metasDelMes, turnoAbierto, ventasEntre } from "@/lib/datos";
 import { db, schema } from "@/lib/db";
-import { fechaLarga, fechaLocal, horaCorta, lunesDe, nombreDia, sumarDias } from "@/lib/fechas";
+import { diasEntre, fechaCorta, fechaLarga, fechaLocal, horaCorta, lunesDe, nombreDia, sumarDias } from "@/lib/fechas";
 import { calcularMeta } from "@/lib/metas";
 import { cambio, formatoDinero, porcentaje } from "@/lib/money";
 import { serieHoy, type Movimiento } from "@/lib/series";
@@ -101,7 +101,7 @@ async function accionesDe(s: Sesion, turno: Turno | null | undefined, hoy: strin
   const todas: (AccionInicio & { ok: boolean })[] = [
     { k: "cobrar", href: "/cobrar", texto: "Cobrar", corto: "Cobrar", icono: "cobro", principal: true, dato: turno ? `Caja abierta desde ${horaCorta(turno.abiertoEn, zona)}` : "Abre la caja al cobrar", ok: s.puede("ventas.registrar") || s.puede("ventas.registrar_otros") },
     { k: "mias", href: `/citas?vista=lista&persona=${yo}`, texto: "Mis citas de hoy", corto: "Mis citas", icono: "reloj", dato: citasHoy ? `${citasHoy} por llegar` : "Sin pendientes", ok: barbero && citasHoy !== null },
-    { k: "corte", href: "/cobrar?caja=cerrar", texto: "Realizar corte de caja", corto: "Corte", icono: "candado", aviso: corteAtrasado, dato: corteAtrasado ? "Pendiente" : turno ? undefined : "Caja cerrada", ok: s.puede("caja.operar") && !!turno },
+    { k: "corte", href: "/cobrar?caja=cerrar", texto: "Realizar corte de caja", corto: "Corte", icono: "candado", aviso: corteAtrasado, dato: corteAtrasado ? "Pendiente" : turno ? undefined : "Caja cerrada", ok: s.puede("caja.corte") && !!turno },
     { k: "retiro", href: s.puede("ventas.registrar") || s.puede("ventas.registrar_otros") ? "/cobrar?caja=movimiento" : "/analitica/finanzas?caja=movimiento", texto: "Registrar movimiento", corto: "Movimiento", icono: "salida", ok: s.puede("caja.retiros") && !!turno },
     { k: "cita", href: "/citas?nueva=1", texto: "Agendar cita a cliente", corto: "Nueva cita", icono: "calendario", dato: !barbero && citasHoy ? `${citasHoy} por llegar` : undefined, ok: s.barberia.usaCitas && s.puede("citas.modificar") },
     { k: "compartir", href: "/citas?compartir=1", texto: "Compartir enlace para reservar", corto: "Compartir enlace", icono: "enviar", ok: s.barberia.usaCitas && !!s.barberia.slug && leerConfig(s.barberia.citasConfig).enLinea && s.puede("citas.ver") },
@@ -143,6 +143,8 @@ async function accionesDe(s: Sesion, turno: Turno | null | undefined, hoy: strin
 
 type Vista = {
   s: Sesion; hoy: string; zona: string; avisos: React.ReactNode; acciones: Acciones; barbero: boolean;
+  /** Corte de caja pendiente: va como franja arriba de la tarjeta del día. */
+  corte?: React.ReactNode;
   total: number; servicios: number; clientes: number; previo: number; movs: Movimiento[];
   meta: { monto: number; ayuda?: string; nota?: string } | null;
   citas: Awaited<ReturnType<typeof porLlegar>>;
@@ -184,6 +186,7 @@ function InicioVista(v: Vista) {
   )) : <p className="muted ini-vacio">Todavía no hay personas que atiendan.</p>;
   const tarjetaHoy = (conGanado: boolean) => (
         <section className="glass ini-hoy subir d1">
+          {v.corte}
           <div className="ini-hoy-c">
             <div><span className="lab">{v.barbero ? "Hoy llevas" : "Hoy llevan"}</span><b className="ini-big"><Cuenta valor={v.total} /></b></div>
             <div className="ini-dato">
@@ -223,6 +226,7 @@ function InicioVista(v: Vista) {
 
       {/* Teléfono */}
       <section className="glass ini-hoy-m solo-movil subir d1">
+        {v.corte}
         <div className="entre">
           <span><span className="lab">{v.barbero ? "Hoy llevas" : "Hoy llevan"}</span><b className="ini-big"><Cuenta valor={v.total} /></b></span>
           <span className="ini-dato">{v.servicios} {v.servicios === 1 ? "servicio" : "servicios"}<br />
@@ -230,9 +234,9 @@ function InicioVista(v: Vista) {
         </div>
         {barra}
         {v.ganado && <TarjetaGanado g={v.ganado} />}
+        <AccionesMovil acciones={v.acciones.visibles} personalizar={v.acciones} />
       </section>
       <Pendientes items={v.pendientes} className="solo-movil subir d2" />
-      <AccionesMovil acciones={v.acciones.visibles} personalizar={v.acciones} />
       {siguiente && (
         <section className="glass ini-sig solo-movil subir d2">
           <span className="lab">{v.barbero ? "Tu siguiente cita" : "Próxima cita"}</span>
@@ -290,17 +294,20 @@ export default async function Inicio({ searchParams }: { searchParams: Promise<Q
   const avisos = (
     <>
       <AvisoUrl aviso={q.aviso} error={q.error} />
-      {avisaCorte && s.puede("reportes.ver") && turno && (
-        <div className="alerta-caja subir">
-          <span className="icono-alerta grande"><Icono n="reloj" /></span>
-          <span><b>Tienes un corte de caja pendiente</b><small>La jornada del {fechaLarga(turno.fechaOperativa).toLowerCase()} aún no se ha cerrado. Realiza el corte para registrar el efectivo y finalizar el día.</small></span>
-          <Link className="bt chico solo" href="/cobrar?caja=cerrar"><Icono n="candado" />Realizar corte de caja</Link>
-        </div>
-      )}
-      {avisaCorte && turno && s.barberia.corteObligatorio && !s.puede("reportes.ver") && s.puede("caja.operar") && <AvisoCajaEmergente dia={fechaLarga(turno.fechaOperativa).toLowerCase()} />}
+      {avisaCorte && turno && s.barberia.corteObligatorio && !s.puede("reportes.ver") && s.puede("caja.corte") && <AvisoCajaEmergente dia={fechaLarga(turno.fechaOperativa).toLowerCase()} />}
     </>
   );
-  if (!s.puede("reportes.ver")) return <InicioBarbero s={s} hoy={hoy} zona={zona} turno={turno} avisos={avisos} />;
+  // Corte de caja pendiente: va como franja arriba de la tarjeta del día.
+  const corte = avisaCorte && turno && (s.puede("reportes.ver") || s.puede("caja.corte")) ? (() => {
+    const d = diasEntre(turno.fechaOperativa, hoy);
+    const cual = d === 1 ? "de ayer" : d <= 6 ? `del ${fechaLarga(turno.fechaOperativa).toLowerCase().replace(/ de .*/, "")}` : `del ${fechaCorta(turno.fechaOperativa)}`;
+    return (
+      <Link className="ini-corte" href="/cobrar?caja=cerrar" title="Haz el corte para contar el efectivo y cerrar ese día.">
+        <Icono n="reloj" /><b>Falta el corte {cual}</b><span>Hacer corte</span>
+      </Link>
+    );
+  })() : null;
+  if (!s.puede("reportes.ver")) return <InicioBarbero s={s} hoy={hoy} zona={zona} turno={turno} avisos={avisos} corte={corte} />;
 
   const [{ ventas }, equipo, citas] = await Promise.all([
     ventasEntre(s.barberia.id, sumarDias(hoy, -28), hoy, { zona }),
@@ -326,7 +333,7 @@ export default async function Inicio({ searchParams }: { searchParams: Promise<Q
   }).sort((a, b) => b.monto - a.monto);
   const acciones = await accionesDe(s, turno, hoy, zona, citas ? citas.filter((c) => !c.dia).length : null, false);
   return (
-    <InicioVista s={s} hoy={hoy} zona={zona} avisos={avisos} acciones={acciones} barbero={false} ganado={await ganadoDe(s, zona, hoy)}
+    <InicioVista s={s} hoy={hoy} zona={zona} avisos={avisos} corte={corte} acciones={acciones} barbero={false} ganado={await ganadoDe(s, zona, hoy)}
       total={total} servicios={conceptos.length} clientes={deHoy.length} previo={previo}
       movs={pagadas.map((v) => ({ creadoEn: v.creadoEn, fecha: v.fecha, monto: v.total }))}
       meta={meta} citas={citas} equipo={filasEq} pendientes={pendientes}
@@ -336,7 +343,7 @@ export default async function Inicio({ searchParams }: { searchParams: Promise<Q
   );
 }
 
-async function InicioBarbero({ s, hoy, zona, turno, avisos }: { s: Sesion; hoy: string; zona: string; turno: Turno | null | undefined; avisos: React.ReactNode }) {
+async function InicioBarbero({ s, hoy, zona, turno, avisos, corte }: { s: Sesion; hoy: string; zona: string; turno: Turno | null | undefined; avisos: React.ReactNode; corte: React.ReactNode }) {
   const yo = s.usuario.id;
   const lunes = lunesDe(hoy);
   const [{ ventas: todas }, [u], gente, citas] = await Promise.all([
@@ -368,7 +375,7 @@ async function InicioBarbero({ s, hoy, zona, turno, avisos }: { s: Sesion; hoy: 
   }).sort((a, b) => b.monto - a.monto);
   const acciones = await accionesDe(s, turno, hoy, zona, citas ? citas.filter((c) => !c.dia).length : null, true);
   return (
-    <InicioVista s={s} hoy={hoy} zona={zona} avisos={avisos} acciones={acciones} barbero ganado={await ganadoDe(s, zona, hoy)}
+    <InicioVista s={s} hoy={hoy} zona={zona} avisos={avisos} corte={corte} acciones={acciones} barbero ganado={await ganadoDe(s, zona, hoy)}
       total={total} servicios={deHoy.length} clientes={clientesHoy} previo={previo}
       movs={mios.map((c) => ({ creadoEn: c.creadoEn, fecha: c.fecha, monto: c.precioCobrado }))}
       meta={s.barberia.usaMetas ? { monto: Math.max(metaHoy, 1), ayuda: mia?.aplica ? "Sale de la meta mensual del negocio y de tu forma de pago." : "Refleja tu meta de ventas y cuánto llevas de ella." } : null}

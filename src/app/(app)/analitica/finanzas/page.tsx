@@ -747,7 +747,7 @@ export default async function MovimientosPagina({ searchParams }: { searchParams
   const descarga = s.puede("reportes.exportar") ? (tipo === "egresos" ? urlDescarga("gastos", f) : urlDescarga("ventas", f)) : undefined;
 
   // Comisiones pendientes del equipo: en Movimientos se registra que ya se pagaron, de la caja o por transferencia.
-  const pagosEq = s.barberia.pagosEquipoAuto && (s.puede("equipo.pagar") || puedeMover || s.puede("caja.operar"))
+  const pagosEq = s.barberia.pagosEquipoAuto && (s.puede("equipo.pagar") || puedeMover || s.puede("caja.corte"))
     ? { personas: await personasConPendiente(bId), abierta: !!turno, efectivo: turno ? efectivoUsable(await movimientosDeTurno(bId, turno.id, turno.fondoInicial)) : 0 } : undefined;
   const hayPagosEq = (pagosEq?.personas.length ?? 0) > 0;
   // Movimientos se abre también para quien solo registra egresos (con transferencia o tarjeta).

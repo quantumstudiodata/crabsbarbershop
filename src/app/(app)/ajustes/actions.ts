@@ -14,7 +14,7 @@ import { contrasenaTemporal, sugerirUsuario } from "@/lib/cuentas";
 import { db, schema } from "@/lib/db";
 import { registrar } from "@/lib/historial";
 import { formatoDinero, leerPesos } from "@/lib/money";
-import { expandirPermisos, NOMBRE_ROL, PERMISOS, PERMISOS_POR_ROL, type Permiso, permisosDe, rolesAsignables, type Rol } from "@/lib/permisos";
+import { ASIGNABLES, expandirPermisos, NOMBRE_ROL, PERMISOS, PERMISOS_POR_ROL, type Permiso, permisosDe, rolesAsignables, type Rol } from "@/lib/permisos";
 import { esTotal, puedeEditarA, puedeManejar } from "@/lib/puestos";
 import type { Sesion } from "@/lib/auth";
 import { texto } from "@/lib/volver";
@@ -145,10 +145,12 @@ async function leerPuesto(s: Sesion, form: FormData): Promise<{ rol: Rol; puesto
 /** Lo marcado en los interruptores, comparado con lo que trae el puesto: lo que se agrega y lo que se quita. */
 function ajustesDePermisos(s: Sesion, form: FormData, base: Set<string>) {
   if (!form.has("conPermisos")) return { extra: [] as string[], quitados: [] as string[] };
-  const marcados = new Set(form.getAll("permisos").map(String).filter((p) => p in PERMISOS));
+  // Solo se deciden los interruptores; lo demás (lo incluido en ellos) sale solo.
+  const asignable = (p: string) => (ASIGNABLES as string[]).includes(p);
+  const marcados = new Set(form.getAll("permisos").map(String).filter(asignable));
   // Solo se puede dar un permiso que quien edita también tiene.
   const extra = [...marcados].filter((p) => !base.has(p) && (esTotal(s) || s.puede(p as Permiso)));
-  const quitados = [...base].filter((p) => !marcados.has(p));
+  const quitados = [...base].filter((p) => asignable(p) && !marcados.has(p));
   return { extra, quitados };
 }
 

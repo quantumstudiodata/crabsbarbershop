@@ -4,20 +4,23 @@ export type ItemMenuApp = { href: string; texto: string; icono: string; resalta?
 export type GrupoMenu = { base: string; items: [string, string][] };
 
 /**
- * Secciones del menú principal y sus pestañas según el puesto y sus permisos.
- * Analítica agrupa Resumen, Ventas, Equipo, Corte de caja y Finanzas; Clientes agrupa Citas y agenda y Reseñas.
+ * Secciones del menú principal y sus pestañas según el puesto y sus permisos:
+ * Inicio, Cobro, Movimientos (Movimientos y Actividad), Reportes (Resumen, Datos y Equipo) y Clientes (Citas y agenda y Reseñas).
  */
 export function menuDe(rol: Rol, puede: (p: Permiso) => boolean, citas = false) {
   const atiende = rol === "barbera" || rol === "encargada";
   const cobra = puede("ventas.registrar") || puede("ventas.registrar_otros");
-  const analitica = puede("reportes.ver") || puede("ventas.ver_todas") || puede("gastos.ver") || puede("cortes.ver");
   const equipo = puede("ventas.ver_todas") || puede("equipo.pagar");
-  // Quien atiende y no ve las ventas de todos tiene Movimientos como sección propia; no se repite dentro de Reportes.
-  const movPropio = atiende && !puede("ventas.ver_todas");
+  // Quien atiende ve sus propios movimientos.
+  const verMov = atiende || puede("reportes.ver") || puede("gastos.ver") || puede("ventas.ver_todas") || puede("cortes.ver") || puede("caja.movimientos");
+  const verHistorial = puede("ventas.ver_todas") || atiende;
+  const movs: [string, string][] = [];
+  if (verMov) movs.push(["/analitica/finanzas", "Movimientos"]);
+  if (verMov && verHistorial) movs.push(["/historial", "Actividad"]);
   const sub: [string, string][] = [];
   if (puede("reportes.ver")) sub.push(["/analitica", "Resumen"]);
-  // Movimientos reúne ventas, cortes de caja y entradas y salidas de dinero en un solo historial.
-  if (!movPropio && (puede("reportes.ver") || puede("gastos.ver") || puede("ventas.ver_todas") || puede("cortes.ver"))) sub.push(["/analitica/finanzas", "Movimientos"]);
+  // Datos (la libreta de la semana, el año y por persona) pide descargar reportes.
+  if (puede("reportes.exportar")) sub.push(["/libreta", "Datos"]);
   if (equipo) sub.push(["/equipo", "Equipo"]);
   const clientes: [string, string][] = [];
   if (citas && puede("citas.ver")) clientes.push(["/citas", "Citas y agenda"]);
@@ -26,17 +29,20 @@ export function menuDe(rol: Rol, puede: (p: Permiso) => boolean, citas = false) 
   const items: ItemMenuApp[] = [];
   items.push({ href: "/", texto: "Inicio", icono: "inicio" });
   if (cobra) items.push({ href: "/cobrar", texto: "Cobro", icono: "cobro" });
-  if (movPropio) items.push({ href: "/analitica/finanzas", texto: "Movimientos", icono: "lista", tambien: VISTAS_MOVIMIENTOS });
-  // Con Movimientos propio, Reportes solo aparece si hay algo más que ver (el resumen del negocio).
-  if (movPropio ? puede("reportes.ver") : analitica) items.push({ href: "/analitica", texto: "Reportes", icono: "grafica", tambien: equipo ? ["/equipo"] : undefined });
-  else if (equipo) items.push({ href: "/equipo", texto: "Equipo", icono: "persona" });
+  if (movs.length) items.push({ href: movs[0][0], texto: "Movimientos", icono: "lista", tambien: [...VISTAS_MOVIMIENTOS, ...(movs.length > 1 ? ["/historial"] : [])] });
+  if (sub.length) {
+    const solaUna = sub.length === 1 ? sub[0] : null;
+    if (solaUna?.[0] === "/equipo") items.push({ href: "/equipo", texto: "Equipo", icono: "persona" });
+    else items.push({ href: sub[0][0], texto: "Reportes", icono: "grafica", tambien: sub.slice(1).map(([h]) => h) });
+  }
   if (clientes.length > 1) items.push({ href: "/clientes", texto: "Clientes", icono: "clientes", tambien: ["/citas"] });
   else if (clientes.length === 1) items.push({ href: clientes[0][0], texto: clientes[0][0] === "/citas" ? "Citas" : "Reseñas", icono: clientes[0][0] === "/citas" ? "calendario" : "estrella", tambien: ["/clientes"] });
-  if (rol === "contador") items.push({ href: "/libreta", texto: "Datos", icono: "lista", resalta: true });
   const grupos: GrupoMenu[] = [];
+  if (movs.length > 1) grupos.push({ base: "/movimientos", items: movs });
   if (sub.length > 1) grupos.push({ base: "/analitica", items: sub });
   if (clientes.length > 1) grupos.push({ base: "/clientes", items: clientes });
-  return { items, sub, grupos, atiende };
+  // La actividad ya vive en Movimientos; el menú de la cuenta solo la ofrece si no hay pestaña.
+  return { items, sub, grupos, atiende, historialEnPestana: movs.length > 1 };
 }
 
 /** Pantallas que viven dentro de Movimientos: el detalle de los cortes y la dirección vieja de Ventas. */

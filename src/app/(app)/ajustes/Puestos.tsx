@@ -11,8 +11,8 @@ export type PuestoNegocio = OpcionPuesto & { id: string; activo: boolean; base: 
 
 
 /** Crear o editar un puesto: nombre, descripción, plantilla de partida y permisos. */
-function FormPuesto({ puesto, plantillas, grupos, descuentoLibre, cerrar, listo }: {
-  puesto: PuestoNegocio | null; plantillas: OpcionPuesto[]; grupos: GrupoPermisos[]; descuentoLibre: boolean; cerrar: () => void; listo: (m: string) => void;
+function FormPuesto({ puesto, plantillas, grupos, cerrar, listo }: {
+  puesto: PuestoNegocio | null; plantillas: OpcionPuesto[]; grupos: GrupoPermisos[]; cerrar: () => void; listo: (m: string) => void;
 }) {
   const [e, accion, guardando] = useActionState<EstadoPuesto, FormData>(guardarPuesto, {});
   const [base, setBase] = useState(puesto ? "" : "personalizado");
@@ -41,7 +41,7 @@ function FormPuesto({ puesto, plantillas, grupos, descuentoLibre, cerrar, listo 
           </div>
         )}
         <span className="paso-t">Permisos del puesto</span>
-        <EditorPermisos grupos={grupos} marcados={marcados} cambiar={setMarcados} descuentoLibre={descuentoLibre} />
+        <EditorPermisos grupos={grupos} marcados={marcados} cambiar={setMarcados} />
         {e.error && <p className="aviso error">{e.error}</p>}
         <div className="acciones"><button className="bt" disabled={guardando}>{guardando ? "Guardando…" : puesto ? "Guardar cambios" : "Crear puesto"}<Fl /></button></div>
       </form>
@@ -49,8 +49,8 @@ function FormPuesto({ puesto, plantillas, grupos, descuentoLibre, cerrar, listo 
   );
 }
 
-export function Puestos({ plantillas, puestos, grupos, descuentoLibre, puedeEditar, nuevo }: {
-  plantillas: OpcionPuesto[]; puestos: PuestoNegocio[]; grupos: GrupoPermisos[]; descuentoLibre: boolean; puedeEditar: boolean; nuevo: number;
+export function Puestos({ plantillas, puestos, grupos, puedeEditar, nuevo }: {
+  plantillas: OpcionPuesto[]; puestos: PuestoNegocio[]; grupos: GrupoPermisos[]; puedeEditar: boolean; nuevo: number;
 }) {
   const [form, setForm] = useState<{ p: PuestoNegocio | null } | null>(null);
   const [ver, setVer] = useState<OpcionPuesto | null>(null);
@@ -104,11 +104,11 @@ export function Puestos({ plantillas, puestos, grupos, descuentoLibre, puedeEdit
         </Modal>
       )}
 
-      {form && <FormPuesto puesto={form.p} plantillas={plantillas} grupos={grupos} descuentoLibre={descuentoLibre} cerrar={() => setForm(null)} listo={(m) => { setForm(null); setAviso({ ok: true, mensaje: m }); }} />}
+      {form && <FormPuesto puesto={form.p} plantillas={plantillas} grupos={grupos} cerrar={() => setForm(null)} listo={(m) => { setForm(null); setAviso({ ok: true, mensaje: m }); }} />}
       {ver && (
         <Modal abierto cerrar={() => setVer(null)} etiqueta={"id" in ver ? "Puesto del negocio" : "Plantilla"} titulo={ver.texto} ancho>
           <p className="muted">{ver.detalle || "Puesto personalizado"}</p>
-          <EditorPermisos grupos={grupos} marcados={new Set(ver.permisos)} descuentoLibre={descuentoLibre} soloLectura />
+          <EditorPermisos grupos={grupos} marcados={new Set(ver.permisos)} soloLectura />
           {!("id" in ver) && <p className="ayuda-txt">Al asignar esta plantilla a una persona, sus permisos se cargan solos y se pueden ajustar solo para ella.</p>}
         </Modal>
       )}

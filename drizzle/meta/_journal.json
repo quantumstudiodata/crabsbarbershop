@@ -260,6 +260,13 @@
       "when": 1797211623094,
       "tag": "0036_citas_vistas",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1797913177834,
+      "tag": "0037_rol_recepcion",
+      "breakpoints": true
     }
   ]
 }

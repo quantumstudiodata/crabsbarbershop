@@ -22,7 +22,7 @@ type Persona = {
 };
 type Props = {
   personas: Persona[]; plantillas: OpcionPuesto[]; puestos: PuestoNegocio[]; grupos: GrupoPermisos[]; editoTotal: boolean;
-  restablecerId: string | null; editarId?: string | null; puedeEditar: boolean; descuentoLibre: boolean;
+  restablecerId: string | null; editarId?: string | null; puedeEditar: boolean;
 };
 
 const esBarbero = (r: string) => r === "barbera" || r === "encargada";
@@ -106,7 +106,7 @@ function Ficha({ p, props, cerrar, editar }: { p: Persona; props: Props; cerrar:
           <div><small>Permisos</small><span>{p.permisos.length} de {total(props.grupos)}</span></div>
         </div>
         <span className="paso-t">Permisos</span>
-        <EditorPermisos grupos={props.grupos} marcados={new Set(p.permisos)} descuentoLibre={props.descuentoLibre} soloLectura />
+        <EditorPermisos grupos={props.grupos} marcados={new Set(p.permisos)} soloLectura />
       </div>
       <div className="acciones">
         {editar && <button type="button" className="bt" onClick={editar}>Editar usuario<span className="fl" aria-hidden="true"><Icono n="editar" /></span></button>}
@@ -183,7 +183,7 @@ function EditarPersona({ p, props, cerrar }: { p: Persona; props: Props; cerrar:
           ? <p className="ayuda-txt">Puedes apagar los permisos que no uses. Si te quitas Editar usuarios, solo Soporte técnico podrá devolvértelo.</p>
           : <div className="campo"><span>Puesto</span><SelectorPuesto opciones={opciones} valor={puesto} cambiar={(o) => { setPuesto(o.valor); setMarcados(new Set(o.permisos)); }} /></div>}
         <span className="paso-t">Permisos</span>
-        <EditorPermisos grupos={props.grupos} marcados={marcados} cambiar={setMarcados} descuentoLibre={props.descuentoLibre} />
+        <EditorPermisos grupos={props.grupos} marcados={marcados} cambiar={setMarcados} base={elegido ? new Set(elegido.permisos) : undefined} />
         {esBarbero(rol) && (
           <>
             <span className="paso-t">Cómo se le paga</span>
@@ -223,7 +223,7 @@ function AltaUsuario({ props, cerrar, alGuardar }: { props: Props; cerrar: () =>
         <div className="pila" style={{ display: paso === 1 ? undefined : "none" }}>
           <label className="campo"><span>Nombre completo</span><input className="input" name="nombre" value={nombre} onChange={(x) => setNombre(x.target.value)} placeholder="Ejemplo: Ana Martínez López" required /></label>
           <div className="campo"><span>Puesto</span><SelectorPuesto opciones={opciones} valor={puesto} cambiar={(o) => { setPuesto(o.valor); setMarcados(new Set(o.permisos)); }} /></div>
-          <details className="revisar-p"><summary>Revisar permisos del puesto (opcional)</summary><EditorPermisos grupos={props.grupos} marcados={marcados} cambiar={setMarcados} descuentoLibre={props.descuentoLibre} /></details>
+          <details className="revisar-p"><summary>Revisar permisos del puesto (opcional)</summary><EditorPermisos grupos={props.grupos} marcados={marcados} cambiar={setMarcados} base={new Set(opciones.find((o) => o.valor === puesto)?.permisos ?? [])} /></details>
           <p className="ayuda-txt">El usuario se arma con las iniciales y el primer apellido. La contraseña temporal se verá 30 minutos.</p>
         </div>
         {barbero && <div style={{ display: paso === 2 ? undefined : "none" }}><CamposFormaPago actual={null} /><p className="ayuda-txt" style={{ marginTop: 8 }}>Se puede cambiar después.</p></div>}
@@ -328,7 +328,7 @@ export function Personas(props: Props) {
         ))}
       </div>
 
-      <Puestos plantillas={props.plantillas} puestos={props.puestos} grupos={props.grupos} descuentoLibre={props.descuentoLibre} puedeEditar={props.puedeEditar} nuevo={nuevoPuesto} />
+      <Puestos plantillas={props.plantillas} puestos={props.puestos} grupos={props.grupos} puedeEditar={props.puedeEditar} nuevo={nuevoPuesto} />
       {alta > 0 && <AltaUsuario key={alta} props={props} cerrar={() => setAlta(0)} alGuardar={(c) => { setAlta(0); setClave(c); }} />}
       {confirmar?.tipo === "restablecer" && (
         <Modal abierto cerrar={() => setConfirmar(null)} etiqueta="Acceso" titulo={`Darle acceso a ${confirmar.p.nombre.split(" ")[0]}`}>

@@ -49,9 +49,9 @@ export async function PrimerosPasos({ s }: { s: Sesion }) {
       cuenta(db.select({ n }).from(t.turnosCaja).where(and(eq(t.turnosCaja.barberiaId, b.id), eq(t.turnosCaja.cerradoPor, s.usuario.id)))),
     ]);
     pasos = [
-      ...(s.puede("caja.operar") ? [{ id: "abrir", texto: "Abre la caja", detalle: "Cuenta con cuánto efectivo empiezas el día.", href: "/cobrar", hecho: abiertas > 0 }] : []),
+      ...(s.puede("caja.abrir") ? [{ id: "abrir", texto: "Abre la caja", detalle: "Cuenta con cuánto efectivo empiezas el día.", href: "/cobrar", hecho: abiertas > 0 }] : []),
       { id: "cobro", texto: "Cobra tu primer servicio", detalle: "Elige el servicio y cómo pagó el cliente.", href: "/cobrar", hecho: ventas > 0 },
-      ...(s.puede("caja.operar") ? [{ id: "corte", texto: "Haz un corte de caja", detalle: "Al terminar el día se cuenta el efectivo y se cierra la caja.", href: "/cobrar?caja=cerrar", hecho: cortes > 0 }] : []),
+      ...(s.puede("caja.corte") ? [{ id: "corte", texto: "Haz un corte de caja", detalle: "Al terminar el día se cuenta el efectivo y se cierra la caja.", href: "/cobrar?caja=cerrar", hecho: cortes > 0 }] : []),
     ];
   }
   const hechos = pasos.filter((p) => p.hecho).length;

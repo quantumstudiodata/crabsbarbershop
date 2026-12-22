@@ -79,7 +79,7 @@ export async function revisarResenaPagina(form: FormData) {
 export async function entregarPendiente(_: { error?: string; ok?: number; mensaje?: string } | null, form: FormData): Promise<{ error?: string; ok?: number; mensaje?: string }> {
   // Lo registra quien paga al equipo o quien mueve la caja (Movimientos): no depende del puesto.
   const s = await requerirSesion();
-  if (!s.puede("equipo.pagar") && !s.puede("caja.retiros") && !s.puede("caja.operar")) return { error: "No tienes permiso para registrar pagos al equipo." };
+  if (!s.puede("equipo.pagar") && !s.puede("caja.retiros") && !s.puede("caja.corte")) return { error: "No tienes permiso para registrar pagos al equipo." };
   if (s.vista) return { error: "En la vista previa no se guardan cambios." };
   const barberoId = texto(form, "barberoId", 40);
   // efectivo (de la caja), transferencia (desde la cuenta) o negocio (lo tomó del dinero pendiente de depositar al negocio).

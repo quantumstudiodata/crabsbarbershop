@@ -18,7 +18,7 @@ import {
 
 // Todo el dinero se guarda en centavos (enteros): $150.00 = 15000.
 
-export const rolEnum = pgEnum("rol", ["admin", "duena", "encargada", "barbera", "contador"]);
+export const rolEnum = pgEnum("rol", ["admin", "duena", "encargada", "barbera", "contador", "recepcion"]);
 export const estadoTurnoEnum = pgEnum("estado_turno", ["abierto", "cerrado"]);
 export const estadoVentaEnum = pgEnum("estado_venta", ["pagada", "cancelada"]);
 export const tipoMovimientoEnum = pgEnum("tipo_movimiento", ["entrada", "retiro", "devolucion"]);

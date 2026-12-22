@@ -29,7 +29,7 @@ export default async function Cobrar({ searchParams }: { searchParams: Promise<{
   const [t, servicios, equipo, metodos, cats] = await Promise.all([
     cajaOAbrir(s), serviciosActivos(s.barberia.id), equipoQueAtiende(s.barberia.id), metodosActivos(s.barberia.id), categoriasGasto(s.barberia.id),
   ]);
-  const opera = s.puede("caja.operar");
+  const opera = s.puede("caja.abrir") || s.puede("caja.corte");
   // Cobrar una cita: llega con sus servicios y su barbero; la venta queda ligada a la cita.
   const [cita] = q.cita && /^[0-9a-f-]{36}$/.test(q.cita)
     ? await db.select().from(schema.citas).where(and(eq(schema.citas.id, q.cita), eq(schema.citas.barberiaId, s.barberia.id))).limit(1)
@@ -81,7 +81,7 @@ export default async function Cobrar({ searchParams }: { searchParams: Promise<{
     const antesDeAbrir = datos.movimientos.filter((x) => x.creadoEn < t.abiertoEn).reduce((a, x) => a + (x.tipo === "entrada" ? x.monto : -x.monto), 0)
       - datos.gastos.filter((g) => g.creadoEn < t.abiertoEn).reduce((a, g) => a + g.monto, 0);
     turno = {
-      leToca, duena, depositoCaja: s.puede("caja.operar") || s.puede("caja.retiros") ? Math.min(leToca, usable) : 0, contadoAlAbrir: antesDeAbrir ? t.fondoInicial + antesDeAbrir : undefined,
+      leToca, duena, depositoCaja: s.puede("caja.corte") || s.puede("caja.retiros") ? Math.min(leToca, usable) : 0, contadoAlAbrir: antesDeAbrir ? t.fondoInicial + antesDeAbrir : undefined,
       esTitular: s.usuario.rol === "duena",
       desde: horaCorta(t.abiertoEn, zona), abrio: abrio?.nombre.split(" ")[0] ?? "", abrioAvatar: abrio?.avatar ?? "iniciales", abiertoEn: t.abiertoEn.toISOString(), dia: fechaLarga(t.fechaOperativa).toLowerCase(),
       deOtroDia: t.fechaOperativa < fechaLocal(new Date(), zona),
@@ -131,7 +131,7 @@ export default async function Cobrar({ searchParams }: { searchParams: Promise<{
     opciones: { cajaHref: null, metodos: s.barberia.metodosEgreso, periodicidad: false, comprobantes: s.barberia.usaComprobantes, obligatorio: s.barberia.comprobanteObligatorio,
       frecuentes: (await db.select().from(schema.conceptosFrecuentes).where(eq(schema.conceptosFrecuentes.barberiaId, s.barberia.id))).map(({ id, concepto, categoria, monto, metodo, periodicidad }) => ({ id, concepto, categoria, monto, metodo, periodicidad })) },
   } : undefined;
-  const pagosEq = s.barberia.pagosEquipoAuto && (s.puede("equipo.pagar") || s.puede("caja.retiros") || s.puede("caja.operar"))
+  const pagosEq = s.barberia.pagosEquipoAuto && (s.puede("equipo.pagar") || s.puede("caja.retiros") || s.puede("caja.corte"))
     ? { personas: await personasConPendiente(s.barberia.id), abierta: !!t, efectivo: usable } : undefined;
   const folioVenta = `${s.barberia.folioPrefijo}-${String(s.barberia.siguienteFolio).padStart(6, "0")}`;
 
