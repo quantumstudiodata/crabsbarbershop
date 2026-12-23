@@ -6,22 +6,23 @@ import { BotonCajon } from "@/components/Cajon";
 import { Icono } from "@/components/Icono";
 import { requerirSesion } from "@/lib/auth";
 import { db, schema } from "@/lib/db";
-import { desdeElDia, diaCortoDe, fechaLocal, finDeMes, horaCorta } from "@/lib/fechas";
+import { desdeElDia, diaCortoDe, fechaLocal, finDeMes, horaCorta, lunesDe } from "@/lib/fechas";
 import { libretaAnio, libretaBarberos, libretaMes, mesesConDatos } from "@/lib/libreta";
 import { formatoDinero } from "@/lib/money";
 import { NavLibreta } from "./NavLibreta";
+import { Semana } from "./Semana";
 import { DeslizaSemana } from "./HojaSemana";
 import { liquidarAutomaticos } from "@/lib/pagosAuto";
 import { asentarCitasPagadas } from "@/lib/pagos";
 import { cuentaDuena } from "@/lib/duena";
 
-export const metadata = { title: "Datos" };
+export const metadata = { title: "Finanzas" };
 
 const $ = (c: number) => formatoDinero(c);
 /** Montos de la hoja sin signo, como se anotan en la libreta. */
 const n = (c: number) => formatoDinero(c).replace("$", "");
 
-export default async function Libreta({ searchParams }: { searchParams: Promise<{ vista?: string; mes?: string; anio?: string; semana?: string }> }) {
+export default async function Libreta({ searchParams }: { searchParams: Promise<{ vista?: string; mes?: string; anio?: string; semana?: string; p?: string }> }) {
   const s = await requerirSesion();
   await registrarGastosAutomaticos(s.barberia.id);
   await liquidarAutomaticos(s.barberia.id);
@@ -30,7 +31,9 @@ export default async function Libreta({ searchParams }: { searchParams: Promise<
   const q = await searchParams;
   const zona = s.barberia.zonaHoraria;
   const hoy = fechaLocal(new Date(), zona);
-  const vista = q.vista === "anio" || q.vista === "barberos" ? q.vista : "mes";
+  // Semana es la vista principal; Mes, Año y Por barbero siguen para el contador.
+  const vista = q.vista === "anio" || q.vista === "barberos" || q.vista === "mes" ? q.vista : "semana";
+  const lunes = /^20\d\d-\d\d-\d\d$/.test(q.semana ?? "") && q.semana! <= hoy ? lunesDe(q.semana!) : lunesDe(hoy);
   const mes = /^20\d\d-(0[1-9]|1[0-2])$/.test(q.mes ?? "") && q.mes! <= hoy.slice(0, 7) ? q.mes! : hoy.slice(0, 7);
   const anio = /^20\d\d$/.test(q.anio ?? "") && q.anio! <= hoy.slice(0, 4) ? q.anio! : hoy.slice(0, 4);
   const nombreMes = MESES[Number(mes.slice(5, 7)) - 1];
@@ -53,7 +56,8 @@ export default async function Libreta({ searchParams }: { searchParams: Promise<
     <>
       <NavLibreta vista={vista} mes={mes} anio={anio} hoy={hoy} conDatos={await mesesConDatos(s.barberia.id, zona)}
         descargas={<BotonCajon className="chipf" texto={<><Icono n="descargar" />Descargas</>} titulo="Descargas">{descargas}</BotonCajon>} />
-      {vista === "mes" ? <Mes barberiaId={s.barberia.id} mes={mes} hoy={hoy} zona={zona} semana={Number(q.semana) || undefined} />
+      {vista === "semana" ? <Semana se={s} lunes={lunes} hoy={hoy} pagina={Number(q.p) || 1} />
+        : vista === "mes" ? <Mes barberiaId={s.barberia.id} mes={mes} hoy={hoy} zona={zona} semana={Number(q.semana) || undefined} />
         : vista === "anio" ? <Anio barberiaId={s.barberia.id} anio={anio} zona={zona} />
         : <Barberos barberiaId={s.barberia.id} anio={anio} zona={zona} />}
     </>

@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { zoomPagina } from "@/lib/zoom";
 import { Icono } from "./Icono";
+import { semanaDe, semanasDelMes } from "@/lib/semanas";
 
 const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
 const D = ["L", "M", "M", "J", "V", "S", "D"];
@@ -54,7 +55,7 @@ function Flotante({ ancla, className, children, label }: { ancla: React.RefObjec
 }
 
 /** Un solo día. */
-export function Calendario({ fecha, hoy, elegir, activo = true }: { fecha: string; hoy: string; elegir: (f: string) => void; activo?: boolean }) {
+export function Calendario({ fecha, hoy, elegir, activo = true, texto, clase = "chipf" }: { fecha: string; hoy: string; elegir: (f: string) => void; activo?: boolean; /** Texto fijo del botón, en lugar de la fecha. */ texto?: string; clase?: string }) {
   const { abierto, setAbierto, caja } = useVentana();
   const [mes, setMes] = useState(() => ({ y: Number(fecha.slice(0, 4)), m: Number(fecha.slice(5, 7)) - 1 }));
   const primero = new Date(Date.UTC(mes.y, mes.m, 1)).getUTCDay();
@@ -64,8 +65,8 @@ export function Calendario({ fecha, hoy, elegir, activo = true }: { fecha: strin
   const mesSig = mes.m === 11 ? { y: mes.y + 1, m: 0 } : { y: mes.y, m: mes.m + 1 };
   return (
     <div style={{ position: "relative" }} ref={caja}>
-      <button type="button" className={`chipf ${activo ? "on-suave" : ""}`} aria-expanded={abierto} onClick={() => setAbierto((x) => !x)}>
-        <Icono n="calendario" />{activo ? fechaTexto(fecha) : "Elegir día"}
+      <button type="button" className={`${clase} ${activo && !texto ? "on-suave" : ""}`} aria-expanded={abierto} onClick={() => setAbierto((x) => !x)}>
+        <Icono n="calendario" />{texto ?? (activo ? fechaTexto(fecha) : "Elegir día")}
       </button>
       {abierto && (
         <Flotante ancla={caja} className="calendario" label="Elegir día">
@@ -222,6 +223,38 @@ export function CampoHora({ valor, cambiar, paso = 15, desde = "06:00", hasta = 
         <Flotante ancla={caja} className="calendario lista-horas" label={etiqueta}>
           <div ref={lista} className="lh-c">
             {horas.map((h) => <button type="button" key={h} className={h === valor ? "ext" : ""} onClick={() => { cambiar(h); setAbierto(false); }}>{hora12(h)}</button>)}
+          </div>
+        </Flotante>
+      )}
+    </div>
+  );
+}
+
+/** Semana: el botón dice cuál es y su rango; se abren las semanas del mes, con flechas para cambiar de mes. */
+export function MenuSemana({ lunes, hoy, elegir }: { lunes: string; hoy: string; elegir: (lunes: string) => void }) {
+  const { abierto, setAbierto, caja } = useVentana();
+  const actual = semanaDe(lunes);
+  const [mes, setMes] = useState(actual.mes);
+  const mover = (n: number) => { const d = new Date(Date.UTC(Number(mes.slice(0, 4)), Number(mes.slice(5, 7)) - 1 + n, 1)); setMes(aMes(d.getUTCFullYear(), d.getUTCMonth())); };
+  const tope = semanaDe(hoy).mes;
+  return (
+    <div style={{ position: "relative" }} ref={caja}>
+      <button type="button" className="fs-sel" aria-expanded={abierto} onClick={() => { setMes(actual.mes); setAbierto((x) => !x); }}>
+        <small>{actual.titulo}</small><b>{actual.rango}<Icono n="abajo" className={`ic flecha-bp ${abierto ? "girada" : ""}`} /></b>
+      </button>
+      {abierto && (
+        <Flotante ancla={caja} className="calendario fs-menu" label="Elegir semana">
+          <div className="entre">
+            <button type="button" className="icb" onClick={() => mover(-1)} aria-label="Mes anterior"><Icono n="izquierda" /></button>
+            <b style={{ textTransform: "capitalize" }}>{mesTexto(mes)}</b>
+            <button type="button" className="icb" onClick={() => mover(1)} aria-label="Mes siguiente" disabled={mes >= tope}><Icono n="derecha" /></button>
+          </div>
+          <div className="fs-menu-l">
+            {semanasDelMes(mes).map((w) => (
+              <button type="button" key={w.lunes} className={w.lunes === actual.lunes ? "ext" : ""} disabled={w.lunes > hoy} onClick={() => { elegir(w.lunes); setAbierto(false); }}>
+                <b>Semana {w.numero}</b><small>{w.rango}</small>
+              </button>
+            ))}
           </div>
         </Flotante>
       )}

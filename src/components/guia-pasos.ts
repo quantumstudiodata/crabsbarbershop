@@ -151,7 +151,7 @@ export const PUNTOS: Record<string, Punto> = {
     ],
   },
   equipo: {
-    id: "equipo", nombre: "Equipo", ejemplo: "Cuánto le toca a cada quien y cuándo se paga.", ruta: "/equipo", ir: ['a[href="/equipo"]', 'a[href="/analitica"]'],
+    id: "equipo", nombre: "Equipo", ejemplo: "Cuánto le toca a cada quien y cuándo se paga.", ruta: "/equipo", ir: ['a[href="/equipo"]', 'a[href="/libreta"]', 'a[href="/analitica"]'],
     pasos: [
       { sel: ".eq2-fila, .eqc-fila", modo: "leer", alt: { sel: ".vacio-g, .eq-vacio", t: "Aquí verás a tu equipo", x: "Cuando des de alta a quienes atienden, aquí verás lo que vende cada quien y su comisión." }, t: "Cada persona del equipo", x: "Lo que lleva vendido, su comisión y cuándo le toca cobrar. Tócala para ver todo su detalle.", h: "Toca Siguiente" },
     ],
@@ -165,9 +165,9 @@ export const PUNTOS: Record<string, Punto> = {
     ],
   },
   libreta: {
-    id: "libreta", nombre: "Libreta", ejemplo: "El resumen para el contador.", ruta: "/libreta", ir: ['a[href="/libreta"]'],
+    id: "libreta", nombre: "Finanzas", ejemplo: "Lo que quedó en la semana y el resumen para el contador.", ruta: "/libreta", ir: ['a[href="/libreta"]'],
     pasos: [
-      { sel: "main section, main .glass", modo: "leer", t: "Tu libreta", x: "Ingresos, egresos y utilidad del periodo, listos para revisar o descargar.", h: "Toca Siguiente" },
+      { sel: "main section, main .glass", modo: "leer", t: "Tus finanzas", x: "Lo que quedó en la semana, lo pendiente con el equipo y el resumen para el contador, listo para descargar.", h: "Toca Siguiente" },
       { sel: "button|Por barbero", modo: "leer", opcional: true, t: "Por mes, año o persona", x: "Cambia la vista para ver el año completo o lo que generó cada barbero.", h: "Toca Siguiente" },
     ],
   },

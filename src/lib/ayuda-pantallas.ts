@@ -36,9 +36,13 @@ const PANTALLAS: [string, AyudaPantalla][] = [
     ["Alguien olvidó su contraseña", "Abre a la persona en Usuarios y toca Restablecer contraseña. Se genera una temporal; al entrar, elige una nueva."],
     ["¿Cómo cambio un precio?", "En Servicios, toca el precio del servicio y escribe el nuevo. Las ventas anteriores conservan el precio con el que se cobraron."],
   ] }],
-  ["/libreta", { nombre: "Datos", guia: "libreta", intro: "El resumen para el contador, por semana y por persona, listo para descargar.", preguntas: [
-    ["¿Qué hay aquí?", "El resumen para el contador: ventas, egresos, pagos al equipo y la utilidad por semana y por persona."],
-    ["¿Cómo lo descargo?", "Con los botones de descarga. Cada hoja sale en Excel."],
+  ["/libreta", { nombre: "Finanzas", guia: "libreta", intro: "Lo que quedó en la semana, lo pendiente con el equipo y sus comisiones día por día.", preguntas: [
+    ["¿Qué hay aquí?", "Arriba eliges la semana: ves lo que quedó, lo que entró, lo que le toca al equipo y los gastos, y una gráfica de las últimas semanas. Abajo, lo más destacado, los servicios y el historial de comisiones."],
+    ["¿Por qué Te quedó es igual a la Ganancia de Movimientos?", "Es la misma cuenta: lo vendido y las rentas, menos los gastos y menos lo que le toca al equipo de lo que se vendió esa semana, aunque se le pague otro día."],
+    ["¿Cómo le pago al equipo?", "Si se le debe a alguien, sale arriba con el botón Pagar. Si alguien renta silla y debe, sale con Cobrar."],
+    ["¿Qué pasa si toco a alguien en el historial?", "Se abre lo suyo de ese día: su comisión y si ya se pagó, lo que vendió, sus servicios y un enlace a su ficha."],
+    ["¿Dónde quedó Equipo?", "Lo de pagos y comisiones está aquí. Para ver a cada persona, su ficha, sus reseñas o los archivados, toca Ver a tu equipo."],
+    ["¿Y el resumen para el contador?", "En Mes, Año y Por barbero sigue el resumen por semana y por persona, listo para descargar en Excel."],
   ] }],
   ["/", { nombre: "Inicio", guia: "acc", preguntas: [
     ["¿Qué son las acciones rápidas?", "Los botones de arriba para lo que más usas. Puedes elegir cuáles salen desde los tres puntos."],

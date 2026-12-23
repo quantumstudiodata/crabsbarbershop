@@ -26,7 +26,7 @@ export default async function Simulacion() {
     ["Movimientos del barbero", (i) => menus[i].items.some((x) => x.href === "/analitica/finanzas")],
     ["Reportes, resumen", (i) => menus[i].sub.some(([h]) => h === "/analitica")],
     ["Reportes, movimientos", (i) => menus[i].sub.some(([h]) => h === "/analitica/finanzas")],
-    ["Datos", (i) => menus[i].items.some((x) => x.href === "/libreta")],
+    ["Finanzas", (i) => menus[i].items.some((x) => x.href === "/libreta")],
     ["Ajustes", (i) => ajustes[i]],
   ];
   const celda = (si: boolean) => <td className="c-sim">{si ? <span className="chip-p si">Disponible</span> : <span className="chip-p">Restringido</span>}</td>;
