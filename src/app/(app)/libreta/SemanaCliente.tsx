@@ -89,7 +89,7 @@ export function VentanaEquipo({ inicio, children }: { inicio: { id: string | nul
   return (
     <VentanaCtx.Provider value={{ abrir: (id) => abrir(id, !!estado && estado.id === null) }}>
       {children}
-      <Modal abierto={!!estado} cerrar={cerrar} etiqueta={estado?.id ? "Ficha" : "Equipo"}
+      <Modal abierto={!!estado} cerrar={cerrar} etiqueta="Equipo"
         titulo={estado?.id && estado.desdeLista
           ? <button type="button" className="fe-atras" onClick={() => abrir(null)}><Icono n="izquierda" />Tu equipo</button>
           : estado?.id ? "Ficha" : "Tu equipo"}>
