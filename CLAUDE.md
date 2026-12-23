@@ -273,3 +273,8 @@ Páginas colgadas 300 s en producción (Soporte, Inicio) después de muchos desp
 - Permisos de Gestaly sin `panel.acceso`: paquetes `atencion.cobro`/`atencion.agenda`, caja separada (ver, abrir, ingresos, retiros, movimientos, corte), REQUIERE, SOLO_TITULAR, puesto Recepcionista. Listas viejas se normalizan en `expandirPermisos`.
 - Diferencia con Gestaly (ella lo pidió): **Barbero sin `reportes.ver` ni `ventas.ver_todas`** (no ve Resumen, ganancia ni ventas de otros; sí registra egresos y movimientos). Recepcionista sin `reportes.ver`.
 - Menú: Movimientos (Movimientos, Actividad), Reportes (Resumen, Datos, Equipo). Inicio: corte pendiente como franja negra arriba de Hoy llevan; en celular acciones al pie de la tarjeta.
+
+## Finanzas por semana, sin pestaña Equipo (23 dic 2026)
+
+- Datos se llama **Finanzas** y abre en la Semana (de Gestaly 440a098): "Te quedó" (`gananciaEntre` en `lib/ganancia.ts`, la misma cuenta que la Ganancia de Movimientos, con rentas), Le debes a tu equipo (Pagar) y Te deben de renta (Cobrar), lo destacado, servicios, historial de comisiones (3 días por página; si ya se pagó una parte dice "faltan $X"). Mes, Año y Por barbero siguen. Archivos: `libreta/Semana.tsx`, `SemanaCliente.tsx`, `pendientes.ts`, `lib/finanzasSemana.ts`, `lib/semanas.ts`, `MenuSemana` en `Calendario.tsx`, CSS `.fs-*` (sin línea punteada).
+- Reportes: Resumen y Finanzas. La pestaña Equipo solo sale a quien tiene equipo y no ve Finanzas; /equipo se abre con "Ver a tu equipo" y deja marcada Finanzas.
