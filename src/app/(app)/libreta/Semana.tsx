@@ -8,7 +8,7 @@ import { finanzasSemana } from "@/lib/finanzasSemana";
 import { formatoDinero } from "@/lib/money";
 import { EntregarPendientes, RegistrarPago } from "../equipo/Pago";
 import { pendientesEquipo } from "./pendientes";
-import { ElegirSemana, FilaPersona, type DetallePersona } from "./SemanaCliente";
+import { AbrirFicha, ElegirSemana, FilaPersona, VentanaEquipo, type DetallePersona } from "./SemanaCliente";
 
 const $ = (c: number) => formatoDinero(c);
 const firma = (c: number) => (c < 0 ? `−${$(-c)}` : $(c));
@@ -21,7 +21,7 @@ const corto = (n: string) => n.split(" ")[0];
  * Finanzas de una semana: lo que te quedó con lo que entró y salió, lo pendiente con el equipo (y la renta por cobrar),
  * lo más destacado, los servicios y el historial de comisiones día por día, por páginas.
  */
-export async function Semana({ se, lunes, hoy, pagina }: { se: Awaited<ReturnType<typeof requerirSesion>>; lunes: string; hoy: string; pagina: number }) {
+export async function Semana({ se, lunes, hoy, pagina, inicio = null }: { se: Awaited<ReturnType<typeof requerirSesion>>; lunes: string; hoy: string; pagina: number; inicio?: { id: string | null } | null }) {
   const zona = se.barberia.zonaHoraria;
   const [f, pe] = await Promise.all([finanzasSemana(se.barberia.id, lunes, zona, hoy), pendientesEquipo(se, hoy)]);
   const verEquipo = se.puede("ventas.ver_todas") || se.puede("equipo.pagar");
@@ -74,6 +74,7 @@ export async function Semana({ se, lunes, hoy, pagina }: { se: Awaited<ReturnTyp
   const k = (v: number) => `${v < 0 ? "−" : ""}${Math.abs(v) >= 100000 ? `${(Math.abs(v) / 100000).toFixed(1)}k` : $(Math.abs(v))}`;
 
   return (
+    <VentanaEquipo inicio={verEquipo ? inicio : null}>
     <div className="fs">
       <section className="glass fs-cab subir" aria-label="Lo que te quedó">
         <ElegirSemana lunes={lunes} hoy={hoy} />
@@ -165,7 +166,7 @@ export async function Semana({ se, lunes, hoy, pagina }: { se: Awaited<ReturnTyp
 
       <div className="fs-tit" id="historial">
         <b>Historial de comisiones</b>
-        <span>{f.dias.length ? <em>Toca a alguien para ver su día</em> : ""}{verEquipo && <Link href="/equipo">Ver a tu equipo<Icono n="derecha" /></Link>}</span>
+        <span>{f.dias.length ? <em>Toca a alguien para ver su día</em> : ""}{verEquipo && <AbrirFicha id={null} clase="fs-ver">Ver a tu equipo<Icono n="derecha" /></AbrirFicha>}</span>
       </div>
       {dias.length ? (
         <section className="glass fs-hist subir d2">
@@ -198,6 +199,7 @@ export async function Semana({ se, lunes, hoy, pagina }: { se: Awaited<ReturnTyp
         </nav>
       )}
     </div>
+    </VentanaEquipo>
   );
 }
 

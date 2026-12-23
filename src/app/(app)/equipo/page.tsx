@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { Vacio } from "./Vacio";
 import { eq, sql } from "drizzle-orm";
 import { Avatar } from "@/components/Avatar";
@@ -23,6 +24,8 @@ export const metadata = { title: "Equipo" };
 export default async function Equipo({ searchParams }: { searchParams: Promise<{ mes?: string; archivados?: string; aviso?: string; error?: string; pagar?: string }> }) {
   const se = await sesionEquipo();
   const q0 = await searchParams;
+  // Quien ve Finanzas tiene ahí lo del equipo: la lista y la ficha de cada quien se abren en una ventana.
+  if (se.puede("reportes.exportar") && !q0.mes && !q0.archivados) redirect(q0.pagar ? "/libreta" : `/libreta?equipo=1${q0.aviso ? `&aviso=${encodeURIComponent(q0.aviso)}` : ""}`);
   const zona = se.barberia.zonaHoraria;
   const m = mesElegido(q0, zona);
   const puedePagar = se.puede("equipo.pagar");

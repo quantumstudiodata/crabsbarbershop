@@ -1,7 +1,6 @@
 "use client";
 
-import Link from "next/link";
-import { useState } from "react";
+import { createContext, useContext, useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Avatar } from "@/components/Avatar";
 import { Calendario, MenuSemana } from "@/components/Calendario";
@@ -9,6 +8,7 @@ import { Icono } from "@/components/Icono";
 import { Modal } from "@/components/ui";
 import { lunesDe } from "@/lib/fechas";
 import { formatoDinero } from "@/lib/money";
+import { contenidoEquipo } from "./acciones";
 
 const url = (lunes: string) => `/libreta?semana=${lunes}`;
 
@@ -55,9 +55,60 @@ export function FilaPersona({ p }: { p: DetallePersona }) {
               {p.servicios.map((s, i) => <div key={i}><span>{s.nombre}</span><span className="num">{formatoDinero(s.precio)}</span></div>)}
             </div>
           )}
-          {p.puedeFicha && <Link href={`/equipo/${p.id}`} className="bt sec fs-det-b">Ver su ficha<Icono n="derecha" /></Link>}
+          {p.puedeFicha && <VerFicha id={p.id} cerrar={() => setAbierto(false)} />}
         </div>
       </Modal>
     </>
   );
+}
+
+/** La ventana de Equipo en Finanzas: la lista del equipo y la ficha de cada quien, sin salir de la página. */
+const VentanaCtx = createContext<{ abrir: (id: string | null) => void }>({ abrir: () => {} });
+
+export function VentanaEquipo({ inicio, children }: { inicio: { id: string | null } | null; children: React.ReactNode }) {
+  const [estado, setEstado] = useState<{ id: string | null; desdeLista: boolean } | null>(null);
+  const [nodo, setNodo] = useState<React.ReactNode>(null);
+  const [cargando, iniciar] = useTransition();
+  const abrir = (id: string | null, desdeLista = false) => {
+    setEstado({ id, desdeLista });
+    setNodo(null);
+    iniciar(async () => setNodo(await contenidoEquipo(id)));
+  };
+  // ?equipo=1 o ?ficha=id (de los enlaces de Equipo) abren la ventana una vez y se quitan de la dirección.
+  useEffect(() => {
+    if (!inicio) return;
+    abrir(inicio.id);
+    try {
+      const u = new URL(location.href);
+      u.searchParams.delete("equipo"); u.searchParams.delete("ficha");
+      history.replaceState(history.state, "", u.pathname + u.search + u.hash);
+    } catch { /* sin historial */ }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const cerrar = () => { setEstado(null); setNodo(null); };
+  return (
+    <VentanaCtx.Provider value={{ abrir: (id) => abrir(id, !!estado && estado.id === null) }}>
+      {children}
+      <Modal abierto={!!estado} cerrar={cerrar} etiqueta={estado?.id ? "Ficha" : "Equipo"}
+        titulo={estado?.id && estado.desdeLista
+          ? <button type="button" className="fe-atras" onClick={() => abrir(null)}><Icono n="izquierda" />Tu equipo</button>
+          : estado?.id ? "Ficha" : "Tu equipo"}>
+        <VentanaCtx.Provider value={{ abrir: (id) => abrir(id, estado?.id === null) }}>
+          {cargando || !nodo ? <div className="fe-cargando" aria-busy="true"><i /><i /><i /></div> : nodo}
+        </VentanaCtx.Provider>
+      </Modal>
+    </VentanaCtx.Provider>
+  );
+}
+
+/** Abre la ficha de una persona en la ventana (o la lista del equipo, sin id). */
+export function AbrirFicha({ id, clase, children }: { id: string | null; clase?: string; children: React.ReactNode }) {
+  const { abrir } = useContext(VentanaCtx);
+  return <button type="button" className={clase} onClick={() => abrir(id)}>{children}</button>;
+}
+
+/** Desde el día de una persona: cierra esa ventana y abre su ficha. */
+function VerFicha({ id, cerrar }: { id: string; cerrar: () => void }) {
+  const { abrir } = useContext(VentanaCtx);
+  return <button type="button" className="bt sec fs-det-b" onClick={() => { cerrar(); abrir(id); }}>Ver su ficha<Icono n="derecha" /></button>;
 }

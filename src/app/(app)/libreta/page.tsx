@@ -4,6 +4,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { BotonCajon } from "@/components/Cajon";
 import { Icono } from "@/components/Icono";
+import { AvisoUrl } from "@/components/Encabezado";
 import { requerirSesion } from "@/lib/auth";
 import { db, schema } from "@/lib/db";
 import { desdeElDia, diaCortoDe, fechaLocal, finDeMes, horaCorta, lunesDe } from "@/lib/fechas";
@@ -22,7 +23,7 @@ const $ = (c: number) => formatoDinero(c);
 /** Montos de la hoja sin signo, como se anotan en la libreta. */
 const n = (c: number) => formatoDinero(c).replace("$", "");
 
-export default async function Libreta({ searchParams }: { searchParams: Promise<{ vista?: string; mes?: string; anio?: string; semana?: string; p?: string }> }) {
+export default async function Libreta({ searchParams }: { searchParams: Promise<{ vista?: string; mes?: string; anio?: string; semana?: string; p?: string; equipo?: string; ficha?: string; aviso?: string; error?: string }> }) {
   const s = await requerirSesion();
   await registrarGastosAutomaticos(s.barberia.id);
   await liquidarAutomaticos(s.barberia.id);
@@ -54,9 +55,10 @@ export default async function Libreta({ searchParams }: { searchParams: Promise<
 
   return (
     <>
+      <AvisoUrl aviso={q.aviso} error={q.error} />
       <NavLibreta vista={vista} mes={mes} anio={anio} hoy={hoy} conDatos={await mesesConDatos(s.barberia.id, zona)}
         descargas={<BotonCajon className="chipf" texto={<><Icono n="descargar" />Descargas</>} titulo="Descargas">{descargas}</BotonCajon>} />
-      {vista === "semana" ? <Semana se={s} lunes={lunes} hoy={hoy} pagina={Number(q.p) || 1} />
+      {vista === "semana" ? <Semana se={s} lunes={lunes} hoy={hoy} pagina={Number(q.p) || 1} inicio={q.ficha && /^[0-9a-f-]{36}$/.test(q.ficha) ? { id: q.ficha } : q.equipo ? { id: null } : null} />
         : vista === "mes" ? <Mes barberiaId={s.barberia.id} mes={mes} hoy={hoy} zona={zona} semana={Number(q.semana) || undefined} />
         : vista === "anio" ? <Anio barberiaId={s.barberia.id} anio={anio} zona={zona} />
         : <Barberos barberiaId={s.barberia.id} anio={anio} zona={zona} />}
