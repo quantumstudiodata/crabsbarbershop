@@ -63,7 +63,7 @@ export function FilaPersona({ p }: { p: DetallePersona }) {
 }
 
 /** La ventana de Equipo en Finanzas: la lista del equipo y la ficha de cada quien, sin salir de la página. */
-const VentanaCtx = createContext<{ abrir: (id: string | null) => void }>({ abrir: () => {} });
+export const VentanaCtx = createContext<{ abrir: (id: string | null) => void }>({ abrir: () => {} });
 
 export function VentanaEquipo({ inicio, children }: { inicio: { id: string | null } | null; children: React.ReactNode }) {
   const [estado, setEstado] = useState<{ id: string | null; desdeLista: boolean } | null>(null);
@@ -93,7 +93,7 @@ export function VentanaEquipo({ inicio, children }: { inicio: { id: string | nul
         titulo={estado?.id && estado.desdeLista
           ? <button type="button" className="fe-atras" onClick={() => abrir(null)}><Icono n="izquierda" />Tu equipo</button>
           : estado?.id ? "Ficha" : "Tu equipo"}>
-        <VentanaCtx.Provider value={{ abrir: (id) => abrir(id, estado?.id === null) }}>
+        <VentanaCtx.Provider value={{ abrir: (id) => abrir(id, estado?.id === null || (!!estado && estado.id === id && estado.desdeLista)) }}>
           {cargando || !nodo ? <div className="fe-cargando" aria-busy="true"><i /><i /><i /></div> : nodo}
         </VentanaCtx.Provider>
       </Modal>
@@ -112,3 +112,4 @@ function VerFicha({ id, cerrar }: { id: string; cerrar: () => void }) {
   const { abrir } = useContext(VentanaCtx);
   return <button type="button" className="bt sec fs-det-b" onClick={() => { cerrar(); abrir(id); }}>Ver su ficha<Icono n="derecha" /></button>;
 }
+

@@ -27,7 +27,7 @@ export default async function Ficha({ params, searchParams }: { params: Promise<
   const pagar = enCurso && enCurso.fila.puedePagar && !auto ? <RegistrarPago filas={[enCurso.fila]} regreso={`/equipo/${u.id}${q}`} texto={renta ? "Registrar cobro" : "Registrar pago"} clase="eq2-pri eqa-bt" />
     : entrega ? <EntregarPendientes personas={[{ id: u.id, nombre: u.nombre, avatar: u.avatar, partes: entrega.partes }]} cajaAbierta={entrega.cajaAbierta} efectivo={entrega.efectivo} negocio={entrega.negocio} clase="eq2-pri eqa-bt" /> : null;
   const info = <dl className="fa-dl">{d.info.map(([k, v]) => <Fragment key={k}><dt>{k}</dt><dd>{v}</dd></Fragment>)}</dl>;
-  const pagosRecientes = d.pagos;
+  const pagosRecientes = d.pagos.slice(0, 4);
 
   return (
     <div className="eq2 fa">

@@ -8,6 +8,7 @@ import { finanzasSemana } from "@/lib/finanzasSemana";
 import { formatoDinero } from "@/lib/money";
 import { EntregarPendientes, RegistrarPago } from "../equipo/Pago";
 import { pendientesEquipo } from "./pendientes";
+import { AnularEnFicha } from "./AnularEnFicha";
 import { AbrirFicha, ElegirSemana, FilaPersona, VentanaEquipo, type DetallePersona } from "./SemanaCliente";
 
 const $ = (c: number) => formatoDinero(c);
@@ -21,6 +22,9 @@ const corto = (n: string) => n.split(" ")[0];
  * Finanzas de una semana: lo que te quedó con lo que entró y salió, lo pendiente con el equipo (y la renta por cobrar),
  * lo más destacado, los servicios y el historial de comisiones día por día, por páginas.
  */
+/** Lo que solo aparece dentro de la ventana de Equipo (llega por una acción del servidor) tiene que estar en esta página para que el navegador lo tenga. */
+export const usadosEnVentana = [AnularEnFicha];
+
 export async function Semana({ se, lunes, hoy, pagina, inicio = null }: { se: Awaited<ReturnType<typeof requerirSesion>>; lunes: string; hoy: string; pagina: number; inicio?: { id: string | null } | null }) {
   const zona = se.barberia.zonaHoraria;
   const [f, pe] = await Promise.all([finanzasSemana(se.barberia.id, lunes, zona, hoy), pendientesEquipo(se, hoy)]);

@@ -11,6 +11,7 @@ import { cuentasEnCurso, mesElegido, personasEquipo, type sesionEquipo } from ".
 import { fichaDatos } from "../equipo/ficha";
 import { EntregarPendientes, RegistrarPago } from "../equipo/Pago";
 import { AbrirFicha } from "./SemanaCliente";
+import { AnularEnFicha } from "./AnularEnFicha";
 
 type Se = Awaited<ReturnType<typeof sesionEquipo>>;
 const $ = formatoDinero;
@@ -59,8 +60,7 @@ export async function ListaEquipo({ se }: { se: Se }) {
         </details>
       )}
       <div className="fe-links">
-        <Link href="/equipo/pagos">{auto ? "Comisiones liquidadas" : "Pagos registrados"}<Icono n="derecha" /></Link>
-        <Link href="/equipo/resenas">Reseñas<Icono n="derecha" /></Link>
+        <Link href="/equipo/resenas">Reseñas del equipo<Icono n="derecha" /></Link>
       </div>
     </div>
   );
@@ -73,6 +73,7 @@ export async function FichaCorta({ se, id }: { se: Se; id: string }) {
   if (!d) return <p className="fe-nota">No se encontró a esta persona.</p>;
   const { u, r, cuenta, res, renta, auto, enCurso, debe, cuando, desglose, entrega, delMes } = d;
   const regreso = `/libreta?ficha=${u.id}`;
+  const puedeAnular = se.puede("equipo.pagar");
   const pagar = enCurso && enCurso.fila.puedePagar && !auto ? <RegistrarPago filas={[enCurso.fila]} regreso={regreso} texto={renta ? "Registrar cobro" : "Registrar pago"} clase="fs-bt" />
     : entrega ? <EntregarPendientes personas={[{ id: u.id, nombre: u.nombre, avatar: u.avatar, partes: entrega.partes }]} cajaAbierta={entrega.cajaAbierta} efectivo={entrega.efectivo} negocio={entrega.negocio} texto="Pagar" clase="fs-bt" /> : null;
   return (
@@ -106,12 +107,17 @@ export async function FichaCorta({ se, id }: { se: Se; id: string }) {
         </details>
       )}
       <details className="fe-sec">
-        <summary><span>{auto ? "Comisiones liquidadas" : "Pagos"}</span><small>{d.pagos.length ? "últimos" : "ninguno"}</small><Icono n="abajo" /></summary>
-        <div className="fe-tabla">
-          {d.pagos.map((x) => <div key={x.id}><span>{x.fecha}{x.renta ? ", renta" : ""}</span><small /><span className="num">{$(x.monto)}</span></div>)}
+        <summary><span>{auto ? "Comisiones liquidadas" : "Pagos"}</span><small>{d.pagos.length ? `últimos ${d.pagos.length}` : "ninguno"}</small><Icono n="abajo" /></summary>
+        <div className="fe-tabla pagos">
+          {d.pagos.map((x) => (
+            <div key={x.id} className={x.anulado ? "anulado" : ""}>
+              <span>{x.fecha}{x.renta ? ", renta" : ""}{x.anulado ? ", anulado" : ""}</span>
+              <span className="num">{$(x.monto)}</span>
+              {puedeAnular && !x.anulado && x.monto > 0 ? <AnularEnFicha id={x.id} persona={u.id} texto={`${x.renta ? `Cobro de renta a ${u.nombre}` : `Pago a ${u.nombre}`} por ${$(x.monto)}, ${x.fecha.toLowerCase()}`} /> : <span />}
+            </div>
+          ))}
           {!d.pagos.length && <p className="fe-nota">Cada {auto ? "comisión liquidada" : "pago"} aparecerá aquí con su fecha y monto.</p>}
         </div>
-        {d.pagos.length > 0 && <Link className="fe-mas" href={`/equipo/pagos?persona=${u.id}`}>Ver todos<Icono n="derecha" /></Link>}
       </details>
       <details className="fe-sec">
         <summary><span>Horario y forma de pago</span><small /><Icono n="abajo" /></summary>

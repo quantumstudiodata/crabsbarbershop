@@ -54,9 +54,9 @@ export async function fichaDatos(se: Se, id: string, m: Mes) {
   const per = cal ? periodoDePago(cal, m.hoy) : null;
   const [res] = await db.select({ n: sql<number>`count(*)::int`, prom: sql<number>`coalesce(avg(${schema.resenas.calificacion}), 0)::float` })
     .from(schema.resenas).where(and(eq(schema.resenas.barberiaId, se.barberia.id), eq(schema.resenas.barberoId, u.id)));
-  const pagosRecientes = await db.select({ id: schema.pagosComision.id, tipo: schema.pagosComision.tipo, monto: schema.pagosComision.monto, creadoEn: schema.pagosComision.creadoEn })
+  const pagosRecientes = await db.select({ id: schema.pagosComision.id, tipo: schema.pagosComision.tipo, monto: schema.pagosComision.monto, nota: schema.pagosComision.nota, creadoEn: schema.pagosComision.creadoEn })
     .from(schema.pagosComision).where(and(eq(schema.pagosComision.barberiaId, se.barberia.id), eq(schema.pagosComision.barberoId, u.id)))
-    .orderBy(desc(schema.pagosComision.creadoEn)).limit(4);
+    .orderBy(desc(schema.pagosComision.creadoEn)).limit(10);
   const puedePagar = se.puede("equipo.pagar");
   const [enCurso] = u.activo ? await cuentasEnCurso(se.barberia.id, zona, [{ id: u.id, nombre: u.nombre, avatar: u.avatar }], puedePagar) : [];
   const renta = regla?.tipo === "renta";
@@ -100,6 +100,6 @@ export async function fichaDatos(se: Se, id: string, m: Mes) {
   return {
     u, puesto: NOMBRE_ROL[u.rol as Rol] ?? "", r, cuenta, res, renta, auto, puedePagar, enCurso, debe, cuando, desglose, entrega,
     forma: [cuenta.forma, sePaga].filter(Boolean).join(", "), delMes, enMes, sinActividad, info,
-    pagos: pagosRecientes.map((x) => ({ id: x.id, renta: x.tipo === "renta", monto: x.monto, fecha: fechaLarga(fechaLocal(x.creadoEn, zona)) })),
+    pagos: pagosRecientes.map((x) => ({ id: x.id, renta: x.tipo === "renta", monto: x.monto, fecha: fechaLarga(fechaLocal(x.creadoEn, zona)), anulado: /\(anulado: /.test(x.nota ?? "") })),
   };
 }

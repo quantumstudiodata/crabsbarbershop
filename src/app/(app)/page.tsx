@@ -108,7 +108,7 @@ async function accionesDe(s: Sesion, turno: Turno | null | undefined, hoy: strin
     { k: "egreso", href: "/analitica/finanzas?egreso=1", texto: "Registrar un egreso", corto: "Egreso", icono: "archivo", ok: s.puede("gastos.registrar") },
     { k: "pago", href: "/equipo?pagar=1", texto: "Registrar pago o comisión", corto: "Pago al equipo", icono: "efectivo", ok: s.puede("equipo.pagar") && !s.barberia.pagosEquipoAuto },
     { k: "ventas", href: "/analitica/finanzas?tipo=ventas", texto: barbero ? "Ver mis ventas" : "Ver ventas", corto: barbero ? "Mis ventas" : "Ventas", icono: "lista", ok: true },
-    { k: "historial", href: "/equipo/pagos", texto: s.barberia.pagosEquipoAuto ? "Ver historial de comisiones" : "Ver historial de pagos", corto: s.barberia.pagosEquipoAuto ? "Comisiones" : "Historial de pagos", icono: "historial", ok: s.puede("equipo.pagar") || s.puede("equipo.autorizar") },
+    { k: "historial", href: s.puede("reportes.exportar") ? "/libreta#historial" : "/equipo/pagos", texto: s.barberia.pagosEquipoAuto ? "Ver historial de comisiones" : "Ver historial de pagos", corto: s.barberia.pagosEquipoAuto ? "Comisiones" : "Historial de pagos", icono: "historial", ok: s.puede("equipo.pagar") || s.puede("equipo.autorizar") },
     { k: "correccion", href: "/analitica/finanzas?tipo=cortes", texto: "Corregir un corte de caja", corto: "Corregir corte", icono: "editar", ok: s.puede("caja.corregir") && s.puede("cortes.ver") },
     { k: "resenas", href: "/clientes/resenas", texto: "Ver reseñas", corto: "Reseñas", icono: "estrella", ok: s.barberia.usaCitas || s.puede("resenas.responder") },
   ];

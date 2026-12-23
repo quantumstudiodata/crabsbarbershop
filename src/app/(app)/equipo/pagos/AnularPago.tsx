@@ -7,7 +7,7 @@ import { Modal } from "@/components/ui";
 import { anularPagoEquipo } from "../../analitica/equipo/actions";
 
 /** Anular un pago o cobro de renta del historial, con su motivo. */
-export function AnularPago({ id, texto }: { id: string; texto: string }) {
+export function AnularPago({ id, texto, alTerminar }: { id: string; texto: string; alTerminar?: () => void }) {
   const router = useRouter();
   const [abierto, setAbierto] = useState(false);
   const [motivo, setMotivo] = useState("");
@@ -21,7 +21,7 @@ export function AnularPago({ id, texto }: { id: string; texto: string }) {
           <p className="muted" style={{ margin: 0 }}>{texto}. Queda en el historial en cero y el monto vuelve a contar como pendiente.</p>
           <label className="campo"><span>Motivo</span><input className="input" value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="Ejemplo: se registró dos veces o con otro monto" /></label>
           {error && <p className="aviso error">{error}</p>}
-          <div className="acciones"><button type="button" className="bt peligro" disabled={pend || !motivo.trim()} onClick={() => iniciar(async () => { const r = await anularPagoEquipo(id, motivo); if (r.error) setError(r.error); else { setAbierto(false); router.refresh(); } })}>{pend ? "Anulando…" : "Sí, anular"}</button></div>
+          <div className="acciones"><button type="button" className="bt peligro" disabled={pend || !motivo.trim()} onClick={() => iniciar(async () => { const r = await anularPagoEquipo(id, motivo); if (r.error) setError(r.error); else { setAbierto(false); router.refresh(); alTerminar?.(); } })}>{pend ? "Anulando…" : "Sí, anular"}</button></div>
         </div>
       </Modal>
     </>
