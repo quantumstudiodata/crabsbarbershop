@@ -261,3 +261,52 @@ export function MenuSemana({ lunes, hoy, elegir }: { lunes: string; hoy: string;
     </div>
   );
 }
+
+/** El mes como título de una tarjeta (con su etiqueta arriba), que abre la cuadrícula de meses. Mismo estilo que MenuSemana. */
+export function MenuMesTitulo({ mes, hoy, elegir, conDatos }: { mes: string; hoy: string; elegir: (ym: string) => void; conDatos?: string[] }) {
+  const { abierto, setAbierto, caja } = useVentana();
+  const [anio, setAnio] = useState(Number(mes.slice(0, 4)));
+  const tope = hoy.slice(0, 7);
+  return (
+    <div style={{ position: "relative" }} ref={caja}>
+      <button type="button" className="fs-sel" aria-expanded={abierto} onClick={() => { setAnio(Number(mes.slice(0, 4))); setAbierto((x) => !x); }}>
+        <small>Mes</small><b style={{ textTransform: "capitalize" }}>{mesTexto(mes)}<Icono n="abajo" className={`ic flecha-bp ${abierto ? "girada" : ""}`} /></b>
+      </button>
+      {abierto && (
+        <Flotante ancla={caja} className="calendario fs-menu" label="Elegir mes">
+          <div className="entre">
+            <button type="button" className="icb" onClick={() => setAnio(anio - 1)} aria-label="Año anterior"><Icono n="izquierda" /></button>
+            <b>{anio}</b>
+            <button type="button" className="icb" onClick={() => setAnio(anio + 1)} aria-label="Año siguiente" disabled={anio + 1 > Number(hoy.slice(0, 4))}><Icono n="derecha" /></button>
+          </div>
+          <div className="rejilla-m">
+            {MESES.map((t, i) => {
+              const k = aMes(anio, i), vacio = !!conDatos && !conDatos.includes(k) && k !== tope;
+              return <button type="button" key={k} className={`${k === mes ? "ext" : k === tope ? "hoy" : ""} ${vacio ? "vacio" : ""}`} disabled={k > tope || vacio} title={vacio ? "Sin información" : undefined} onClick={() => { elegir(k); setAbierto(false); }}>{t.slice(0, 3)}</button>;
+            })}
+          </div>
+        </Flotante>
+      )}
+    </div>
+  );
+}
+
+/** El año como título de una tarjeta, que abre la lista de años. */
+export function MenuAnioTitulo({ anio, hoy, etiqueta, elegir, desde = 2023 }: { anio: string; hoy: string; etiqueta: string; elegir: (y: string) => void; desde?: number }) {
+  const { abierto, setAbierto, caja } = useVentana();
+  const ultimo = Number(hoy.slice(0, 4));
+  return (
+    <div style={{ position: "relative" }} ref={caja}>
+      <button type="button" className="fs-sel" aria-expanded={abierto} onClick={() => setAbierto((x) => !x)}>
+        <small>{etiqueta}</small><b>{anio}<Icono n="abajo" className={`ic flecha-bp ${abierto ? "girada" : ""}`} /></b>
+      </button>
+      {abierto && (
+        <Flotante ancla={caja} className="calendario fs-menu" label="Elegir año">
+          <div className="fs-menu-l">
+            {Array.from({ length: Math.max(1, ultimo - desde + 1) }, (_, i) => String(ultimo - i)).map((y) => <button type="button" key={y} className={y === anio ? "ext" : ""} onClick={() => { elegir(y); setAbierto(false); }}>{y}</button>)}
+          </div>
+        </Flotante>
+      )}
+    </div>
+  );
+}

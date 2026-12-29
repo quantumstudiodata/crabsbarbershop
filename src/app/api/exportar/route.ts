@@ -77,7 +77,7 @@ async function libro(hojas: [string, Filas][]): Promise<ArrayBuffer> {
     enc.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF13171C" } };
     ws.columns.forEach((c, i) => {
       const largo = Math.max(...filas.map((f) => String(f[i] ?? "").length), 8);
-      c.width = Math.min(largo + 2, 48);
+      c.width = Math.min(largo + 2, nombre === "Qué trae este archivo" ? 110 : 48);
       const esDinero = filas.slice(1).some((f) => typeof f[i] === "string" && /^-?\d+\.\d{2}$/.test(f[i] as string));
       if (esDinero) c.numFmt = '"$"#,##0.00';
     });
@@ -85,17 +85,21 @@ async function libro(hojas: [string, Filas][]): Promise<ArrayBuffer> {
   return (await wb.xlsx.writeBuffer()) as ArrayBuffer;
 }
 
-async function equipo(bId: string, desde: string, hasta: string, zona: string): Promise<Filas> {
+/** `verDejo`: lo que cada quien le dejó al negocio (lo que cobró menos su comisión), solo para quien ve la ganancia. */
+async function equipo(bId: string, desde: string, hasta: string, zona: string, verDejo: boolean): Promise<Filas> {
   const [gente, reglas, { ventas }, pagos] = await Promise.all([
     equipoQueAtiende(bId), reglasDe(bId), ventasEntre(bId, desde, hasta, { zona }),
     db.select().from(schema.pagosComision).where(and(eq(schema.pagosComision.barberiaId, bId), gte(schema.pagosComision.semana, lunesDe(desde)), lte(schema.pagosComision.semana, hasta))),
   ]);
   const pagadas = ventas.filter((v) => v.estado === "pagada");
-  const filas: Filas = [["Persona", "Cómo se le paga", "Servicios", "Ventas generadas", "Comisión generada", "Propinas", "Pagos del negocio", "Renta pagada"]];
+  const filas: Filas = [["Persona", "Cómo se le paga", "Servicios", "Ventas generadas", "Comisión generada", ...(verDejo ? ["Le dejó al negocio"] : []), "Propinas", "Pagos del negocio", "Renta pagada"]];
   for (const p of gente) {
     const cs = pagadas.flatMap((v) => v.conceptos.filter((c) => c.barberoId === p.id));
     const regla = copiaRegla(elegirRegla(reglas, p.id, null, new Date()));
-    filas.push([p.nombre, describirRegla(regla, formatoDinero), cs.length, pesos(cs.reduce((a, c) => a + c.precioCobrado, 0)), pesos(cs.reduce((a, c) => a + c.comision, 0)),
+    const cobrado = cs.reduce((a, c) => a + c.precioCobrado, 0), comision = cs.reduce((a, c) => a + c.comision, 0);
+    // De quien gana sueldo queda todo lo que cobró (su sueldo va en pagos); quien renta silla deja su renta.
+    const dejo = regla?.tipo === "renta" ? 0 : regla?.tipo === "sueldo" || regla?.tipo === "mixto" ? cobrado : cobrado - comision;
+    filas.push([p.nombre, describirRegla(regla, formatoDinero), cs.length, pesos(cobrado), pesos(comision), ...(verDejo ? [pesos(dejo)] : []),
       pesos(pagadas.flatMap((v) => v.propinas).filter((x) => x.barberoId === p.id).reduce((a, x) => a + x.monto, 0)),
       pesos(pagos.filter((x) => x.barberoId === p.id && x.tipo === "pago").reduce((a, x) => a + x.monto, 0)),
       pesos(pagos.filter((x) => x.barberoId === p.id && x.tipo === "renta").reduce((a, x) => a + x.monto, 0))]);
@@ -104,7 +108,7 @@ async function equipo(bId: string, desde: string, hasta: string, zona: string): 
 }
 
 /**
- * Lo de la dueña: lo que quedó pendiente de depositar en cada corte y cada depósito (con los cortes que cubrió),
+ * Lo del negocio: lo que quedó pendiente de depositar en cada corte y cada depósito (con los cortes que cubrió),
  * y al final lo que sigue pendiente hoy. Los depósitos anulados salen marcados y no cuentan.
  */
 async function loDuena(bId: string, desde: string, hasta: string, zona: string): Promise<Filas> {
@@ -141,6 +145,18 @@ async function loDuena(bId: string, desde: string, hasta: string, zona: string):
   return [["Fecha", "Hora", "Movimiento", "Corte", "Quedó pendiente", "Depositado o saldado", "Detalle"], ...renglones.map((r) => r.fila), [], ["", "", "Pendiente de depositar hoy", "", pesos(c.saldo), "", ""]];
 }
 
+/** La primera hoja de "Todo en un archivo": qué hay en cada una de las demás. */
+function indice(negocio: string, desde: string, hasta: string, verDejo: boolean): Filas {
+  return [["Hoja", "Qué trae"],
+    ["Ventas", "Cada servicio cobrado: quién lo hizo, cuánto pagó el cliente, su comisión y cómo se pagó."],
+    ["Gastos", "Los egresos del negocio. No incluye los pagos al equipo, que van en su propia hoja."],
+    ["Cortes de caja", "Cada corte: con cuánto abrió la caja, cuánto debía haber, cuánto se contó y la diferencia."],
+    ["Equipo", `Por persona: lo que vendió, su comisión${verDejo ? ", lo que le dejó al negocio (lo que cobró menos su comisión)" : ""} y sus propinas.`],
+    ["Pagos al equipo", "Lo que se le pagó a cada quien y las rentas de silla."],
+    ["Lo del negocio", "Lo que quedó pendiente de depositar en cada corte y los depósitos."],
+    [], [`${negocio}, ${desde === "2000-01-01" ? "todo el historial" : `del ${desde} al ${hasta}`}`]];
+}
+
 export async function GET(req: Request) {
   const s = await obtenerSesion();
   if (!s || s.usuario.debeCambiar) return new Response("Inicia sesión.", { status: 401 });
@@ -158,11 +174,12 @@ export async function GET(req: Request) {
   const f = { persona: /^[0-9a-f-]{36}$/.test(u.searchParams.get("persona") ?? "") ? u.searchParams.get("persona")! : "", buscar: (u.searchParams.get("q") ?? "").trim().slice(0, 60) };
   const bId = s.barberia.id;
 
+  const verDejo = s.puede("reportes.ganancia");
   const hojas: Record<string, () => Promise<[string, Filas]>> = {
     ventas: async () => ["Ventas", await ventas(bId, desde, hasta, zona, f)],
     gastos: async () => ["Gastos", await gastos(bId, desde, hasta)],
     cortes: async () => ["Cortes de caja", await cortes(bId, desde, hasta, zona, f)],
-    equipo: async () => ["Equipo", await equipo(bId, desde, hasta, zona)],
+    equipo: async () => ["Equipo", await equipo(bId, desde, hasta, zona, verDejo)],
     pagos: async () => ["Pagos al equipo", await pagosEquipo(bId, desde, hasta)],
     duena: async () => ["Lo del negocio", await loDuena(bId, desde, hasta, zona)],
   };
@@ -177,6 +194,7 @@ export async function GET(req: Request) {
       headers: { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": `attachment; filename="${base}.csv"`, "Cache-Control": "no-store" },
     });
   }
+  if (tipo === "todo") datos.unshift(["Qué trae este archivo", indice(s.barberia.nombre, desde, hasta, verDejo)]);
   return new Response(await libro(datos), {
     headers: {
       "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",

@@ -33,6 +33,7 @@ export const PERMISOS = {
   "configuracion.metas": "Editar metas de ventas",
   "configuracion.egresos": "Editar egresos y finanzas",
   "reportes.ver": "Ver reportes",
+  "reportes.ganancia": "Ver la ganancia del negocio",
   "reportes.exportar": "Descargar reportes",
   "ideas.decidir": "Gestionar ideas",
   "citas.ver": "Consultar citas",
@@ -59,8 +60,9 @@ export const DETALLE_PERMISO: Partial<Record<keyof typeof PERMISOS, string>> = {
   "equipo.autorizar": "Descontar un faltante del pago, con el acuerdo por escrito de la persona",
   "ventas.ver_todas": "Las ventas de cada quien y el rendimiento del equipo. Sin esto, cada quien ve solo lo suyo",
   "citas.horarios": "Horarios, descansos y bloqueos de cada persona, desde Ajustes",
-  "reportes.ver": "Resumen, ganancia y cómo va el mes. Lo de egresos y del equipo sale solo con esos permisos",
-  "reportes.exportar": "Bajar ventas y movimientos en Excel",
+  "reportes.ver": "El Resumen: lo vendido y cómo va el mes. Lo de egresos y del equipo sale solo con esos permisos",
+  "reportes.ganancia": "Lo que le queda al negocio: el resultado del Resumen, la ganancia de Movimientos, y el mes, el año y los reportes de Finanzas",
+  "reportes.exportar": "Entrar a Finanzas (comisiones y pagos del equipo) y bajar ventas y movimientos en Excel",
   "configuracion.ver": "Consultar cómo está configurado el negocio, sin cambiar nada",
   "caja.ver": "Ver si la caja está abierta, desde qué hora y quién la abrió",
   "caja.abrir": "Contar el efectivo con el que empieza el día",
@@ -111,6 +113,8 @@ export const PAQUETES: Partial<Record<Permiso, Permiso[]>> = {
 /** Lo que se hace desde Movimientos: sin Ver listado de movimientos no se puede. */
 export const REQUIERE: Partial<Record<Permiso, Permiso>> = {
   "gastos.registrar": "caja.movimientos", "gastos.cancelar": "caja.movimientos", "caja.corregir": "caja.movimientos",
+  // La ganancia se ve dentro de los reportes.
+  "reportes.ganancia": "reportes.ver",
 };
 
 /** Solo la Titular: personas y permisos, ideas, los descuentos mayores al límite y la configuración de cada apartado. */
@@ -133,13 +137,13 @@ export const PERMISOS_POR_ROL: Record<Rol, Permiso[]> = {
   contador: [
     "caja.movimientos", "ventas.cancelar", "ventas.modificar", "servicios.editar",
     "gastos.ver", "gastos.registrar", "gastos.cancelar", "caja.corregir", "equipo.autorizar",
-    "ventas.ver_todas", "citas.horarios", "reportes.ver", "reportes.exportar", "equipo.pagar",
+    "ventas.ver_todas", "citas.horarios", "reportes.ver", "reportes.ganancia", "reportes.exportar", "equipo.pagar",
   ],
   // Atiende y cobra. Registra egresos y movimientos de caja, pero no ve las finanzas (Resumen, ganancia) ni las ventas de los demás.
   barbera: ATIENDE.filter((p) => p !== "reportes.ver" && p !== "ventas.ver_todas"),
   // Recibe a los clientes y cobra por todos: ve las ventas de todos, pero tampoco las finanzas.
   recepcion: ATIENDE.filter((p) => p !== "reportes.ver"),
-  // Atiende y supervisa el día.
+  // Atiende y supervisa el día. Ve lo vendido y lo del equipo, pero no la ganancia del negocio.
   encargada: [
     "atencion.cobro", "atencion.agenda",
     "caja.movimientos", "ventas.cancelar", "ventas.modificar", "servicios.editar",
@@ -180,7 +184,7 @@ export const GRUPOS_PERMISOS: { titulo: string; nota: string; permisos: Permiso[
   { titulo: "Atención al cliente", nota: "Cobrar, la caja del día y la agenda.", permisos: ["atencion.cobro", "atencion.agenda"] },
   { titulo: "Ventas", nota: "Movimientos y lo que se puede hacer con una venta ya cobrada.", permisos: ["caja.movimientos", "ventas.cancelar", "ventas.modificar", "servicios.editar"] },
   { titulo: "Dinero", nota: "Egresos, correcciones y faltantes.", permisos: ["gastos.ver", "gastos.registrar", "gastos.cancelar", "caja.corregir", "equipo.autorizar"] },
-  { titulo: "Equipo y administración", nota: "Ver más allá de lo propio y organizar al equipo.", permisos: ["ventas.ver_todas", "citas.horarios", "reportes.ver", "reportes.exportar", "equipo.pagar"] },
+  { titulo: "Equipo y administración", nota: "Ver más allá de lo propio y organizar al equipo.", permisos: ["ventas.ver_todas", "citas.horarios", "reportes.ver", "reportes.ganancia", "reportes.exportar", "equipo.pagar"] },
 ];
 /** Los permisos que se pueden dar o quitar por persona o por puesto. */
 export const ASIGNABLES: Permiso[] = GRUPOS_PERMISOS.flatMap((g) => g.permisos);

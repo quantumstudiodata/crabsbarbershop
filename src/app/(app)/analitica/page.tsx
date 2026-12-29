@@ -10,6 +10,7 @@ import { Icono } from "@/components/Icono";
 import { requerirSesion } from "@/lib/auth";
 import { equipoConVentas, metasDelMes, resumenPeriodo, turnosCerrados, ventasEntre } from "@/lib/datos";
 import { cuentaDe } from "@/lib/equipo";
+import { gananciaEntre } from "@/lib/ganancia";
 import { db, schema as t } from "@/lib/db";
 import { diasEntre, fechaCorta, fechaLocal, inicioDeMes, sumarDias } from "@/lib/fechas";
 import { cambio, formatoDinero, porcentaje } from "@/lib/money";
@@ -29,6 +30,7 @@ function Ir({ href, titulo }: { href: string; titulo: string }) {
 
 export default async function Resumen({ searchParams }: { searchParams: Promise<ConsultaPeriodo> }) {
   const s = await requerirSesion();
+  const verGanancia = s.puede("reportes.ganancia");
   await registrarGastosAutomaticos(s.barberia.id);
   await liquidarAutomaticos(s.barberia.id);
   await asentarCitasPagadas(s.barberia.id);
@@ -43,24 +45,19 @@ export default async function Resumen({ searchParams }: { searchParams: Promise<
   const tramo = diasEntre(p.desde, p.hasta > hoy ? hoy : p.hasta) + 1;
   const prevDesde = p.tipo === "mes" ? inicioDeMes(sumarDias(p.desde, -1)) : sumarDias(p.desde, -largo);
   const enRango = (col: unknown) => sql`(${col} at time zone ${zona})::date between ${p.desde}::date and ${p.hasta}::date`;
-  const [r, prev, prevCompleto, equipo, pagos, gastos, cortes, cats, cal] = await Promise.all([
+  const [r, prev, prevCompleto, equipo, g, cortes, cats, cal] = await Promise.all([
     resumenPeriodo(bId, p.desde, p.hasta, zona),
     resumenPeriodo(bId, prevDesde, sumarDias(prevDesde, tramo - 1), zona),
     resumenPeriodo(bId, prevDesde, sumarDias(prevDesde, largo - 1), zona),
     equipoConVentas(bId),
-    db.select({ id: t.pagosComision.barberoId, tipo: t.pagosComision.tipo, monto: sql<number>`sum(${t.pagosComision.monto})::int` })
-      .from(t.pagosComision).where(and(eq(t.pagosComision.barberiaId, bId), enRango(t.pagosComision.creadoEn))).groupBy(t.pagosComision.barberoId, t.pagosComision.tipo),
-    db.select({ monto: sql<number>`coalesce(sum(${t.gastos.monto}), 0)::int` }).from(t.gastos)
-      .where(and(eq(t.gastos.barberiaId, bId), gte(t.gastos.fecha, p.desde), lte(t.gastos.fecha, p.hasta), isNull(t.gastos.canceladoEn))),
+    // Lo que le quedó al negocio: la misma cuenta que Movimientos y Finanzas, solo para quien puede verla.
+    gananciaEntre(bId, p.desde, p.hasta, zona),
     turnosCerrados(bId, 1000, { desde: p.desde, hasta: p.hasta }),
     db.select({ categoria: t.gastos.categoria, monto: sql<number>`sum(${t.gastos.monto})::int` }).from(t.gastos)
       .where(and(eq(t.gastos.barberiaId, bId), gte(t.gastos.fecha, p.desde), lte(t.gastos.fecha, p.hasta), isNull(t.gastos.canceladoEn))).groupBy(t.gastos.categoria),
     db.select({ id: t.resenas.barberoId, n: sql<number>`count(*)::int`, prom: sql<number>`avg(${t.resenas.calificacion})::float` }).from(t.resenas)
       .where(and(eq(t.resenas.barberiaId, bId), enRango(t.resenas.creadoEn))).groupBy(t.resenas.barberoId),
   ]);
-  const pagadoEquipo = pagos.filter((x) => x.tipo === "pago").reduce((a, x) => a + x.monto, 0);
-  const rentas = pagos.filter((x) => x.tipo === "renta").reduce((a, x) => a + x.monto, 0);
-  const egresos = gastos[0]?.monto ?? 0;
   // La diferencia que dice hoy cada corte, con lo corregido después de cerrar.
   const conDif = cortes.filter((c) => c.difFinal !== 0).map((c) => ({ ...c, diferencia: c.difFinal }));
   const v = cambio(r.netas, prev.netas);
@@ -78,23 +75,19 @@ export default async function Resumen({ searchParams }: { searchParams: Promise<
   const nombrePrev = p.tipo === "mes" ? new Date(`${prevDesde}T12:00:00Z`).toLocaleDateString("es-MX", { month: "long", timeZone: "UTC" }).replace(/^./, (x) => x.toUpperCase()) : "Periodo anterior";
   const hastaV = p.hasta > hoy ? hoy : p.hasta;
   const mejor = [...r.porDia.entries()].filter(([d]) => d >= p.desde && d <= hastaV).sort((a, b) => b[1] - a[1])[0];
-  const ingresos = r.netas + rentas;
   // Lo pendiente con la misma cuenta que Equipo: comisión y sueldo del periodo, menos pagos y faltantes autorizados.
   const { ventas: delPeriodo } = await ventasEntre(bId, p.desde, hastaV, { zona });
   const pagadasP = delPeriodo.filter((x) => x.estado === "pagada");
   const cuentas = await Promise.all(equipo.map(async (e) => ({ id: e.id, c: await cuentaDe(bId, e.id, p.desde, hastaV, pagadasP) })));
   const conPend = cuentas.filter((x) => x.c.regla && x.c.regla.tipo !== "renta" && x.c.saldo > 0);
   const pendEquipo = conPend.reduce((a, x) => a + x.c.saldo, 0);
-  // Con comisiones automáticas lo del equipo se resta solo conforme se genera: no queda nada "por pagar".
   const auto = s.barberia.pagosEquipoAuto;
-  const costoEquipo = auto ? pagadoEquipo + pendEquipo : pagadoEquipo;
-  const resultado = ingresos - egresos - costoEquipo;
   const nombreDe = (id: string) => (equipo.find((x) => x.id === id)?.nombre ?? r.porBarbero.find((x) => x.id === id)?.nombre ?? "").split(" ")[0];
   const topCats = [...cats].sort((a, b) => b.monto - a.monto).slice(0, 3).map((c) => c.categoria);
   const signo = (n: number) => (n < 0 ? `−${$(-n)}` : $(n));
   const lista = (xs: string[]) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} y ${xs[xs.length - 1]}`);
   const pendientes = [
-    ...(!auto && pendEquipo > 0 && s.puede("equipo.pagar") ? [{ titulo: "Pagos pendientes al equipo", detalle: `${lista(conPend.map((g) => nombreDe(g.id)))}, ${$(pendEquipo)}`, href: "/equipo" }] : []),
+    ...(!auto && pendEquipo > 0 && s.puede("equipo.pagar") ? [{ titulo: "Pagos pendientes al equipo", detalle: `${lista(conPend.map((x) => nombreDe(x.id)))}, ${$(pendEquipo)}`, href: "/equipo" }] : []),
     ...(conDif.length ? [{ titulo: conDif.length === 1 ? "Un corte con diferencia" : `${conDif.length} cortes con diferencia`, detalle: conDif.length === 1 ? `${(conDif[0].diferencia ?? 0) < 0 ? "Faltaron" : "Sobraron"} ${$(Math.abs(conDif[0].diferencia ?? 0))} el ${fechaCorta(conDif[0].fechaOperativa)}` : "Revisa qué pasó en cada uno", href: "/analitica/finanzas?tipo=cortes" }] : []),
   ];
   const totalVentas = Math.max(1, ...r.porBarbero.map((x) => x.monto));
@@ -130,7 +123,7 @@ export default async function Resumen({ searchParams }: { searchParams: Promise<
         )}
       </section>
 
-      <div className="rs-b">
+      <div className={`rs-b ${verGanancia ? "" : "una"}`}>
         <section className="glass rs-card subir d1" aria-label="Actividad de ventas">
           <div className="rs-cab"><b>Actividad de ventas</b><span className="fila" style={{ gap: 12 }}><span className="leyenda-mv"><span><i className="l-act" />{nombreP}</span><span><i className="l-prev" />{nombrePrev}</span></span>{s.puede("ventas.ver_todas") && <Ir href="/analitica/ventas" titulo="Ir a Ventas" />}</span></div>
           {largo > 1 && largo <= 62
@@ -143,24 +136,16 @@ export default async function Resumen({ searchParams }: { searchParams: Promise<
             {p.tipo === "mes" && <span>{nombrePrev} a esta fecha: <b>{$(prev.netas)}</b></span>}
           </div>
         </section>
-        <section className="glass rs-card subir d1" aria-label="Resultado financiero">
-          <div className="rs-cab"><b>Resultado financiero</b>{s.puede("reportes.ver") && <Ir href="/analitica/finanzas" titulo="Ir a Movimientos" />}</div>
-          <div className="rs-f"><span><span>Ingresos</span><small>Vendido {$(r.netas)}{rentas ? ` y rentas ${$(rentas)}` : ""}</small></span><b>{$(ingresos)}</b></div>
-          <div className="rs-f"><span><span>Egresos del negocio</span><small>{topCats.length ? lista(topCats) : "Sin egresos registrados"}</small></span><b>{egresos ? `−${$(egresos)}` : "$0"}</b></div>
-          {auto ? (
-            <>
-              <div className="rs-f"><span><span>Comisiones y sueldos del equipo</span><small>Se restan solos conforme se generan</small></span><b>{costoEquipo ? `−${$(costoEquipo)}` : "$0"}</b></div>
-              <div className="rs-f tot"><span>Resultado</span><b>{signo(resultado)}</b></div>
-            </>
-          ) : (
-            <>
-              <div className="rs-f"><span><span>Pagos al equipo realizados</span><small>Comisiones y sueldos ya pagados</small></span><b>{pagadoEquipo ? `−${$(pagadoEquipo)}` : "$0"}</b></div>
-              <div className="rs-f tot"><span>Resultado después de pagos realizados</span><b>{signo(resultado)}</b></div>
-              <div className="rs-f porpagar"><span><span>Pendiente de pagar al equipo</span><small>Comisiones y sueldos que aún no se pagan</small></span><b>{$(pendEquipo)}</b></div>
-              {pendEquipo > 0 && <small className="rs-nota">Si se pagan hoy, el resultado sería {signo(resultado - pendEquipo)}.</small>}
-            </>
-          )}
-        </section>
+        {verGanancia && (
+          <section className="glass rs-card subir d1" aria-label="Resultado financiero">
+            <div className="rs-cab"><b>Resultado financiero</b><Ir href="/analitica/finanzas" titulo="Ir a Movimientos" /></div>
+            <div className="rs-f"><span><span>Ingresos</span><small>Vendido {$(r.netas)}{g.rentas ? ` y rentas ${$(g.rentas)}` : ""}</small></span><b>{$(g.entro)}</b></div>
+            <div className="rs-f"><span><span>Egresos del negocio</span><small>{topCats.length ? lista(topCats) : "Sin egresos registrados"}</small></span><b>{g.egresos ? `−${$(g.egresos)}` : "$0"}</b></div>
+            <div className="rs-f"><span><span>Lo que le toca al equipo</span><small>De lo vendido en estas fechas, ya pagado o por pagar</small></span><b>{g.alEquipo ? `−${$(g.alEquipo)}` : "$0"}</b></div>
+            <div className="rs-f tot"><span>Le quedó al negocio</span><b>{signo(g.resultado)}</b></div>
+            {!auto && pendEquipo > 0 && <small className="rs-nota">De lo del equipo faltan por pagar {$(pendEquipo)}.</small>}
+          </section>
+        )}
       </div>
 
       <div className={`rs-c ${pendientes.length ? "" : "dos"}`}>
@@ -216,19 +201,18 @@ export default async function Resumen({ searchParams }: { searchParams: Promise<
             {s.puede("ventas.ver_todas") && <Link className="eq2-link" href="/analitica/finanzas?tipo=ventas">Ver ventas</Link>}
           </div>
         </details>
-        <details className="glass rs-acc">
-          <summary><span><b>Resultado financiero</b><small>{auto ? "Con las comisiones ya restadas" : "Después de pagos realizados"}</small></span><b>{signo(resultado)}</b><Icono n="abajo" /></summary>
-          <div className="rs-acc-c">
-            <div className="rs-f"><span><span>Ingresos</span><small>Vendido{rentas ? ` y rentas ${$(rentas)}` : ""}</small></span><b>{$(ingresos)}</b></div>
-            <div className="rs-f"><span><span>Egresos del negocio</span><small>{topCats.length ? lista(topCats) : "Sin egresos"}</small></span><b>{egresos ? `−${$(egresos)}` : "$0"}</b></div>
-            {auto ? <div className="rs-f"><span><span>Comisiones y sueldos del equipo</span></span><b>{costoEquipo ? `−${$(costoEquipo)}` : "$0"}</b></div> : <>
-              <div className="rs-f"><span><span>Pagos al equipo realizados</span></span><b>{pagadoEquipo ? `−${$(pagadoEquipo)}` : "$0"}</b></div>
-              <div className="rs-f porpagar"><span><span>Pendiente al equipo</span><small>{pendEquipo > 0 ? `Si se paga hoy: ${signo(resultado - pendEquipo)}` : "Nada pendiente"}</small></span><b>{$(pendEquipo)}</b></div>
-            </>}
-            {s.puede("reportes.ver") && <Link className="eq2-link" href="/analitica/finanzas">Ver finanzas</Link>}
-          </div>
-        </details>
-        <details className="glass rs-acc">
+        {verGanancia && (
+          <details className="glass rs-acc">
+            <summary><span><b>Resultado financiero</b><small>Lo que le quedó al negocio</small></span><b>{signo(g.resultado)}</b><Icono n="abajo" /></summary>
+            <div className="rs-acc-c">
+              <div className="rs-f"><span><span>Ingresos</span><small>Vendido{g.rentas ? ` y rentas ${$(g.rentas)}` : ""}</small></span><b>{$(g.entro)}</b></div>
+              <div className="rs-f"><span><span>Egresos del negocio</span><small>{topCats.length ? lista(topCats) : "Sin egresos"}</small></span><b>{g.egresos ? `−${$(g.egresos)}` : "$0"}</b></div>
+              <div className="rs-f"><span><span>Lo que le toca al equipo</span><small>{!auto && pendEquipo > 0 ? `Faltan por pagar ${$(pendEquipo)}` : "Ya pagado o por pagar"}</small></span><b>{g.alEquipo ? `−${$(g.alEquipo)}` : "$0"}</b></div>
+              <Link className="eq2-link" href="/analitica/finanzas">Ver movimientos</Link>
+            </div>
+          </details>
+        )}
+        <details className="glass rs-acc" open={!verGanancia}>
           <summary><span><b>Equipo</b><small>{r.porBarbero.length ? `${lista(r.porBarbero.map((b) => b.nombre.split(" ")[0]))}, ${r.porBarbero.reduce((a, b) => a + b.servicios, 0)} servicios` : "Sin servicios"}</small></span><b>{$(r.porBarbero.reduce((a, b) => a + b.monto, 0))}</b><Icono n="abajo" /></summary>
           <div className="rs-acc-c">
             {r.porBarbero.map((b) => { const c = calDe(b.id); return (

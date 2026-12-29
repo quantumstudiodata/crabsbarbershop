@@ -26,23 +26,23 @@ const PANTALLAS: [string, AyudaPantalla][] = [
     ["El cliente no llegó", "En Inicio o en la agenda marca No vino. Se le puede escribir por WhatsApp con su enlace para elegir otra hora."],
     ["¿Cómo comparto mi enlace de reservas?", "En Inicio, Compartir enlace. Los clientes eligen servicio, persona y hora; la cita aparece sola en tu agenda."],
   ] }],
-  ["/analitica", { nombre: "Reportes", guia: "analitica", intro: "Cómo va el negocio: lo que se vendió, lo que se gastó y lo que quedó en las fechas que elijas.", preguntas: [
-    ["¿Qué es la ganancia?", "Lo que le quedó al negocio: lo vendido menos los gastos y menos lo que le toca al equipo, aunque todavía no se le pague. No es el dinero que hay en la caja."],
+  ["/analitica", { nombre: "Reportes", guia: "analitica", intro: "Cómo va el negocio en las fechas que elijas: lo que se vendió, la meta y cómo va el equipo.", preguntas: [
+    ["¿Qué es el resultado financiero?", "Lo que le quedó al negocio: lo vendido menos los gastos y menos lo que le toca al equipo, aunque todavía no se le pague. No es el dinero que hay en la caja. Solo lo ve quien tiene el permiso Ver la ganancia del negocio."],
     ["¿Cómo veo otro mes?", "Usa el selector de fechas de arriba. Puedes elegir un día, una semana, un mes o un rango."],
-    ["¿Puedo descargar los datos?", "Sí, con el botón de descarga en Movimientos o en Datos. Sale en Excel, listo para el contador."],
+    ["¿Puedo descargar los datos?", "Sí, con el botón de descarga en Movimientos o en Descargas, dentro de Finanzas. Sale en Excel, listo para el contador."],
   ] }],
   ["/ajustes", { nombre: "Ajustes", guia: "ajustes", intro: "Aquí se configura el negocio: usuarios, servicios y precios, cobros, caja y citas.", preguntas: [
     ["¿Cómo agrego a alguien del equipo?", "En Usuarios, Agregar usuario. Escribe su nombre y elige su puesto; la app arma su usuario y una contraseña temporal que dura 30 minutos."],
     ["Alguien olvidó su contraseña", "Abre a la persona en Usuarios y toca Restablecer contraseña. Se genera una temporal; al entrar, elige una nueva."],
     ["¿Cómo cambio un precio?", "En Servicios, toca el precio del servicio y escribe el nuevo. Las ventas anteriores conservan el precio con el que se cobraron."],
   ] }],
-  ["/libreta", { nombre: "Finanzas", guia: "libreta", intro: "Lo que quedó en la semana, lo pendiente con el equipo y sus comisiones día por día.", preguntas: [
-    ["¿Qué hay aquí?", "Arriba eliges la semana: ves lo que quedó, lo que entró, lo que le toca al equipo y los gastos, y una gráfica de las últimas semanas. Abajo, lo más destacado, los servicios y el historial de comisiones."],
-    ["¿Por qué Te quedó es igual a la Ganancia de Movimientos?", "Es la misma cuenta: lo vendido y las rentas, menos los gastos y menos lo que le toca al equipo de lo que se vendió esa semana, aunque se le pague otro día."],
+  ["/libreta", { nombre: "Finanzas", guia: "libreta", intro: "Lo de la semana o del mes, lo pendiente con el equipo y sus comisiones día por día.", preguntas: [
+    ["¿Qué hay aquí?", "Arriba eliges la semana o el mes. Sale lo que entró, lo que le toca al equipo, los gastos y lo que te quedó. Abajo, lo más destacado, los servicios y el historial de comisiones. Quien no puede ver la ganancia ve lo que vendió el equipo en lugar de lo que quedó."],
+    ["¿Por qué la semana sale en negativo si el mes va bien?", "Porque esa semana salió más de lo que entró, por ejemplo si se pagó la renta. Debajo dice cuánto va todo el mes, que es lo mismo que sale en Resumen y en Movimientos."],
     ["¿Cómo le pago al equipo?", "Si se le debe a alguien, sale arriba con el botón Pagar. Si alguien renta silla y debe, sale con Cobrar."],
     ["¿Qué pasa si toco a alguien en el historial?", "Se abre lo suyo de ese día: su comisión y si ya se pagó, lo que vendió, sus servicios y un enlace a su ficha."],
     ["¿Dónde quedó Equipo?", "Lo de pagos y comisiones está aquí. Para ver a cada persona, su ficha, sus reseñas o los archivados, toca Ver a tu equipo."],
-    ["¿Y el resumen para el contador?", "En Mes, Año y Por barbero sigue el resumen por semana y por persona, listo para descargar en Excel."],
+    ["¿Qué es lo que cada barbero le dejó al negocio?", "Lo que cobró menos su comisión. Sale en Mes, en Año y en Por barbero, y es lo que traen los reportes de Descargas."],
   ] }],
   ["/", { nombre: "Inicio", guia: "acc", preguntas: [
     ["¿Qué son las acciones rápidas?", "Los botones de arriba para lo que más usas. Puedes elegir cuáles salen desde los tres puntos."],

@@ -8,11 +8,11 @@ export const dynamic = "force-dynamic";
 
 const XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 
-/** Descarga la libreta en el mismo formato de Excel que usaba la contadora. */
+/** Descarga los reportes de Finanzas en Excel. Traen la utilidad del negocio: solo para quien puede verla. */
 export async function GET(req: Request) {
   const s = await obtenerSesion();
   if (!s || s.usuario.debeCambiar) return new Response("Inicia sesión.", { status: 401 });
-  if (!s.puede("reportes.exportar")) return new Response("No tienes permiso para descargar reportes.", { status: 403 });
+  if (!s.puede("reportes.exportar") || !s.puede("reportes.ganancia")) return new Response("No tienes permiso para descargar reportes.", { status: 403 });
   const u = new URL(req.url);
   const zona = s.barberia.zonaHoraria;
   const hoy = fechaLocal(new Date(), zona);
@@ -27,13 +27,14 @@ export async function GET(req: Request) {
     buffer = await excelMes(negocio, await libretaMes(s.barberia.id, mes, zona)) as ArrayBuffer;
     nombre = `${corto}_${MESES[Number(mes.slice(5, 7)) - 1].toUpperCase()}-${mes.slice(2, 4)}`;
   } else if (tipo === "anual" || tipo === "barberos") {
-    const anios = (await aniosConDatos(s.barberia.id, hoy)).reverse();
+    // Del más reciente al más antiguo.
+    const anios = await aniosConDatos(s.barberia.id, hoy);
     if (tipo === "anual") {
-      buffer = await excelAnual(negocio, await Promise.all(anios.map(async (anio) => ({ anio, filas: await libretaAnio(s.barberia.id, anio, zona) })))) as ArrayBuffer;
+      buffer = await excelAnual(negocio, await Promise.all(anios.map(async (anio) => ({ anio, filas: await libretaAnio(s.barberia.id, anio, zona) }))), hoy) as ArrayBuffer;
       nombre = `${corto}_ANUAL`;
     } else {
       const datos = await Promise.all(anios.map(async (anio) => ({ anio, ...(await libretaBarberos(s.barberia.id, anio, zona)) })));
-      buffer = await excelBarberos(negocio, datos.filter((d) => d.meses.some((m) => Object.keys(m.valores).length))) as ArrayBuffer;
+      buffer = await excelBarberos(negocio, datos.filter((d) => d.meses.some((m) => Object.keys(m.valores).length)), hoy) as ArrayBuffer;
       nombre = `${corto}_POR_BARBERO_ANUAL`;
     }
   } else return new Response("Tipo de archivo no válido.", { status: 400 });

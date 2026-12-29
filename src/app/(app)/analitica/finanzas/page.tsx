@@ -54,6 +54,8 @@ export default async function MovimientosPagina({ searchParams }: { searchParams
   await liquidarAutomaticos(s.barberia.id);
   await asentarCitasPagadas(s.barberia.id);
   const verTodo = s.puede("reportes.ver");
+  // La ganancia del negocio es aparte: hay quien ve los movimientos, pero no lo que le quedó al negocio.
+  const verGanancia = s.puede("reportes.ganancia");
   const verTodas = s.puede("ventas.ver_todas");
   const atiende = s.usuario.rol === "barbera" || s.usuario.rol === "encargada";
   const verVentas = verTodas || atiende;
@@ -685,7 +687,7 @@ export default async function MovimientosPagina({ searchParams }: { searchParams
   const { p, anterior } = periodoEncabezado(f.periodo, hoy);
   const enP = (col: unknown) => sql`(${col} at time zone ${zona})::date between ${p.desde}::date and ${p.hasta}::date`;
   const [rp, pagosP, gastosP, reglas, generadas, cats, frecuentes] = await Promise.all([
-    verTodo ? resumenPeriodo(bId, p.desde, p.hasta, zona) : null,
+    verGanancia ? resumenPeriodo(bId, p.desde, p.hasta, zona) : null,
     db.select({ id: t.pagosComision.barberoId, tipo: t.pagosComision.tipo, monto: sql<number>`sum(${t.pagosComision.monto})::int` }).from(t.pagosComision)
       .where(and(eq(t.pagosComision.barberiaId, bId), enP(t.pagosComision.creadoEn))).groupBy(t.pagosComision.barberoId, t.pagosComision.tipo),
     db.select({ categoria: t.gastos.categoria, monto: sql<number>`sum(${t.gastos.monto})::int` }).from(t.gastos)
@@ -701,7 +703,7 @@ export default async function MovimientosPagina({ searchParams }: { searchParams
   // Conceptos ya usados con su categoría (el más reciente manda), para sugerirla al registrar un egreso.
   const sugeridas: [string, string][] = s.puede("gastos.registrar") ? [...new Map((await db.select({ c: t.gastos.concepto, k: t.gastos.categoria }).from(t.gastos)
     .where(and(eq(t.gastos.barberiaId, bId), isNull(t.gastos.canceladoEn))).orderBy(desc(t.gastos.creadoEn)).limit(400)).reverse().map((x) => [x.c.trim().toLowerCase(), [x.c.trim(), x.k] as [string, string]])).values()] : [];
-  const retirado = verTodo ? (await db.select({ concepto: t.movimientosCaja.concepto, monto: t.movimientosCaja.monto }).from(t.movimientosCaja)
+  const retirado = verGanancia ? (await db.select({ concepto: t.movimientosCaja.concepto, monto: t.movimientosCaja.monto }).from(t.movimientosCaja)
     .where(and(eq(t.movimientosCaja.barberiaId, bId), eq(t.movimientosCaja.tipo, "retiro"), enP(t.movimientosCaja.creadoEn)))).filter((x) => !esPagoEquipo(x.concepto) && !esPropinaEntregada(x.concepto)).reduce((a, x) => a + x.monto, 0) : 0;
   const ventasP = rp?.netas ?? 0;
   const rentas = pagosP.filter((x) => x.tipo === "renta").reduce((a, x) => a + x.monto, 0);
@@ -755,7 +757,7 @@ export default async function MovimientosPagina({ searchParams }: { searchParams
   return (
     <>
       <AvisoUrl aviso={q.aviso} error={q.error} />
-      {verTodo && (
+      {verGanancia && (
         <section className="cab-v cab-fin glass subir">
           <div className="cv-num">
             <span className="lab lab-ay">Ganancia {nombreP === "hoy" ? "de hoy" : `de ${nombreP}`}<Ayuda titulo="Ganancia">Lo que le quedó al negocio: lo vendido, menos los gastos y menos lo que le toca al equipo, aunque todavía no se le pague. No es el dinero que hay en la caja.</Ayuda></span>

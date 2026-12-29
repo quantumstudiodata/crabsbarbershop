@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Icono } from "./Icono";
 import { grupoDe, pestanaActiva } from "@/lib/menu";
+import { useDeslizarPestanas } from "./deslizarPestanas";
 import { seccionActiva, type ItemNav, type SubNav } from "./Nav";
 
 /** Abre un panel que vive en la barra de escritorio (Ayuda, Ideas) desde el teléfono. */
@@ -39,6 +40,7 @@ export function TituloMovil({ negocio, nombre, fecha, items, grupos }: { negocio
   const seccion = enCobro ? "Cobro" : seccionActiva(ruta, items.filter((i) => i.href !== "/"))?.texto
     ?? (ruta === "/" ? null : OTRAS.find(([r]) => ruta.startsWith(r))?.[1] ?? "");
   const grupo = grupoDe(ruta, grupos);
+  useDeslizarPestanas(ruta, grupo?.items);
   // Al llegar a una pestaña que está fuera de la vista (por ejemplo Finanzas, al final), el menú se desliza hasta ella.
   const sub = useRef<HTMLElement>(null);
   useEffect(() => {

@@ -1,4 +1,4 @@
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { registrarGastosAutomaticos } from "@/lib/gastosAuto";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -11,7 +11,9 @@ import { desdeElDia, diaCortoDe, fechaLocal, finDeMes, horaCorta, lunesDe } from
 import { libretaAnio, libretaBarberos, libretaMes, mesesConDatos } from "@/lib/libreta";
 import { formatoDinero } from "@/lib/money";
 import { NavLibreta } from "./NavLibreta";
+import { Periodo } from "./Periodo";
 import { Semana } from "./Semana";
+import { VentanaEquipo } from "./SemanaCliente";
 import { DeslizaSemana } from "./HojaSemana";
 import { liquidarAutomaticos } from "@/lib/pagosAuto";
 import { asentarCitasPagadas } from "@/lib/pagos";
@@ -32,8 +34,10 @@ export default async function Libreta({ searchParams }: { searchParams: Promise<
   const q = await searchParams;
   const zona = s.barberia.zonaHoraria;
   const hoy = fechaLocal(new Date(), zona);
-  // Semana es la vista principal; Mes, Año y Por barbero siguen para el contador.
-  const vista = q.vista === "anio" || q.vista === "barberos" || q.vista === "mes" ? q.vista : "semana";
+  // Lo que le queda al negocio (y los reportes que lo traen) es de quien tiene ese permiso; los demás ven lo vendido y lo del equipo.
+  const verGanancia = s.puede("reportes.ganancia");
+  // Semana es la vista principal.
+  const vista = q.vista === "mes" || (verGanancia && (q.vista === "anio" || q.vista === "barberos")) ? q.vista : "semana";
   const lunes = /^20\d\d-\d\d-\d\d$/.test(q.semana ?? "") && q.semana! <= hoy ? lunesDe(q.semana!) : lunesDe(hoy);
   const mes = /^20\d\d-(0[1-9]|1[0-2])$/.test(q.mes ?? "") && q.mes! <= hoy.slice(0, 7) ? q.mes! : hoy.slice(0, 7);
   const anio = /^20\d\d$/.test(q.anio ?? "") && q.anio! <= hoy.slice(0, 4) ? q.anio! : hoy.slice(0, 4);
@@ -41,11 +45,13 @@ export default async function Libreta({ searchParams }: { searchParams: Promise<
   const ini = `${mes}-01`, fin = finDeMes(ini);
   const descargas = (
     <div className="descargas-l">
+      {verGanancia && <>
       <span className="lab">Reportes</span>
-      <a href={`/api/libreta?tipo=mes&mes=${mes}`}><Icono n="descargar" /><span><b>{nombreMes[0].toUpperCase() + nombreMes.slice(1)}, semana por semana</b><small>Lo de cada barbero por día, con egresos y utilidad</small></span></a>
-      <a href="/api/libreta?tipo=anual"><Icono n="descargar" /><span><b>Resumen del año</b><small>Ingresos, egresos y utilidad de cada mes</small></span></a>
-      <a href="/api/libreta?tipo=barberos"><Icono n="descargar" /><span><b>Ventas por barbero</b><small>Lo de cada barbero mes por mes</small></span></a>
-      <span className="lab" style={{ marginTop: 16 }}>Respaldo completo de {nombreMes}</span>
+      <a href={`/api/libreta?tipo=mes&mes=${mes}`}><Icono n="descargar" /><span><b>{nombreMes[0].toUpperCase() + nombreMes.slice(1)}, semana por semana</b><small>Lo que cada barbero le dejó al negocio por día, con egresos y utilidad</small></span></a>
+      <a href="/api/libreta?tipo=anual"><Icono n="descargar" /><span><b>Resumen del año</b><small>Lo que le tocó al negocio, egresos y utilidad de cada mes</small></span></a>
+      <a href="/api/libreta?tipo=barberos"><Icono n="descargar" /><span><b>Por barbero</b><small>Lo que cada barbero le dejó al negocio mes por mes</small></span></a>
+      </>}
+      <span className="lab" style={{ marginTop: verGanancia ? 16 : 0 }}>Respaldo completo de {nombreMes}</span>
       <a href={`/api/exportar?tipo=todo&desde=${ini}&hasta=${fin}`}><Icono n="descargar" /><span><b>Todo en un archivo</b><small>Ventas, egresos, cortes, equipo, pagos y lo del negocio, una hoja por tema</small></span></a>
       <div className="hojas-l">
         {[["ventas", "Ventas"], ["gastos", "Egresos"], ["cortes", "Cortes"], ["pagos", "Pagos al equipo"], ["duena", "Lo del negocio"]].map(([k, t]) => <a key={k} className="hoja-b" href={`/api/exportar?tipo=${k}&desde=${ini}&hasta=${fin}`}>{t}</a>)}
@@ -53,102 +59,68 @@ export default async function Libreta({ searchParams }: { searchParams: Promise<
     </div>
   );
 
+  const verEquipo = s.puede("ventas.ver_todas") || s.puede("equipo.pagar");
+  const inicio = !verEquipo ? null : q.ficha && /^[0-9a-f-]{36}$/.test(q.ficha) ? { id: q.ficha } : q.equipo ? { id: null } : null;
+  const pagina = Number(q.p) || 1;
   return (
     <>
       <AvisoUrl aviso={q.aviso} error={q.error} />
-      <NavLibreta vista={vista} mes={mes} anio={anio} hoy={hoy} conDatos={await mesesConDatos(s.barberia.id, zona)}
+      <NavLibreta vista={vista} mes={mes} anio={anio} todas={verGanancia}
         descargas={<BotonCajon className="chipf" texto={<><Icono n="descargar" />Descargas</>} titulo="Descargas">{descargas}</BotonCajon>} />
-      {vista === "semana" ? <Semana se={s} lunes={lunes} hoy={hoy} pagina={Number(q.p) || 1} inicio={q.ficha && /^[0-9a-f-]{36}$/.test(q.ficha) ? { id: q.ficha } : q.equipo ? { id: null } : null} />
-        : vista === "mes" ? <Mes barberiaId={s.barberia.id} mes={mes} hoy={hoy} zona={zona} semana={Number(q.semana) || undefined} />
-        : vista === "anio" ? <Anio barberiaId={s.barberia.id} anio={anio} zona={zona} />
-        : <Barberos barberiaId={s.barberia.id} anio={anio} zona={zona} />}
+      <VentanaEquipo inicio={inicio}>
+        {vista === "semana" ? <Semana se={s} lunes={lunes} hoy={hoy} pagina={pagina} />
+          : vista === "mes" ? <Mes se={s} mes={mes} hoy={hoy} semana={Number(q.semana) || undefined} pagina={pagina} />
+          : vista === "anio" ? <Anio se={s} anio={anio} hoy={hoy} pagina={pagina} />
+          : <Barberos se={s} anio={anio} hoy={hoy} pagina={pagina} />}
+      </VentanaEquipo>
     </>
   );
 }
 
+type Sesion = Awaited<ReturnType<typeof requerirSesion>>;
 const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
 
-async function Mes({ barberiaId, mes, hoy, zona, semana }: { barberiaId: string; mes: string; hoy: string; zona: string; semana?: number }) {
-  const ini = `${mes}-01`, fin = finDeMes(ini);
-  const [m, rentas] = await Promise.all([
-    libretaMes(barberiaId, mes, zona),
-    db.select({ id: schema.pagosComision.barberoId, monto: sql<number>`sum(${schema.pagosComision.monto})::int` }).from(schema.pagosComision)
-      .where(and(eq(schema.pagosComision.barberiaId, barberiaId), eq(schema.pagosComision.tipo, "renta"),
-        sql`(${schema.pagosComision.creadoEn} at time zone ${zona})::date between ${ini}::date and ${fin}::date`))
-      .groupBy(schema.pagosComision.barberoId),
-  ]);
+async function Mes({ se, mes, hoy, semana, pagina }: { se: Sesion; mes: string; hoy: string; semana?: number; pagina: number }) {
+  const zona = se.barberia.zonaHoraria, bId = se.barberia.id;
+  const [m, conDatos] = await Promise.all([libretaMes(bId, mes, zona), mesesConDatos(bId, zona)]);
   const nombreMes = MESES[Number(mes.slice(5, 7)) - 1];
-  const utilidad = m.total - m.egresosTotal;
-  const firma = (c: number) => (c < 0 ? `−${$(-c)}` : $(c));
+  const verGanancia = se.puede("reportes.ganancia");
   const dia = (f: string) => Number(f.slice(8, 10));
   const rango = (sem: { dias: { fecha: string }[] }) => { const a = dia(sem.dias[0].fecha), b = dia(sem.dias[sem.dias.length - 1].fecha); return `${a === b ? a : `${a} al ${b}`} ${nombreMes.slice(0, 3)}`; };
-  // Lo que aún no pasa se deja en blanco; "Sin datos" es solo para días que ya pasaron sin cobros.
   const futuro = (f: string) => f > hoy;
-  const maxSem = Math.max(1, ...m.semanas.map((x) => x.total));
-  const conRenta = rentas.some((r) => r.monto > 0);
-  const renta = (id: string) => rentas.find((r) => r.id === id)?.monto ?? 0;
-  const celda = (v: number, f: string) => (v ? $(v) : futuro(f) ? "" : <span className="chip-p">Sin datos</span>);
   const elegida = m.semanas.find((x) => x.numero === semana);
   // La hoja abre en la semana pedida, si no en la de hoy, si no en la última con ventas.
   const enHoja = elegida ?? m.semanas.find((x) => x.dias.some((d) => d.fecha === hoy)) ?? [...m.semanas].reverse().find((x) => x.total > 0) ?? m.semanas[0];
   const iHoja = enHoja ? m.semanas.indexOf(enHoja) : -1;
   const url = (n?: number) => `/libreta?vista=mes&mes=${mes}${n ? `&semana=${n}` : ""}`;
-  const egresos = (
-    <div className="cuenta-c">
-      {m.egresos.length ? m.egresos.map((e) => <div key={e.concepto} className="paso-c"><span>{e.concepto}</span><span className="num">{$(e.monto)}</span></div>) : <p className="muted">Sin egresos registrados.</p>}
-      <div className="paso-c total"><span><b>Total</b></span><b className="num">{$(m.egresosTotal)}</b></div>
-      {!m.historico && m.comisionesGeneradas > 0 && <p className="ayuda-txt">Comisiones generadas en el mes: {$(m.comisionesGeneradas)}. Cuentan como egreso cuando se pagan al equipo.</p>}
-    </div>
-  );
+  // Lo que aún no pasa se deja en blanco; "Sin ventas" es solo para lo que ya pasó sin cobros.
+  const celda = (v: number | undefined, f: string) => (v !== undefined ? $(v) : futuro(f) ? "" : <span className="chip-p">Sin ventas</span>);
   return (
-    <>
-      {m.historico && <p className="aviso-sutil">Este mes se llevó en Excel. Aquí solo están sus totales.</p>}
-      <section className="glass hero-lib subir">
-        <div className="hero-lib-izq">
-          <span className="lab">Utilidad de {nombreMes}</span>
-          <b className="big-mv num">{firma(utilidad)}</b>
-          <span className="formula-l">Ingresos <b className="num">{$(m.total)}</b> − Egresos <BotonCajon texto={<b className="num">{$(m.egresosTotal)}</b>} titulo={`Egresos de ${nombreMes}`}>{egresos}</BotonCajon></span>
-        </div>
-        {!m.historico && m.semanas.length > 0 && (
-          <div className="barras-lib">
-            {m.semanas.map((sem, i) => (
-              <Link key={sem.numero} href={url(sem.numero === semana ? undefined : sem.numero)} scroll={false} className={sem.numero === semana ? "activa" : ""}>
-                <b className="num">{futuro(sem.dias[0].fecha) ? "" : $(sem.total)}</b>
-                <i style={{ height: `${Math.max((sem.total / maxSem) * 100, 3)}%`, animationDelay: `${0.2 + i * 0.08}s` }} className={sem.total ? "" : "vacia"} />
-                <small>Sem {sem.numero}</small>
-              </Link>
-            ))}
-          </div>
-        )}
-      </section>
+    <Periodo se={se} hoy={hoy} pagina={pagina} v={{ tipo: "mes", mes, libreta: m, conDatos }}>
+      {verGanancia && m.historico && <p className="aviso-sutil">Este mes se llevó en Excel. Aquí solo están sus totales.</p>}
+      {!m.historico && <LoDuena barberiaId={bId} mes={mes} zona={zona} nombreMes={nombreMes} />}
 
-      {!m.historico && <LoDuena barberiaId={barberiaId} mes={mes} zona={zona} nombreMes={nombreMes} />}
-
-      {!m.historico && (
+      {verGanancia && !m.historico && (
         <section className="glass tabla-l pivote-l subir d1 solo-escritorio">
-          <div className="entre"><span className="lab">Por barbero y semana</span><span className="muted chico-t">Toca una semana para abrir su hoja</span></div>
+          <div className="entre"><span className="lab">Lo que cada barbero le dejó al negocio</span><span className="muted chico-t">Toca una semana para abrir su hoja</span></div>
           <div className="desliza"><table>
             <thead><tr><th>Barbero</th>
               {m.semanas.map((sem) => <th key={sem.numero} className={sem.numero === enHoja?.numero ? "activa" : ""}><Link href={url(sem.numero)} scroll={false}>Semana {sem.numero}<small>{rango(sem)}</small></Link></th>)}
-              {conRenta && <th>Renta silla</th>}<th className="tot">Total</th></tr></thead>
+              <th className="tot">Total</th></tr></thead>
             <tbody>{m.columnas.map((c) => (
-              <tr key={c.clave}><td className="f">{c.nombre}{!c.comision && <small className="muted"> sueldo</small>}</td>
-                {m.semanas.map((sem) => <td key={sem.numero} className={sem.numero === enHoja?.numero ? "activa" : ""}>{celda(sem.valores[c.clave] ?? 0, sem.dias[0].fecha)}</td>)}
-                {conRenta && <td>{renta(c.clave) ? $(renta(c.clave)) : ""}</td>}
+              <tr key={c.clave}><td className="f">{c.nombre}{c.sueldo && <small className="muted"> sueldo</small>}</td>
+                {m.semanas.map((sem) => <td key={sem.numero} className={sem.numero === enHoja?.numero ? "activa" : ""}>{celda(sem.valores[c.clave], sem.dias[0].fecha)}</td>)}
                 <td className="tot">{$(m.semanas.reduce((a, x) => a + (x.valores[c.clave] ?? 0), 0))}</td></tr>
             ))}</tbody>
-            <tfoot>
-              {m.subtotal !== m.total && <tr><td className="f">Subtotal comisión</td>{m.semanas.map((sem) => <td key={sem.numero}>{futuro(sem.dias[0].fecha) ? "" : $(sem.subtotal)}</td>)}{conRenta && <td />}<td className="tot">{$(m.subtotal)}</td></tr>}
-              <tr><td className="f">Total</td>{m.semanas.map((sem) => <td key={sem.numero}>{futuro(sem.dias[0].fecha) ? "" : $(sem.total)}</td>)}{conRenta && <td>{$(rentas.reduce((a, r) => a + r.monto, 0))}</td>}<td className="tot">{$(m.total)}</td></tr>
-            </tfoot>
+            <tfoot><tr><td className="f">Total</td>{m.semanas.map((sem) => <td key={sem.numero}>{futuro(sem.dias[0].fecha) ? "" : $(sem.total)}</td>)}<td className="tot">{$(m.total)}</td></tr></tfoot>
           </table></div>
         </section>
       )}
 
-      {!m.historico && enHoja && (
-        <section className="glass lb subir d1" id="hoja" aria-label={`Libreta de la semana ${enHoja.numero}`}>
+      {verGanancia && !m.historico && enHoja && (
+        <section className="glass lb subir d1" id="hoja" data-no-desliza aria-label={`Libreta de la semana ${enHoja.numero}`}>
           <div className="lb-cab">
-            <span className="tx"><small>Libreta de la semana</small><b>Semana {enHoja.numero}, {enHoja.dias.length > 1 ? "del " : ""}{rango(enHoja)}</b></span>
+            <span className="tx"><small>Lo que le dejaron al negocio</small><b>Semana {enHoja.numero}, {enHoja.dias.length > 1 ? "del " : ""}{rango(enHoja)}</b></span>
             <span className="lb-nav">
               {iHoja > 0 ? <Link href={url(m.semanas[iHoja - 1].numero)} scroll={false} aria-label="Semana anterior"><Icono n="izquierda" /></Link> : <span aria-hidden="true"><Icono n="izquierda" /></span>}
               {iHoja < m.semanas.length - 1 ? <Link href={url(m.semanas[iHoja + 1].numero)} scroll={false} aria-label="Semana siguiente"><Icono n="derecha" /></Link> : <span aria-hidden="true"><Icono n="derecha" /></span>}
@@ -156,70 +128,85 @@ async function Mes({ barberiaId, mes, hoy, zona, semana }: { barberiaId: string;
           </div>
           <DeslizaSemana anterior={iHoja > 0 ? url(m.semanas[iHoja - 1].numero) : undefined} siguiente={iHoja < m.semanas.length - 1 ? url(m.semanas[iHoja + 1].numero) : undefined}>
             <div className="lb-hoja"><div className="lb-desliza"><table className="lb-t">
-              <thead><tr><th>Día</th>{m.columnas.map((c) => <th key={c.clave}>{c.nombre}{!c.comision && <small>sueldo</small>}</th>)}<th className="tt">Total</th></tr></thead>
+              <thead><tr><th>Día</th>{m.columnas.map((c) => <th key={c.clave}>{c.nombre}{c.sueldo && <small>sueldo</small>}</th>)}<th className="tt">Total</th></tr></thead>
               <tbody>{enHoja.dias.map((d) => (
                 <tr key={d.fecha} className={d.fecha === hoy ? "hoy" : ""}>
                   <td>{d.etiqueta.slice(0, 3)}<small>{dia(d.fecha)} {nombreMes.slice(0, 3)}</small></td>
-                  {m.columnas.map((c) => { const v = d.valores[c.clave] ?? 0; return futuro(d.fecha) ? <td key={c.clave} className="fu" /> : <td key={c.clave} className={v ? "" : "v"}>{v ? n(v) : "0"}</td>; })}
+                  {m.columnas.map((c) => { const v = d.valores[c.clave]; return futuro(d.fecha) ? <td key={c.clave} className="fu" /> : <td key={c.clave} className={v === undefined ? "v" : ""}>{v === undefined ? "Sin ventas" : n(v)}</td>; })}
                   <td className="tt">{futuro(d.fecha) ? "" : n(d.total)}</td>
                 </tr>
               ))}</tbody>
-              <tfoot>
-                {enHoja.subtotal !== enHoja.total && <tr className="sub"><td>Subtotal comisión</td>{m.columnas.map((c) => <td key={c.clave}>{c.comision ? n(enHoja.valores[c.clave] ?? 0) : ""}</td>)}<td className="tt">{n(enHoja.subtotal)}</td></tr>}
-                <tr><td>Total</td>{m.columnas.map((c) => <td key={c.clave}>{n(enHoja.valores[c.clave] ?? 0)}</td>)}<td className="tt">{$(enHoja.total)}</td></tr>
-              </tfoot>
+              <tfoot><tr><td>Total</td>{m.columnas.map((c) => <td key={c.clave}>{n(enHoja.valores[c.clave] ?? 0)}</td>)}<td className="tt">{$(enHoja.total)}</td></tr></tfoot>
             </table></div></div>
           </DeslizaSemana>
           <div className="lb-pie"><span className="solo-movil">Desliza para cambiar de semana</span><span className="solo-escritorio">Usa las flechas para cambiar de semana</span>
             <span className="lb-dots">{m.semanas.map((x) => <Link key={x.numero} href={url(x.numero)} scroll={false} aria-label={`Semana ${x.numero}`} className={x.numero === enHoja.numero ? "on" : ""} />)}</span></div>
         </section>
       )}
-    </>
+    </Periodo>
   );
 }
 
-async function Anio({ barberiaId, anio, zona }: { barberiaId: string; anio: string; zona: string }) {
-  const filas = await libretaAnio(barberiaId, anio, zona);
+async function Anio({ se, anio, hoy, pagina }: { se: Sesion; anio: string; hoy: string; pagina: number }) {
+  const filas = await libretaAnio(se.barberia.id, anio, se.barberia.zonaHoraria);
   const con = filas.filter((f) => f.origen !== "vacio");
-  const t = (k: "subtotal" | "egresos" | "total") => con.reduce((a, f) => a + f[k], 0);
-  const max = Math.max(1, ...con.map((f) => Math.abs(f.total - f.egresos)));
+  type C = [string, (f: (typeof filas)[number]) => number];
+  // Subtotal, rentas y sueldos solo salen si ese año los hubo; así no se repite la misma cifra en dos columnas.
+  const cols: C[] = [
+    ...(con.some((f) => f.subtotal !== f.total) ? [["Subtotal", (f) => f.subtotal] as C] : []),
+    ["Le tocó al negocio", (f) => f.total],
+    ...(con.some((f) => f.rentas) ? [["Rentas", (f) => f.rentas] as C] : []),
+    ...(con.some((f) => f.descontado) ? [["Faltantes", (f) => f.descontado] as C] : []),
+    ...(con.some((f) => f.sueldos) ? [["Sueldos", (f) => f.sueldos] as C] : []),
+    ["Gastos", (f) => f.egresos],
+  ];
+  const max = Math.max(1, ...con.map((f) => Math.abs(f.utilidad)));
+  const t = (k: C[1]) => con.reduce((a, f) => a + k(f), 0);
+  const neto = (f: (typeof filas)[number]) => f.utilidad;
   return (
-    <div className="glass tabla-l subir">
-      <span className="lab">Año {anio}</span>
-      <div className="desliza"><table>
-        <thead><tr><th>{anio}</th><th>Subtotal</th><th>Egresos</th><th>Utilidad</th><th>Total</th><th>Utilidad neta</th></tr></thead>
-        <tbody>
-          {filas.map((f, i) => f.origen === "vacio" ? (
-            <tr key={f.mes} className="vacia"><td className="f">{f.nombre}</td><td colSpan={5} /></tr>
-          ) : (
-            <tr key={f.mes}>
-              <td className="f">{f.nombre}{f.origen === "historico" && <small className="tag-x">Excel</small>}</td>
-              <td>{$(f.subtotal)}</td><td>{$(f.egresos)}</td><td className={f.subtotal - f.egresos < 0 ? "neg" : ""}>{$(f.subtotal - f.egresos)}</td>
-              <td>{$(f.total)}</td>
-              <td className="tot"><span className="barra-n"><i style={{ width: `${(Math.max(0, f.total - f.egresos) / max) * 100}%`, animationDelay: `${0.2 + i * 0.05}s` }} /></span>{$(f.total - f.egresos)}</td>
-            </tr>
-          ))}
-        </tbody>
-        <tfoot><tr><td className="f">Total</td><td>{$(t("subtotal"))}</td><td>{$(t("egresos"))}</td><td>{$(t("subtotal") - t("egresos"))}</td><td>{$(t("total"))}</td><td className="tot">{$(t("total") - t("egresos"))}</td></tr></tfoot>
-      </table></div>
-    </div>
+    <Periodo se={se} hoy={hoy} pagina={pagina} v={{ tipo: "anio", anio, filas }}>
+      <div className="glass tabla-l angosta subir d1">
+        <span className="lab">Mes por mes</span>
+        <div className="desliza"><table>
+          <thead><tr><th>{anio}</th>{cols.map(([k]) => <th key={k}>{k}</th>)}<th>Quedó</th></tr></thead>
+          <tbody>
+            {filas.map((f, i) => (
+              <tr key={f.mes} className={f.origen === "vacio" ? "vacia" : ""}>
+                <td className="f">{f.nombre}{f.origen === "historico" && <small className="tag-x">Excel</small>}</td>
+                {f.origen === "vacio" ? <td colSpan={cols.length + 1}>{f.mes > hoy.slice(0, 7) ? "" : <span className="chip-p">Sin ventas</span>}</td> : <>
+                  {cols.map(([k, v]) => <td key={k}>{$(v(f))}</td>)}
+                  <td className={`tot ${f.utilidad < 0 ? "neg" : ""}`}><span className="barra-n"><i style={{ width: `${(Math.max(0, f.utilidad) / max) * 100}%`, animationDelay: `${0.2 + i * 0.05}s` }} /></span>{$(f.utilidad)}</td>
+                </>}
+              </tr>
+            ))}
+          </tbody>
+          <tfoot><tr><td className="f">Total</td>{cols.map(([k, v]) => <td key={k}>{$(t(v))}</td>)}<td className="tot">{$(t(neto))}</td></tr></tfoot>
+        </table></div>
+        {cols[0][0] === "Subtotal" && <p className="ayuda-txt">Subtotal es lo de quienes trabajan a comisión. Lo que le tocó al negocio suma también lo de quien tiene sueldo fijo.</p>}
+      </div>
+    </Periodo>
   );
 }
 
-async function Barberos({ barberiaId, anio, zona }: { barberiaId: string; anio: string; zona: string }) {
-  const { columnas, meses } = await libretaBarberos(barberiaId, anio, zona);
+async function Barberos({ se, anio, hoy, pagina }: { se: Sesion; anio: string; hoy: string; pagina: number }) {
+  const datos = await libretaBarberos(se.barberia.id, anio, se.barberia.zonaHoraria);
+  const { columnas, meses } = datos;
+  const futuro = (m: string) => m > hoy.slice(0, 7);
   const tot = (k: string) => meses.reduce((a, m) => a + (m.valores[k] ?? 0), 0);
-  if (!columnas.length) return <p className="muted">No hay cobros en {anio}.</p>;
   return (
-    <div className="glass tabla-l subir">
-      <span className="lab">Lo de cada barbero en {anio}</span>
-      <div className="desliza"><table>
-        <thead><tr><th>Mes/año</th>{columnas.map((c) => <th key={c.clave}>{c.clave.startsWith("hist:") ? `Barbero ${c.nombre}` : c.nombre}</th>)}<th className="tot">ST</th></tr></thead>
-        <tbody>{meses.map((m) => <tr key={m.mes} className={m.total ? "" : "vacia"}><td className="f">{m.nombre}</td>{columnas.map((c) => <td key={c.clave}>{m.valores[c.clave] !== undefined ? $(m.valores[c.clave]) : ""}</td>)}<td className="tot">{m.total ? $(m.total) : ""}</td></tr>)}</tbody>
-        <tfoot><tr><td className="f">Total</td>{columnas.map((c) => <td key={c.clave}>{$(tot(c.clave))}</td>)}<td className="tot">{$(meses.reduce((a, m) => a + m.total, 0))}</td></tr></tfoot>
-      </table></div>
-      {columnas.some((c) => c.clave.startsWith("hist:")) && <p className="ayuda-txt">Barbero A y Barbero B son las columnas del Excel de la contadora.</p>}
-    </div>
+    <Periodo se={se} hoy={hoy} pagina={pagina} v={{ tipo: "barberos", anio, datos }}>
+      {columnas.length > 0 && (
+        <div className="glass tabla-l angosta subir d1">
+          <span className="lab">Lo que cada barbero le dejó al negocio</span>
+          <div className="desliza"><table>
+            <thead><tr><th>{anio}</th>{columnas.map((c) => <th key={c.clave}>{c.nombre}<small>{c.hoy}</small></th>)}<th className="tot">Total</th></tr></thead>
+            <tbody>{meses.map((m) => <tr key={m.mes} className={m.total ? "" : "vacia"}><td className="f">{m.nombre.split(" ")[0]}</td>{columnas.map((c) => <td key={c.clave}>{m.valores[c.clave] !== undefined ? $(m.valores[c.clave]) : futuro(m.mes) ? "" : <span className="chip-p">Sin ventas</span>}</td>)}<td className="tot">{m.total ? $(m.total) : ""}</td></tr>)}</tbody>
+            <tfoot><tr><td className="f">Total</td>{columnas.map((c) => <td key={c.clave}>{$(tot(c.clave))}</td>)}<td className="tot">{$(meses.reduce((a, m) => a + m.total, 0))}</td></tr></tfoot>
+          </table></div>
+          <p className="ayuda-txt">{columnas.map((c) => `${c.nombre}: ${c.nota}.`).join(" ")}</p>
+        </div>
+      )}
+    </Periodo>
   );
 }
 

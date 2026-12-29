@@ -6839,3 +6839,34 @@ button.fs-fila:hover { background: rgba(43,58,71,.05); }
   .fs-fila { padding: 9px 12px; }
   .fs-fila-t b, .fs-fila-m b { font-size: 13px; } .fs-fila-t small, .fs-fila-m small { font-size: 11.5px; }
 }
+
+/* Pestañas que se cambian deslizando la página (solo teléfono). La otra pestaña entra a su lado con la forma de la página. */
+.esq-sis { display: grid; gap: 14px; padding: 8px 0 40px; }
+.esq-sis > span { display: block; border-radius: 12px; background: linear-gradient(90deg, rgba(19,23,28,.05) 0%, rgba(19,23,28,.09) 40%, rgba(19,23,28,.05) 80%); background-size: 240% 100%; }
+.esq-sis > span.caja { width: 100%; border-radius: 22px; }
+main.ya-entro *, main.ya-entro *::before, main.ya-entro *::after { animation-duration: .001s !important; animation-delay: 0s !important; }
+.vecina { position: fixed; bottom: 0; width: 100%; overflow: hidden; z-index: 5; will-change: transform; }
+.vecina *, .vecina *::before, .vecina *::after { animation: none !important; transition: none !important; }
+@media (max-width: 760px) { main.contenedor { touch-action: pan-y pinch-zoom; } }
+
+/* Finanzas: lo que se dice debajo de la cifra y la semana a la que pasa el historial. */
+.fs-quedo > small { font-size: 12.5px; line-height: 1.4; color: var(--muted); }
+.fs-quedo > small b { font-size: inherit; line-height: inherit; letter-spacing: 0; color: var(--fg); }
+.fs-sem { margin: 10px 14px 8px; font-size: 12px; font-weight: 600; color: var(--faint); }
+.fs-mas { margin: 0; text-align: center; font-size: 12.5px; color: var(--faint); }
+.rs-b.una { grid-template-columns: minmax(0, 1fr); }
+/* Las tablas de Año y Por barbero caben completas en el teléfono, sin deslizar. */
+.fs-pag-n > em { width: auto; min-width: 12px; background: none; border: 0; box-shadow: none; font-style: normal; color: var(--faint); }
+@media (max-width: 760px) {
+  .tabla-l.angosta { padding: 16px 14px; }
+  .tabla-l.angosta .desliza table { min-width: 0; font-size: 12.5px; }
+  .tabla-l.angosta th { white-space: normal; letter-spacing: .02em; vertical-align: bottom; }
+  .tabla-l.angosta th, .tabla-l.angosta td { padding-left: 4px; padding-right: 4px; }
+  .tabla-l.angosta td.f { text-transform: capitalize; font-size: 12px; }
+  .tabla-l.angosta .barra-n, .tabla-l.angosta .tag-x { display: none; }
+}
+.fs-banda > b { white-space: nowrap; }
+.fs-banda i { font-style: normal; }
+/* Si no caben en un renglón, se queda lo de las comisiones: los servicios ya salen en cada persona. */
+@media (max-width: 760px) { .fs-banda > span { white-space: nowrap; } .fs-mes .fs-banda i { display: none; } }
+.fs-cif:has(> span:nth-child(2):last-child) { grid-template-columns: repeat(2, minmax(0, 1fr)); }

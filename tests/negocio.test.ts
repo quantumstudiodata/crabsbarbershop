@@ -113,6 +113,12 @@ describe("permisos", () => {
     expect(permisosDe("encargada").has("equipo.pagar")).toBe(true);
     expect(permisosDe("contador").has("ventas.registrar")).toBe(false);
     expect(permisosDe("contador").has("reportes.exportar")).toBe(true);
+    // La ganancia del negocio solo la ven Titular y Administrador, salvo que se le encienda a alguien.
+    for (const r of ["encargada", "barbera", "recepcion"] as const) expect(permisosDe(r).has("reportes.ganancia")).toBe(false);
+    for (const r of ["duena", "contador"] as const) expect(permisosDe(r).has("reportes.ganancia")).toBe(true);
+    expect(permisosDe("encargada").has("reportes.ver")).toBe(true);
+    expect(permisosDe("encargada", ["reportes.ganancia"]).has("reportes.ganancia")).toBe(true);
+    expect(permisosDe("barbera", ["reportes.ganancia"]).has("reportes.ganancia")).toBe(false);
     expect(permisosDe("recepcion").has("caja.corte")).toBe(true);
     // Todos ven la lista de servicios.
     expect(permisosDe("contador").has("servicios.ver")).toBe(true);

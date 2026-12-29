@@ -1,9 +1,9 @@
 import "server-only";
-import { and, eq, sql } from "drizzle-orm";
+import { and, desc, eq, gte, isNull, lte, sql } from "drizzle-orm";
 import { ventasEntre } from "./datos";
 import { db, schema as s } from "./db";
-import { sumarDias } from "./fechas";
-import { gananciaEntre } from "./ganancia";
+import { finDeMes, sumarDias } from "./fechas";
+import { cuentaGanancia, gananciaEntre } from "./ganancia";
 import { POR_ENTREGAR } from "./pagosAuto";
 import { semanaDe } from "./semanas";
 
@@ -15,25 +15,34 @@ export type PersonaDia = { id: string; nombre: string; avatar: string; servicios
 export type PagoDia = { id: string; persona: string; nombre: string; avatar: string; tipo: "pago" | "renta"; monto: number; forma: string; porEntregar: boolean; auto: boolean };
 export type DiaFinanzas = { fecha: string; servicios: number; comisiones: number; personas: PersonaDia[]; pagos: PagoDia[] };
 
+/** Semanas anteriores a la elegida que también salen en el historial, para que no se quede en uno o dos días. */
+const SEMANAS_ANTES = 4;
+
 /** Lo que quedó cada semana en las últimas n semanas, terminando en la elegida. Misma cuenta que la Ganancia de Movimientos. */
 async function quedoPorSemana(barberiaId: string, lunes: string, zona: string, n: number) {
   const desde = sumarDias(lunes, -7 * (n - 1));
-  return Promise.all(Array.from({ length: n }, async (_, i) => {
-    const l = sumarDias(desde, 7 * i);
-    const g = await gananciaEntre(barberiaId, l, sumarDias(l, 6), zona);
-    return { lunes: l, numero: semanaDe(l).numero, quedo: g.resultado, conDatos: g.entro + g.egresos + g.alEquipo > 0, g };
-  }));
+  const cuenta = await cuentaGanancia(barberiaId, desde, sumarDias(lunes, 6), zona);
+  return Array.from({ length: n }, (_, i) => {
+    const l = sumarDias(desde, 7 * i), g = cuenta(l, sumarDias(l, 6));
+    return { lunes: l, numero: semanaDe(l).numero, quedo: g.resultado, conDatos: g.conDatos, g };
+  });
 }
 
 export async function finanzasSemana(barberiaId: string, lunes: string, zona: string, hoy: string) {
-  const domingo = sumarDias(lunes, 6), hasta = domingo > hoy ? hoy : domingo;
+  const domingo = sumarDias(lunes, 6), hasta = domingo > hoy ? hoy : domingo, desdeH = sumarDias(lunes, -7 * SEMANAS_ANTES);
   const fechaPago = sql<string>`to_char(${s.pagosComision.creadoEn} at time zone ${zona}, 'YYYY-MM-DD')`;
-  const [{ ventas }, pagosRaw, gente, semanasG] = await Promise.all([
-    ventasEntre(barberiaId, lunes, hasta, { zona }),
+  const mes = semanaDe(lunes).mes;
+  const [{ ventas }, pagosRaw, gente, semanasG, delMes, [mayorGasto]] = await Promise.all([
+    ventasEntre(barberiaId, desdeH, hasta, { zona }),
     db.select({ id: s.pagosComision.id, persona: s.pagosComision.barberoId, tipo: s.pagosComision.tipo, monto: s.pagosComision.monto, nota: s.pagosComision.nota, f: fechaPago })
-      .from(s.pagosComision).where(and(eq(s.pagosComision.barberiaId, barberiaId), sql`${fechaPago} between ${lunes} and ${domingo}`)).orderBy(s.pagosComision.creadoEn),
+      .from(s.pagosComision).where(and(eq(s.pagosComision.barberiaId, barberiaId), sql`${fechaPago} between ${desdeH} and ${domingo}`)).orderBy(s.pagosComision.creadoEn),
     db.select({ id: s.usuarios.id, nombre: s.usuarios.nombre, avatar: s.usuarios.avatar }).from(s.usuarios).where(eq(s.usuarios.barberiaId, barberiaId)),
     quedoPorSemana(barberiaId, lunes, zona, 6),
+    // El mes de esa semana, para que se entienda que la semana es solo una parte.
+    gananciaEntre(barberiaId, `${mes}-01`, finDeMes(`${mes}-01`), zona),
+    db.select({ categoria: s.gastos.categoria, monto: sql<number>`sum(${s.gastos.monto})::int` }).from(s.gastos)
+      .where(and(eq(s.gastos.barberiaId, barberiaId), gte(s.gastos.fecha, lunes), lte(s.gastos.fecha, domingo), isNull(s.gastos.canceladoEn)))
+      .groupBy(s.gastos.categoria).orderBy(desc(sql`2`)).limit(1),
   ]);
   // La última de las semanas de la gráfica es la elegida: de ahí sale lo que quedó.
   const g = semanasG[semanasG.length - 1].g;
@@ -41,13 +50,14 @@ export async function finanzasSemana(barberiaId: string, lunes: string, zona: st
   const quien = (id: string) => gente.find((x) => x.id === id) ?? { id, nombre: "Sin nombre", avatar: "" };
   const corto = (n: string) => n.split(" ")[0];
   const pagadas = ventas.filter((v) => v.estado === "pagada");
-  const conceptos = pagadas.flatMap((v) => v.conceptos.map((c) => ({ ...c, fecha: v.fecha })));
+  const todos = pagadas.flatMap((v) => v.conceptos.map((c) => ({ ...c, fecha: v.fecha })));
+  const conceptos = todos.filter((c) => c.fecha >= lunes);
   // En Crabs todo lo que se cobra es servicio.
   const servicios = conceptos;
 
   // Los pagos anulados quedan en cero; se ignoran.
   const pagos = pagosRaw.filter((p) => p.monto !== 0);
-  const rentaCobrada = pagos.filter((p) => p.tipo === "renta").reduce((a, p) => a + p.monto, 0);
+  const rentaCobrada = pagos.filter((p) => p.tipo === "renta" && p.f >= lunes).reduce((a, p) => a + p.monto, 0);
   // Lo que quedó sale igual que la Ganancia de Movimientos: lo del equipo cuenta por lo que se vendió en la semana, aunque se pague otro día.
   const entro = g.entro, alEquipo = g.alEquipo, gastos = g.egresos;
   const vendido = conceptos.reduce((a, c) => a + c.precioCobrado, 0);
@@ -75,10 +85,10 @@ export async function finanzasSemana(barberiaId: string, lunes: string, zona: st
   const listaServicios = [...porServicio.values()].sort((a, b) => b.veces - a.veces || b.monto - a.monto)
     .map((x) => ({ nombre: x.nombre, veces: x.veces, monto: x.monto, quien: corto(quien([...x.quien.entries()].sort((a, b) => b[1] - a[1])[0][0]).nombre) }));
 
-  // El historial: cada día, de hoy hacia atrás, con lo de cada persona y los pagos de ese día.
+  // El historial: cada día, hacia atrás desde la semana elegida, con lo de cada persona y los pagos de ese día.
   const dias: DiaFinanzas[] = [];
-  for (let f = hasta; f >= lunes; f = sumarDias(f, -1)) {
-    const cs = conceptos.filter((c) => c.fecha === f);
+  for (let f = hasta; f >= desdeH; f = sumarDias(f, -1)) {
+    const cs = todos.filter((c) => c.fecha === f);
     const ids = [...new Set(cs.map((c) => c.barberoId))];
     const personas: PersonaDia[] = ids.map((id) => {
       const suyos = cs.filter((c) => c.barberoId === id);
@@ -94,10 +104,11 @@ export async function finanzasSemana(barberiaId: string, lunes: string, zona: st
     if (!personas.length && !delDia.length) continue;
     dias.push({ fecha: f, servicios: personas.reduce((a, p) => a + p.servicios.length, 0), comisiones: personas.reduce((a, p) => a + p.comision, 0), personas, pagos: delDia });
   }
-  const diaTop = [...dias].sort((a, b) => b.servicios - a.servicios)[0];
+  const diaTop = dias.filter((d) => d.fecha >= lunes).sort((a, b) => b.servicios - a.servicios)[0];
 
   return {
-    entro, alEquipo, gastos, rentaCobrada, quedo: g.resultado, ganancia: g, semanas,
+    entro, alEquipo, gastos, rentaCobrada, quedo: g.resultado, vendido, semanas,
+    mes: { clave: mes, quedo: delMes.resultado }, mayorGasto: mayorGasto ?? null,
     destacados: { mejor, masServicios, ticket, ventas: ventasN, servicios: servicios.length, top: listaServicios[0] ?? null, diaTop: diaTop?.servicios ? { fecha: diaTop.fecha, servicios: diaTop.servicios } : null },
     servicios: listaServicios, dias,
   };
