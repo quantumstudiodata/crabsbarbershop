@@ -2,14 +2,14 @@ import { and, eq, inArray } from "drizzle-orm";
 import { registrarGastosAutomaticos } from "@/lib/gastosAuto";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { BotonCajon } from "@/components/Cajon";
 import { Icono } from "@/components/Icono";
 import { AvisoUrl } from "@/components/Encabezado";
 import { requerirSesion } from "@/lib/auth";
 import { db, schema } from "@/lib/db";
 import { desdeElDia, diaCortoDe, fechaLocal, finDeMes, horaCorta, lunesDe } from "@/lib/fechas";
-import { libretaAnio, libretaBarberos, libretaMes, mesesConDatos } from "@/lib/libreta";
+import { libretaAnio, libretaBarberos, libretaMes, mesesConDatos, mesesDeDescarga } from "@/lib/libreta";
 import { formatoDinero } from "@/lib/money";
+import { Descargas } from "./Descargas";
 import { NavLibreta } from "./NavLibreta";
 import { Periodo } from "./Periodo";
 import { Semana } from "./Semana";
@@ -41,23 +41,7 @@ export default async function Libreta({ searchParams }: { searchParams: Promise<
   const lunes = /^20\d\d-\d\d-\d\d$/.test(q.semana ?? "") && q.semana! <= hoy ? lunesDe(q.semana!) : lunesDe(hoy);
   const mes = /^20\d\d-(0[1-9]|1[0-2])$/.test(q.mes ?? "") && q.mes! <= hoy.slice(0, 7) ? q.mes! : hoy.slice(0, 7);
   const anio = /^20\d\d$/.test(q.anio ?? "") && q.anio! <= hoy.slice(0, 4) ? q.anio! : hoy.slice(0, 4);
-  const nombreMes = MESES[Number(mes.slice(5, 7)) - 1];
-  const ini = `${mes}-01`, fin = finDeMes(ini);
-  const descargas = (
-    <div className="descargas-l">
-      {verGanancia && <>
-      <span className="lab">Reportes</span>
-      <a href={`/api/libreta?tipo=mes&mes=${mes}`}><Icono n="descargar" /><span><b>{nombreMes[0].toUpperCase() + nombreMes.slice(1)}, semana por semana</b><small>Lo que cada barbero le dejó al negocio por día, con egresos y utilidad</small></span></a>
-      <a href="/api/libreta?tipo=anual"><Icono n="descargar" /><span><b>Resumen del año</b><small>Lo que le tocó al negocio, egresos y utilidad de cada mes</small></span></a>
-      <a href="/api/libreta?tipo=barberos"><Icono n="descargar" /><span><b>Por barbero</b><small>Lo que cada barbero le dejó al negocio mes por mes</small></span></a>
-      </>}
-      <span className="lab" style={{ marginTop: verGanancia ? 16 : 0 }}>Respaldo completo de {nombreMes}</span>
-      <a href={`/api/exportar?tipo=todo&desde=${ini}&hasta=${fin}`}><Icono n="descargar" /><span><b>Todo en un archivo</b><small>Ventas, egresos, cortes, equipo, pagos y lo del negocio, una hoja por tema</small></span></a>
-      <div className="hojas-l">
-        {[["ventas", "Ventas"], ["gastos", "Egresos"], ["cortes", "Cortes"], ["pagos", "Pagos al equipo"], ["duena", "Lo del negocio"]].map(([k, t]) => <a key={k} className="hoja-b" href={`/api/exportar?tipo=${k}&desde=${ini}&hasta=${fin}`}>{t}</a>)}
-      </div>
-    </div>
-  );
+  const { conDatos, soloTotales } = await mesesDeDescarga(s.barberia.id, zona);
 
   const verEquipo = s.puede("ventas.ver_todas") || s.puede("equipo.pagar");
   const inicio = !verEquipo ? null : q.ficha && /^[0-9a-f-]{36}$/.test(q.ficha) ? { id: q.ficha } : q.equipo ? { id: null } : null;
@@ -66,7 +50,7 @@ export default async function Libreta({ searchParams }: { searchParams: Promise<
     <>
       <AvisoUrl aviso={q.aviso} error={q.error} />
       <NavLibreta vista={vista} mes={mes} anio={anio} todas={verGanancia}
-        descargas={<BotonCajon className="chipf" texto={<><Icono n="descargar" />Descargas</>} titulo="Descargas">{descargas}</BotonCajon>} />
+        descargas={<Descargas mes={mes} actual={hoy.slice(0, 7)} conDatos={conDatos} soloTotales={soloTotales} verGanancia={verGanancia} />} />
       <VentanaEquipo inicio={inicio}>
         {vista === "semana" ? <Semana se={s} lunes={lunes} hoy={hoy} pagina={pagina} />
           : vista === "mes" ? <Mes se={s} mes={mes} hoy={hoy} semana={Number(q.semana) || undefined} pagina={pagina} />

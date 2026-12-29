@@ -4,6 +4,9 @@ export type Periodo = { tipo: "dia" | "semana" | "mes" | "anio" | "rango"; desde
 export type ConsultaPeriodo = { periodo?: string; fecha?: string; mes?: string; anio?: string; desde?: string; hasta?: string };
 
 export const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
+
+/** "diciembre 2026" de "2026-12": así se llaman los archivos que se descargan (sin acentos ni ñ, para que todo celular respete el nombre). */
+export const mesDeArchivo = (ym: string) => `${MESES[Number(ym.slice(5, 7)) - 1]} ${ym.slice(0, 4)}`;
 const mayus = (t: string) => t[0].toUpperCase() + t.slice(1);
 
 export function periodoDia(f: string, hoy: string): Periodo {

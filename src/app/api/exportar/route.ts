@@ -4,10 +4,11 @@ import { obtenerSesion } from "@/lib/auth";
 import { describirRegla, elegirRegla } from "@/lib/comisiones";
 import { ajustesDeTurnos, copiaRegla, equipoQueAtiende, foliosCorte, reglasDe, turnosCerrados, ventasEntre } from "@/lib/datos";
 import { db, schema } from "@/lib/db";
-import { diasEntre, esFechaValida, fechaLocal, horaCorta, lunesDe, sumarDias } from "@/lib/fechas";
+import { diasEntre, esFechaValida, fechaLocal, finDeMes, horaCorta, lunesDe, sumarDias } from "@/lib/fechas";
 import { condicionVentas, filtrarCortes } from "@/lib/filtros";
 import { formatoDinero } from "@/lib/money";
 import { cuentaDuena } from "@/lib/duena";
+import { mesDeArchivo } from "@/lib/periodo";
 
 export const dynamic = "force-dynamic";
 
@@ -145,7 +146,7 @@ async function loDuena(bId: string, desde: string, hasta: string, zona: string):
   return [["Fecha", "Hora", "Movimiento", "Corte", "Quedó pendiente", "Depositado o saldado", "Detalle"], ...renglones.map((r) => r.fila), [], ["", "", "Pendiente de depositar hoy", "", pesos(c.saldo), "", ""]];
 }
 
-/** La primera hoja de "Todo en un archivo": qué hay en cada una de las demás. */
+/** La primera hoja de "Registros del mes": qué hay en cada una de las demás. */
 function indice(negocio: string, desde: string, hasta: string, verDejo: boolean): Filas {
   return [["Hoja", "Qué trae"],
     ["Ventas", "Cada servicio cobrado: quién lo hizo, cuánto pagó el cliente, su comisión y cómo se pagó."],
@@ -186,7 +187,9 @@ export async function GET(req: Request) {
   const elegidas = tipo === "todo" ? Object.keys(hojas) : tipo && tipo in hojas ? [tipo] : [];
   if (elegidas.length === 0) return new Response("Tipo de reporte no válido.", { status: 400 });
   const datos = await Promise.all(elegidas.map((k) => hojas[k]()));
-  const base = `${tipo === "todo" ? "cierre" : tipo}_${conFechas ? `${desde}_${hasta}` : "todo"}`;
+  // Un mes completo se llama por su mes; cualquier otro rango lleva sus fechas.
+  const mesCompleto = conFechas && desde.endsWith("-01") && hasta === finDeMes(desde);
+  const base = tipo === "todo" && mesCompleto ? `Registros ${mesDeArchivo(desde)}` : `${tipo === "todo" ? "registros" : tipo}_${conFechas ? `${desde}_${hasta}` : "todo"}`;
 
   if (u.searchParams.get("formato") === "csv") {
     const filas: Filas = datos.length === 1 ? datos[0][1] : datos.flatMap(([t, f]) => [[], [t.toUpperCase()], ...f]);

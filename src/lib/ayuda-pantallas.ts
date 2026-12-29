@@ -29,7 +29,7 @@ const PANTALLAS: [string, AyudaPantalla][] = [
   ["/analitica", { nombre: "Reportes", guia: "analitica", intro: "Cómo va el negocio en las fechas que elijas: lo que se vendió, la meta y cómo va el equipo.", preguntas: [
     ["¿Qué es el resultado financiero?", "Lo que le quedó al negocio: lo vendido menos los gastos y menos lo que le toca al equipo, aunque todavía no se le pague. No es el dinero que hay en la caja. Solo lo ve quien tiene el permiso Ver la ganancia del negocio."],
     ["¿Cómo veo otro mes?", "Usa el selector de fechas de arriba. Puedes elegir un día, una semana, un mes o un rango."],
-    ["¿Puedo descargar los datos?", "Sí, con el botón de descarga en Movimientos o en Descargas, dentro de Finanzas. Sale en Excel, listo para el contador."],
+    ["¿Puedo descargar los datos?", "Sí, con el botón de descarga en Movimientos o en Descargas, dentro de Finanzas. Eliges el mes y sale en Excel; para el contador es Registros del mes."],
   ] }],
   ["/ajustes", { nombre: "Ajustes", guia: "ajustes", intro: "Aquí se configura el negocio: usuarios, servicios y precios, cobros, caja y citas.", preguntas: [
     ["¿Cómo agrego a alguien del equipo?", "En Usuarios, Agregar usuario. Escribe su nombre y elige su puesto; la app arma su usuario y una contraseña temporal que dura 30 minutos."],

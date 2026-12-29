@@ -1656,10 +1656,6 @@ button.paso-v:hover { background: rgba(255,255,255,.8); }
 .descargas-l > a .ic { width: 16px; height: 16px; margin-top: 2px; color: var(--muted); }
 .descargas-l > a span { display: grid; gap: 2px; }
 .descargas-l > a small { color: var(--muted); font-size: 12px; }
-.hojas-l { display: flex; flex-wrap: wrap; gap: 8px; padding: 4px 12px 0 40px; }
-.hojas-l { padding: 0 12px 0 40px; }
-.hoja-b { padding: 4px 12px; border-radius: 999px; border: 1px solid var(--line); font-size: 12px; color: var(--muted); text-decoration: none; transition: background .15s, color .15s; }
-.hoja-b:hover { background: rgba(0,0,0,.035); color: inherit; }
 .cab-fin { grid-template-columns: auto minmax(0, 1fr); }
 .tabla-c-scroll { overflow-x: auto; }
 @media (max-width: 760px) {
@@ -6870,3 +6866,16 @@ main.ya-entro *, main.ya-entro *::before, main.ya-entro *::after { animation-dur
 /* Si no caben en un renglón, se queda lo de las comisiones: los servicios ya salen en cada persona. */
 @media (max-width: 760px) { .fs-banda > span { white-space: nowrap; } .fs-mes .fs-banda i { display: none; } }
 .fs-cif:has(> span:nth-child(2):last-child) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+/* Descargas: el mes se elige arriba; el nombre del archivo va debajo de lo que trae. */
+.desc-meses { display: flex; flex-wrap: wrap; gap: 8px; padding: 2px 0 6px; }
+.desc-meses .chipf { padding: 9px 14px; border-radius: 99px; border-color: var(--line); font-weight: 600; }
+@media (max-width: 380px) { .desc-meses { gap: 5px; } .desc-meses .chipf { padding: 9px 10px; } }
+.desc-meses .chipf.on { border-color: transparent; }
+.desc-meses .chipf .ic { width: 13px; height: 13px; }
+.desc-otro { display: grid; gap: 10px; padding: 12px; margin-bottom: 6px; border-radius: 16px; background: rgba(43,58,71,.06); }
+.desc-otro .icb:disabled { opacity: .35; cursor: not-allowed; }
+.descargas-l .desc-n { color: var(--faint); }
+.desc-no { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 12px; padding: 12px; color: var(--faint); }
+.desc-no .ic { width: 16px; height: 16px; margin-top: 2px; }
+.desc-no span { display: grid; gap: 2px; }
+.desc-no small { font-size: 12px; }
