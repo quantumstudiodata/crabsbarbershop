@@ -51,8 +51,16 @@ const PANTALLAS: [string, AyudaPantalla][] = [
   ] }],
 ];
 
-/** La ayuda de la pantalla en la que está la persona (la ruta más específica que coincida). */
-export function ayudaDe(ruta: string): AyudaPantalla | null {
+/** Finanzas de quien atiende: solo lo suyo. */
+const MIS_FINANZAS: AyudaPantalla = { nombre: "Finanzas", intro: "Lo que ganaste, lo que vendiste y lo que ya te pagaron. Aquí solo sale lo tuyo.", preguntas: [
+  ["¿Qué es Ganaste?", "Tu comisión de los servicios que hiciste en esas fechas, aunque todavía no te la paguen. Las propinas van aparte y salen en Lo más destacado."],
+  ["¿Por qué no coincide lo que gané con lo que me pagaron?", "Porque un pago puede ser de días anteriores. Lo que de verdad te falta recibir hoy sale abajo de la tarjeta."],
+  ["Falta un servicio o un pago", "Toca el día para ver tus servicios. Si algo no está, avísale a quien administra: lo puede corregir y se actualiza aquí solo."],
+] };
+
+/** La ayuda de la pantalla en la que está la persona (la ruta más específica que coincida). Con `propias`, Finanzas es la de quien atiende. */
+export function ayudaDe(ruta: string, propias = false): AyudaPantalla | null {
+  if (propias && ruta === "/libreta") return MIS_FINANZAS;
   const hit = PANTALLAS.filter(([r]) => (r === "/" ? ruta === "/" : ruta === r || ruta.startsWith(r + "/"))).sort((a, b) => b[0].length - a[0].length)[0];
   return hit ? hit[1] : null;
 }

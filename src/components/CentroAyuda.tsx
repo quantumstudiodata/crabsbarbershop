@@ -22,8 +22,9 @@ const TEXTO: Record<TipoSolicitud, { etiqueta: string; ayuda: string }> = {
 };
 
 /** Botón de ayuda junto a las notificaciones. Abre un panel lateral sin salir de la página. */
-export function CentroAyuda({ abiertas, nuevas, guias = [], administra = false, peticiones = { equipo: 0, respondidas: 0 } }: {
+export function CentroAyuda({ abiertas, nuevas, guias = [], administra = false, propias = false, peticiones = { equipo: 0, respondidas: 0 } }: {
   abiertas: number; nuevas: number; /** Temas de la guía que puede repasar: [id, nombre]. */ guias?: [string, string][];
+  /** En Finanzas ve solo lo suyo. */ propias?: boolean;
   /** Quien administra recibe las peticiones del equipo; los demás pueden pedirle algo. */ administra?: boolean; peticiones?: { equipo: number; respondidas: number };
 }) {
   const [abierto, setAbierto] = useState(false);
@@ -72,7 +73,7 @@ export function CentroAyuda({ abiertas, nuevas, guias = [], administra = false, 
           </div>
         )}
         {vista.v === "equipo" && <PeticionesEquipo />}
-        {vista.v === "inicio" && <Inicio administra={administra} peticiones={peticiones} ir={setVista} abiertas={abiertas} nuevas={nuevas} guias={guias} verGuia={(p) => { cerrar(); window.dispatchEvent(new CustomEvent("crabs:guia", { detail: { punto: p } })); }} />}
+        {vista.v === "inicio" && <Inicio administra={administra} propias={propias} peticiones={peticiones} ir={setVista} abiertas={abiertas} nuevas={nuevas} guias={guias} verGuia={(p) => { cerrar(); window.dispatchEvent(new CustomEvent("crabs:guia", { detail: { punto: p } })); }} />}
         {vista.v === "soporte" && <Soporte ir={setVista} />}
         {vista.v === "nuevo" && <Formulario key={vista.tipo} tipo={vista.tipo} listo={(folio, id) => setVista({ v: "enviado", folio, id })} />}
         {vista.v === "enviado" && (
@@ -94,11 +95,11 @@ export function CentroAyuda({ abiertas, nuevas, guias = [], administra = false, 
  * Ayuda en tres niveles: primero las respuestas de la pantalla en la que estás y cómo se hace cada cosa;
  * si no se resolvió, escribir a soporte de Crabs.
  */
-function Inicio({ ir, abiertas, nuevas, guias, verGuia, administra, peticiones }: {
-  ir: (v: Vista) => void; abiertas: number; nuevas: number; guias: [string, string][]; verGuia: (p: string) => void; administra: boolean; peticiones: { equipo: number; respondidas: number };
+function Inicio({ ir, abiertas, nuevas, guias, verGuia, administra, propias, peticiones }: {
+  ir: (v: Vista) => void; abiertas: number; nuevas: number; guias: [string, string][]; verGuia: (p: string) => void; administra: boolean; propias: boolean; peticiones: { equipo: number; respondidas: number };
 }) {
   const ruta = usePathname();
-  const a = ayudaDe(ruta);
+  const a = ayudaDe(ruta, propias);
   const [abierta, setAbierta] = useState<number | null>(null);
   const guiaPantalla = a?.guia && guias.some(([g]) => g === a.guia) ? a.guia : null;
   return (

@@ -21,7 +21,8 @@ export function menuDe(rol: Rol, puede: (p: Permiso) => boolean, citas = false) 
   if (puede("reportes.ver")) sub.push(["/analitica", "Resumen"]);
   // Finanzas (la semana, el mes, el año y por persona) pide descargar reportes.
   const finanzas = puede("reportes.exportar");
-  if (finanzas) sub.push(["/libreta", "Finanzas"]);
+  // Quien atiende y no las ve tiene ahí las suyas: lo que vendió, lo que ganó y lo que ya le pagaron.
+  if (finanzas || atiende) sub.push(["/libreta", "Finanzas"]);
   // Lo del equipo (pagos pendientes y comisiones) vive en Finanzas; la pestaña Equipo queda solo para quien no ve Finanzas.
   if (equipo && !finanzas) sub.push(["/equipo", "Equipo"]);
   const clientes: [string, string][] = [];
@@ -35,6 +36,7 @@ export function menuDe(rol: Rol, puede: (p: Permiso) => boolean, citas = false) 
   if (sub.length) {
     const solaUna = sub.length === 1 ? sub[0] : null;
     if (solaUna?.[0] === "/equipo") items.push({ href: "/equipo", texto: "Equipo", icono: "persona" });
+    else if (solaUna?.[0] === "/libreta" && !finanzas) items.push({ href: "/libreta", texto: "Finanzas", icono: "grafica" });
     else items.push({ href: sub[0][0], texto: "Reportes", icono: "grafica", tambien: [...sub.slice(1).map(([h]) => h), ...(equipo && finanzas ? ["/equipo"] : [])] });
   }
   if (clientes.length > 1) items.push({ href: "/clientes", texto: "Clientes", icono: "clientes", tambien: ["/citas"] });

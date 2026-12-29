@@ -10,6 +10,7 @@ import { desdeElDia, diaCortoDe, fechaLocal, finDeMes, horaCorta, lunesDe } from
 import { libretaAnio, libretaBarberos, libretaMes, mesesConDatos, mesesDeDescarga } from "@/lib/libreta";
 import { formatoDinero } from "@/lib/money";
 import { Descargas } from "./Descargas";
+import { MisFinanzas } from "./MisFinanzas";
 import { NavLibreta } from "./NavLibreta";
 import { Periodo } from "./Periodo";
 import { Semana } from "./Semana";
@@ -30,7 +31,9 @@ export default async function Libreta({ searchParams }: { searchParams: Promise<
   await registrarGastosAutomaticos(s.barberia.id);
   await liquidarAutomaticos(s.barberia.id);
   await asentarCitasPagadas(s.barberia.id);
-  if (!s.puede("reportes.exportar")) redirect("/?aviso=sin-permiso");
+  // Quien atiende y no ve las finanzas del negocio tiene aquí las suyas.
+  const propias = !s.puede("reportes.exportar");
+  if (propias && s.usuario.rol !== "barbera" && s.usuario.rol !== "encargada") redirect("/?aviso=sin-permiso");
   const q = await searchParams;
   const zona = s.barberia.zonaHoraria;
   const hoy = fechaLocal(new Date(), zona);
@@ -41,6 +44,7 @@ export default async function Libreta({ searchParams }: { searchParams: Promise<
   const lunes = /^20\d\d-\d\d-\d\d$/.test(q.semana ?? "") && q.semana! <= hoy ? lunesDe(q.semana!) : lunesDe(hoy);
   const mes = /^20\d\d-(0[1-9]|1[0-2])$/.test(q.mes ?? "") && q.mes! <= hoy.slice(0, 7) ? q.mes! : hoy.slice(0, 7);
   const anio = /^20\d\d$/.test(q.anio ?? "") && q.anio! <= hoy.slice(0, 4) ? q.anio! : hoy.slice(0, 4);
+  if (propias) return <><AvisoUrl aviso={q.aviso} error={q.error} /><MisFinanzas se={s} vista={q.vista === "mes" || q.vista === "anio" ? q.vista : "semana"} lunes={lunes} mes={mes} anio={anio} hoy={hoy} pagina={Number(q.p) || 1} /></>;
   const { conDatos, soloTotales } = await mesesDeDescarga(s.barberia.id, zona);
 
   const verEquipo = s.puede("ventas.ver_todas") || s.puede("equipo.pagar");

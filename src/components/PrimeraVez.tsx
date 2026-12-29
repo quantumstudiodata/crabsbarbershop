@@ -9,9 +9,9 @@ import { Icono } from "./Icono";
  * Una línea que explica la pantalla las primeras veces que se abre. Se va al cerrarla o a la tercera visita.
  * Se recuerda en este dispositivo; si no hay almacenamiento, simplemente no se muestra.
  */
-export function PrimeraVez() {
+export function PrimeraVez({ propias = false }: { propias?: boolean }) {
   const ruta = usePathname();
-  const a = ayudaDe(ruta);
+  const a = ayudaDe(ruta, propias);
   const clave = a?.intro ? `crabs-pv-${a.nombre}` : null;
   const [ver, setVer] = useState(false);
   useEffect(() => {
