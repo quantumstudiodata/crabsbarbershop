@@ -36,8 +36,8 @@ const PANTALLAS: [string, AyudaPantalla][] = [
     ["Alguien olvidó su contraseña", "Abre a la persona en Usuarios y toca Restablecer contraseña. Se genera una temporal; al entrar, elige una nueva."],
     ["¿Cómo cambio un precio?", "En Servicios, toca el precio del servicio y escribe el nuevo. Las ventas anteriores conservan el precio con el que se cobraron."],
   ] }],
-  ["/libreta", { nombre: "Finanzas", guia: "libreta", intro: "Lo de la semana o del mes, lo pendiente con el equipo y sus comisiones día por día.", preguntas: [
-    ["¿Qué hay aquí?", "Arriba eliges la semana o el mes. Sale lo que entró, lo que le toca al equipo, los gastos y lo que te quedó. Abajo, lo más destacado, los servicios y el historial de comisiones. Quien no puede ver la ganancia ve lo que vendió el equipo en lugar de lo que quedó."],
+  ["/libreta", { nombre: "Finanzas", guia: "libreta", intro: "Lo del mes o de la semana, lo pendiente con el equipo y sus comisiones día por día.", preguntas: [
+    ["¿Qué hay aquí?", "Arriba eliges el mes, una semana o el año. Sale lo que entró, lo que le toca al equipo, los gastos y lo que te quedó. Abajo, lo más destacado, los servicios y el historial de comisiones. Quien no puede ver la ganancia ve lo que vendió el equipo en lugar de lo que quedó."],
     ["¿Por qué la semana sale en negativo si el mes va bien?", "Porque esa semana salió más de lo que entró, por ejemplo si se pagó la renta. Debajo dice cuánto va todo el mes, que es lo mismo que sale en Resumen y en Movimientos."],
     ["¿Cómo le pago al equipo?", "Si se le debe a alguien, sale arriba con el botón Pagar. Si alguien renta silla y debe, sale con Cobrar."],
     ["¿Qué pasa si toco a alguien en el historial?", "Se abre lo suyo de ese día: su comisión y si ya se pagó, lo que vendió, sus servicios y un enlace a su ficha."],
@@ -54,6 +54,7 @@ const PANTALLAS: [string, AyudaPantalla][] = [
 /** Finanzas de quien atiende: solo lo suyo. */
 const MIS_FINANZAS: AyudaPantalla = { nombre: "Finanzas", intro: "Lo que ganaste, lo que vendiste y lo que ya te pagaron. Aquí solo sale lo tuyo.", preguntas: [
   ["¿Qué es Ganaste?", "Tu comisión de los servicios que hiciste en esas fechas, aunque todavía no te la paguen. Las propinas van aparte y salen en Lo más destacado."],
+  ["¿Cuándo se actualiza?", "Con cada venta, en cuanto se cobra. No espera al corte de caja."],
   ["¿Por qué no coincide lo que gané con lo que me pagaron?", "Porque un pago puede ser de días anteriores. Lo que de verdad te falta recibir hoy sale abajo de la tarjeta."],
   ["Falta un servicio o un pago", "Toca el día para ver tus servicios. Si algo no está, avísale a quien administra: lo puede corregir y se actualiza aquí solo."],
 ] };

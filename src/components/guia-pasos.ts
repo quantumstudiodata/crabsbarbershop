@@ -165,10 +165,10 @@ export const PUNTOS: Record<string, Punto> = {
     ],
   },
   libreta: {
-    id: "libreta", nombre: "Finanzas", ejemplo: "Lo que quedó en la semana y el resumen para el contador.", ruta: "/libreta", ir: ['a[href="/libreta"]'],
+    id: "libreta", nombre: "Finanzas", ejemplo: "Lo que quedó en el mes y el resumen para el contador.", ruta: "/libreta", ir: ['a[href="/libreta"]'],
     pasos: [
-      { sel: "main section, main .glass", modo: "leer", t: "Tus finanzas", x: "Lo que quedó en la semana, lo pendiente con el equipo y el resumen para el contador, listo para descargar.", h: "Toca Siguiente" },
-      { sel: "button|Por barbero", modo: "leer", opcional: true, t: "Por mes, año o persona", x: "Cambia la vista para ver el año completo o lo que generó cada barbero.", h: "Toca Siguiente" },
+      { sel: "main section, main .glass", modo: "leer", t: "Tus finanzas", x: "Lo que quedó en el mes, lo pendiente con el equipo y el resumen para el contador, listo para descargar.", h: "Toca Siguiente" },
+      { sel: "button|Por barbero", modo: "leer", opcional: true, t: "Por semana, año o persona", x: "Cambia la vista para ver una semana, el año completo o lo que generó cada barbero.", h: "Toca Siguiente" },
     ],
   },
 };

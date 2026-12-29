@@ -39,12 +39,14 @@ export default async function Libreta({ searchParams }: { searchParams: Promise<
   const hoy = fechaLocal(new Date(), zona);
   // Lo que le queda al negocio (y los reportes que lo traen) es de quien tiene ese permiso; los demás ven lo vendido y lo del equipo.
   const verGanancia = s.puede("reportes.ganancia");
-  // Semana es la vista principal.
-  const vista = q.vista === "mes" || (verGanancia && (q.vista === "anio" || q.vista === "barberos")) ? q.vista : "semana";
-  const lunes = /^20\d\d-\d\d-\d\d$/.test(q.semana ?? "") && q.semana! <= hoy ? lunesDe(q.semana!) : lunesDe(hoy);
+  // Abre en el mes: una sola semana puede salir negativa solo porque ahí se pagó la renta. Con ?semana=AAAA-MM-DD se abre esa semana.
+  const conSemana = /^20\d\d-\d\d-\d\d$/.test(q.semana ?? "");
+  const porSemana = q.vista === "semana" || (!q.vista && conSemana);
+  const vista = porSemana ? "semana" : verGanancia && (q.vista === "anio" || q.vista === "barberos") ? q.vista : "mes";
+  const lunes = conSemana && q.semana! <= hoy ? lunesDe(q.semana!) : lunesDe(hoy);
   const mes = /^20\d\d-(0[1-9]|1[0-2])$/.test(q.mes ?? "") && q.mes! <= hoy.slice(0, 7) ? q.mes! : hoy.slice(0, 7);
   const anio = /^20\d\d$/.test(q.anio ?? "") && q.anio! <= hoy.slice(0, 4) ? q.anio! : hoy.slice(0, 4);
-  if (propias) return <><AvisoUrl aviso={q.aviso} error={q.error} /><MisFinanzas se={s} vista={q.vista === "mes" || q.vista === "anio" ? q.vista : "semana"} lunes={lunes} mes={mes} anio={anio} hoy={hoy} pagina={Number(q.p) || 1} /></>;
+  if (propias) return <><AvisoUrl aviso={q.aviso} error={q.error} /><MisFinanzas se={s} vista={porSemana ? "semana" : q.vista === "anio" ? "anio" : "mes"} lunes={lunes} mes={mes} anio={anio} hoy={hoy} pagina={Number(q.p) || 1} /></>;
   const { conDatos, soloTotales } = await mesesDeDescarga(s.barberia.id, zona);
 
   const verEquipo = s.puede("ventas.ver_todas") || s.puede("equipo.pagar");
