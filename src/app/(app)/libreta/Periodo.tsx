@@ -25,7 +25,7 @@ export type VistaPeriodo =
 
 /**
  * Mes, Año y Por barbero con la misma forma que la semana: la tarjeta con lo que quedó y la gráfica, lo más destacado,
- * lo propio de cada vista (`children`: la hoja de la libreta o la tabla del año) y el historial de comisiones por páginas.
+ * un aviso si hace falta (`children`) y el historial de comisiones por páginas.
  */
 export async function Periodo({ se, v, hoy, pagina, children }: { se: Awaited<ReturnType<typeof requerirSesion>>; v: VistaPeriodo; hoy: string; pagina: number; children?: React.ReactNode }) {
   const zona = se.barberia.zonaHoraria, bId = se.barberia.id;

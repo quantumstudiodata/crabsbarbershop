@@ -922,10 +922,7 @@ button.paso-v:hover { background: rgba(255,255,255,.8); }
 .tabla-l tfoot td.f { color: var(--fg); }
 .tabla-l .neg { color: #a0525a; }
 .tabla-l tr.vacia td { color: var(--faint); }
-.tabla-l .tag-x { margin-left: 6px; padding: 1px 6px; border-radius: 6px; background: rgba(43,74,95,.12); color: #2b4a5f; font: 600 10px var(--f-body); }
 .resultado-l tfoot td { font-size: 15px; }
-.barra-n { display: inline-block; width: 60px; height: 6px; border-radius: 4px; background: rgba(20,35,50,.08); margin-right: 10px; vertical-align: middle; overflow: hidden; }
-.barra-n i { display: block; height: 100%; border-radius: 4px; background: linear-gradient(90deg, #8ea5b8, #2b3a47); transform-origin: left; animation: crecer-x .8s cubic-bezier(.2,.8,.2,1) both; }
 @keyframes crecer-x { from { transform: scaleX(0); } }
 
 /* Finanzas */
@@ -6807,16 +6804,7 @@ main.ya-entro *, main.ya-entro *::before, main.ya-entro *::after { animation-dur
 .fs-sem { margin: 10px 14px 8px; font-size: 12px; font-weight: 600; color: var(--faint); }
 .fs-mas { margin: 0; text-align: center; font-size: 12.5px; color: var(--faint); }
 .rs-b.una { grid-template-columns: minmax(0, 1fr); }
-/* Las tablas de Año y Por barbero caben completas en el teléfono, sin deslizar. */
 .fs-pag-n > em { width: auto; min-width: 12px; background: none; border: 0; box-shadow: none; font-style: normal; color: var(--faint); }
-@media (max-width: 760px) {
-  .tabla-l.angosta { padding: 16px 14px; }
-  .tabla-l.angosta .desliza table { min-width: 0; font-size: 12.5px; }
-  .tabla-l.angosta th { white-space: normal; letter-spacing: .02em; vertical-align: bottom; }
-  .tabla-l.angosta th, .tabla-l.angosta td { padding-left: 4px; padding-right: 4px; }
-  .tabla-l.angosta td.f { text-transform: capitalize; font-size: 12px; }
-  .tabla-l.angosta .barra-n, .tabla-l.angosta .tag-x { display: none; }
-}
 .fs-banda > b { white-space: nowrap; }
 .fs-banda i { font-style: normal; }
 /* Si no caben en un renglón, se queda lo de las comisiones: los servicios ya salen en cada persona. */

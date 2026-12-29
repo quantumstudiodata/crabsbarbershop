@@ -42,7 +42,7 @@ const PANTALLAS: [string, AyudaPantalla][] = [
     ["¿Cómo le pago al equipo?", "Si se le debe a alguien, sale arriba con el botón Pagar. Si alguien renta silla y debe, sale con Cobrar."],
     ["¿Qué pasa si toco a alguien en el historial?", "Se abre lo suyo de ese día: su comisión y si ya se pagó, lo que vendió, sus servicios y un enlace a su ficha."],
     ["¿Dónde quedó Equipo?", "Lo de pagos y comisiones está aquí. Para ver a cada persona, su ficha, sus reseñas o los archivados, toca Ver a tu equipo."],
-    ["¿Qué es lo que cada barbero le dejó al negocio?", "Lo que cobró menos su comisión. Sale en Año y en Por barbero. Día por día está en Descargas, Resultado del mes."],
+    ["¿Qué es lo que cada barbero le dejó al negocio?", "Lo que cobró menos su comisión. Sale en Por barbero. Día por día y mes por mes está en Descargas."],
   ] }],
   ["/", { nombre: "Inicio", guia: "acc", preguntas: [
     ["¿Qué son las acciones rápidas?", "Los botones de arriba para lo que más usas. Puedes elegir cuáles salen desde los tres puntos."],
